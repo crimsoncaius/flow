@@ -84,8 +84,7 @@ can start tracking interpretation in parallel. A redirect discards that result. 
 request ID and text before handing off to a page specialist or Internal. Explicit
 “Ask Flow” skips tracking and goes directly to a new Internal conversation.
 
-Live starts, switches and stops can save with Undo. Turn off **Review Ambient
-changes later** or enable **Always confirm changes** to review those too.
+Live starts, switches and stops can save with Undo. In **Settings → Assistant confirmations**, turn off **Day & Quick Tracking** or enable **Always ask first** to review those too.
 Android requires confirmation for historical changes and checks the activity
 snapshot before recording. Retries reuse the journal identity. The server checks
 the operation against the stored interpretation; the journal protocol does not
@@ -93,7 +92,7 @@ carry separate proof of the confirmation tap.
 
 Quick Tracking and both Assistant microphones use cloud transcription on
 Android 13+ with a secure, authenticated connection. Recording starts after system permissions.
-Turn off **Cloud transcription** in **Settings → Quick tracking** to use Android speech.
+Turn off **Cloud transcription** in **Settings → Quick Tracking & voice** to use Android speech.
 Saved cloud opt-outs and older phone-only personal vocabularies stay on Android speech.
 Android speech recognition handles older devices and unconfigured connections.
 Android's default service may process audio and vocabulary online. With
@@ -131,7 +130,7 @@ Hosted accounts with [analytics](posthog.md) enabled export successful cloud
 recordings and transcripts to PostHog.
 
 For Android's up to five alternatives, the first transcript wins unless a close-scoring alternative joins
-two words into a known name (such as “time box” → “Flow”). Personal names
+two words into a known name (such as “Grok bot” → “Grokbot”). Personal names
 require an explicit cue like “task” or “called”. Missing scores keep the first
 result. Quick Tracking sends automatically, but [Ambient voice commands](assistant.md#voice-commands)
 require a tap on **✓**. Before sending, Flow checks the cloud and on-device readings for
@@ -196,7 +195,7 @@ in the existing durable activity journal and cannot be marked reviewed early.
 
 ## Setup
 
-Open Settings → Quick tracking → Set up. Add the Quick Settings tile and select
+Open Settings → Quick Tracking & voice → Set up. Add the Quick Settings tile and select
 Flow as the default digital assistant. Setup opens Android's digital assistant
 settings and verifies the assigned role on return. Android 36 exposes the role
 but rejects `createRequestRoleIntent(ROLE_ASSISTANT)` as not requestable.
