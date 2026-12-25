@@ -86,7 +86,7 @@ async function taskRequest<T>(path: string, init: RequestInit = {}): Promise<T |
   let response: Response
   try {
     response = await apiResponse(`/assistant/${path}`, init, 30_000)
-  } catch (error) { throw new TaskOutcomeUnknown('Cannot reach Timebox. Check your connection, then check the result.', { cause: error }) }
+  } catch (error) { throw new TaskOutcomeUnknown('Cannot reach Flow. Check your connection, then check the result.', { cause: error }) }
   let data: Record<string, unknown> = {}
   try { data = await response.json() } catch { /* An empty or non-JSON body is handled below. */ }
   if (data.status === 'checking') return null

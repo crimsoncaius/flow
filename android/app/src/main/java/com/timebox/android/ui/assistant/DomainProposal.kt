@@ -79,7 +79,7 @@ internal fun domainState(code: Int, body: JsonObject): DomainProposalState {
         status == "applied" -> DomainProposalState(DomainProposalStatus.Applied)
         status == "dismissed" -> DomainProposalState(DomainProposalStatus.Dismissed)
         status == "stale" -> DomainProposalState(DomainProposalStatus.Stale, message ?: "This changed since it was proposed. Ask again.")
-        status == "rejected" -> DomainProposalState(DomainProposalStatus.Rejected, message ?: "Timebox could not apply this. Nothing was changed.")
+        status == "rejected" -> DomainProposalState(DomainProposalStatus.Rejected, message ?: "Flow could not apply this. Nothing was changed.")
         status == "expired" -> DomainProposalState(DomainProposalStatus.Expired, message)
         status == "pending" -> DomainProposalState(DomainProposalStatus.Pending, message)
         else -> DomainProposalState(DomainProposalStatus.Unknown, message ?: "Could not establish the result. Check again.")
@@ -143,7 +143,7 @@ class DomainProposals(private val scope: CoroutineScope, private val transport: 
             check(reply["proposal_id"]?.jsonPrimitive?.contentOrNull.let { it == null || it == proposal.id })
             domainState(code, reply)
         } catch (error: Exception) {
-            DomainProposalState(DomainProposalStatus.Unknown, "Could not reach Timebox. Check the result before asking again.")
+            DomainProposalState(DomainProposalStatus.Unknown, "Could not reach Flow. Check the result before asking again.")
         })
     }
 }

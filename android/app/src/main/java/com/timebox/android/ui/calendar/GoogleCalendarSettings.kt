@@ -29,13 +29,13 @@ import java.io.IOException
 
 /** Transport failures must not be presented as a disconnected Google account. */
 internal fun calendarFailure(cause: Throwable): String = when (cause) {
-    is IOException -> "Cannot reach Timebox. Check your connection and try again."
+    is IOException -> "Cannot reach Flow. Check your connection and try again."
     is HttpException -> when (cause.code()) {
-        401, 403 -> if (com.timebox.android.BuildConfig.MULTI_USER) "Sign in to Timebox again." else "Timebox could not verify this device. Check the API key under Advanced in Settings."
+        401, 403 -> if (com.timebox.android.BuildConfig.MULTI_USER) "Sign in to Flow again." else "Flow could not verify this device. Check the API key under Advanced in Settings."
         428 -> "Sign out and sign in again before changing your Calendar connection."
         409 -> "The calendar or plan changed. Review your changes again before confirming."
         422 -> "These changes could not be applied. Check your selection and review it again."
-        else -> "Timebox could not complete the request. Try again shortly."
+        else -> "Flow could not complete the request. Try again shortly."
     }
     else -> "Calendar information is unavailable. Try again shortly."
 }
@@ -118,7 +118,7 @@ internal fun GoogleCalendarSettings(
                 OutlinedButton(onClick = onRetry, enabled = enabled) { Text("Try again") }
             }
             state != null && !configured -> {
-                CalendarHelp("Google Calendar is not available on this Timebox server yet. Ask the person who manages it to complete setup.")
+                CalendarHelp("Google Calendar is not available on this Flow server yet. Ask the person who manages it to complete setup.")
                 TextButton(onClick = onRetry, enabled = enabled) { Text("Check again") }
             }
             awaitingGoogle -> {

@@ -49,7 +49,7 @@ internal fun PhonePlan(connection: ChatGPTConnection) {
         }
     }
     SettingsGroup(title = "ChatGPT plan", scope = "This device",
-        description = "Use your ChatGPT allowance for Assistant and Quick Tracking. Your phone sends messages and planner context to OpenAI. Timebox receives answers and tool calls.") {
+        description = "Use your ChatGPT allowance for Assistant and Quick Tracking. Your phone sends messages and planner context to OpenAI. Flow receives answers and tool calls.") {
         val current = plan
         if (current != null && current.model == null) {
             if (job == null) {
@@ -78,7 +78,7 @@ internal fun PhonePlan(connection: ChatGPTConnection) {
             }) { Text("Manage usage") }
             TextButton(enabled = job == null, onClick = {
                 run("Check access in ChatGPT settings.") { connection.disconnect() }
-            }) { Text("Disconnect and use Timebox AI") }
+            }) { Text("Disconnect and use Flow AI") }
         }
         problem?.let { Text(it, color = TimeboxTheme.colors.error, style = TimeboxTheme.type.bodySmall) }
     }

@@ -15,7 +15,7 @@ struct TimeChip: Identifiable {
     var id: String { label }
 }
 
-/// Timebox's one time picker, matching Android's `TimeboxTimePicker`: a kicker, the chosen time as
+/// Flow's one time picker, matching Android's `TimeboxTimePicker`: a kicker, the chosen time as
 /// the title, optional presets, hour and minute wheels and a minute step. The wheels edit the
 /// caller's draft through `minute`; Set commits it and Cancel or a swipe leave the value unchanged.
 /// Always 24-hour. `lane` colors the kicker only; selection and Set use the accent.

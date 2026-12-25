@@ -174,7 +174,7 @@ struct IntegrationPhonePlanTests {
         let response = try #require(reply as? HTTPURLResponse)
         #expect(response.statusCode == 200)
         #expect(response.value(forHTTPHeaderField: "Cache-Control") == "no-store")
-        #expect(String(decoding: body, as: UTF8.self) == "Return to Timebox to finish connecting.")
+        #expect(String(decoding: body, as: UTF8.self) == "Return to Flow to finish connecting.")
         guard case .authorized(let accepted, let grant) = try await steps.next() else {
             Issue.record("The listener never delivered the callback")
             return

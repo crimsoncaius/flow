@@ -1,4 +1,4 @@
-# Timebox backend
+# Flow backend
 
 FastAPI + SQLAlchemy + Postgres.
 
@@ -9,7 +9,7 @@ See the repo root [README.md](../README.md) for setup.
 Run `uv run --locked python -m scripts.playground` from the backend directory and
 open http://127.0.0.1:8765. Keep this single-process developer tool on loopback.
 It uses the test client and temporary database harness. It never attaches to a
-running Timebox server or records Android traffic.
+running Flow server or records Android traffic.
 
 The opening example simulates two overlapping routing calls from Day to
 Habits. **Scripted · Read Day** simulates an immediate stay decision followed by a

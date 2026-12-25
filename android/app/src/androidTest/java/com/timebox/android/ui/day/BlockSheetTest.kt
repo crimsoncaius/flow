@@ -126,7 +126,7 @@ class BlockSheetTest {
         compose.onNodeWithTag("block-name-input").assertDoesNotExist()
         compose.onNodeWithText("12:30 – 12:30").assertDoesNotExist()
         val status = compose.onNodeWithText("Record Actual time after the event starts.").fetchSemanticsNode()
-        val local = compose.onNodeWithText("ONLY IN TIMEBOX").fetchSemanticsNode()
+        val local = compose.onNodeWithText("ONLY IN FLOW").fetchSemanticsNode()
         assertTrue(source.boundsInRoot.top < status.boundsInRoot.top)
         assertTrue(status.boundsInRoot.top < local.boundsInRoot.top)
         compose.onNodeWithText("Task Type").assertExists()

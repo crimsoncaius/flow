@@ -256,7 +256,7 @@ class PlannedBlockReminders(
     private fun showSwitchFailed(block: ReminderBlock, zone: ZoneId) {
         if (!canNotify()) return
         val notification = builder(block, zone)
-            .setContentText("Couldn't switch. Open Timebox to try again.")
+            .setContentText("Couldn't switch. Open Flow to try again.")
             .setTimeoutAfter(Duration.between(Instant.now(), block.end).toMillis().coerceAtLeast(1))
             .build()
         runCatching { notifications.notify(NOTIFICATION_TAG, block.id, notification) }

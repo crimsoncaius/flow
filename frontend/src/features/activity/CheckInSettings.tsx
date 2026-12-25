@@ -49,7 +49,7 @@ export function CheckInSettings() {
   return (
     <>
       <SettingsRow label="Inactivity check-ins">
-        <ContextualHelp title="Inactivity check-ins"><p>Ask whether an activity is still going after a quiet stretch.</p><p>Only native device inactivity counts. Time away from Timebox never proves inactivity.</p><p>Hidden, frozen, discarded or closed pages may not detect inactivity; returning starts fresh observation.</p><p>Recording continues regardless of detection or notification settings.</p></ContextualHelp>
+        <ContextualHelp title="Inactivity check-ins"><p>Ask whether an activity is still going after a quiet stretch.</p><p>Only native device inactivity counts. Time away from Flow never proves inactivity.</p><p>Hidden, frozen, discarded or closed pages may not detect inactivity; returning starts fresh observation.</p><p>Recording continues regardless of detection or notification settings.</p></ContextualHelp>
         <SettingsToggle
           label="Inactivity check-ins"
           checked={settings.enabled}

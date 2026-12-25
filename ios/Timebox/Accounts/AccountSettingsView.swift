@@ -99,7 +99,7 @@ private struct VoicePreferences: View {
         let recipients = voice.cloud ? "Apple and Microsoft MAI-Transcribe via OpenRouter" : "Apple’s speech service"
         VStack(spacing: 8) {
             preferenceToggle("Cloud transcription",
-                "Send up to 30 seconds of English audio through Timebox to Microsoft MAI-Transcribe via OpenRouter. Changing this setting resets personal hints.",
+                "Send up to 30 seconds of English audio through Flow to Microsoft MAI-Transcribe via OpenRouter. Changing this setting resets personal hints.",
                 Binding(get: { voice.cloud }, set: { voice.cloud = $0 }))
             preferenceToggle("Personal voice hints",
                 "Share task types, activity names and task titles with \(recipients). They may be processed online.",
@@ -192,8 +192,8 @@ struct AccountSettingsView: View {
     private var phonePlan: some View {
         let plan = planner.account.phonePlan
         let detail = plan.enabled || plan.selected != nil
-            ? "Use your ChatGPT allowance for Assistant and Quick Tracking. Your phone sends messages and planner context to OpenAI. Timebox receives answers and tool calls."
-            : "Assistant and Quick Tracking use Timebox AI. Personal ChatGPT plans aren’t enabled for this build."
+            ? "Use your ChatGPT allowance for Assistant and Quick Tracking. Your phone sends messages and planner context to OpenAI. Flow receives answers and tool calls."
+            : "Assistant and Quick Tracking use Flow AI. Personal ChatGPT plans aren’t enabled for this build."
         return PreferenceGroup(title: "ChatGPT plan", scope: "This device", description: detail) {
             NavigationLink {
                 PhonePlanSettingsView(planner: planner).toolbar(.visible, for: .navigationBar)
@@ -206,7 +206,7 @@ struct AccountSettingsView: View {
                 } else if plan.locked || plan.connecting || plan.disconnecting {
                     Text("Manage ChatGPT plan")
                 } else {
-                    Text(plan.enabled ? "Continue with ChatGPT" : "About Timebox AI")
+                    Text(plan.enabled ? "Continue with ChatGPT" : "About Flow AI")
                 }
             }
             .buttonStyle(PreferenceButton())
@@ -215,7 +215,7 @@ struct AccountSettingsView: View {
 
     private var account: some View {
         PreferenceGroup(title: "Account", scope: accountScope) {
-            PreferenceRow(title: info?.email ?? "Timebox account",
+            PreferenceRow(title: info?.email ?? "Flow account",
                           detail: info.map { "\($0.admin ? "Administrator" : "Member") · \($0.status) · This device" }) {
                 Button("Sign out") {
                     guard session.active === work.account else { return }
@@ -233,7 +233,7 @@ struct AccountSettingsView: View {
                 PreferenceRow(title: "All phones and browsers", detail: "Connected assistants keep their access.") {
                     Button("Sign out all") {
                         confirmation = Confirmation(title: "Sign out everywhere?",
-                            detail: "End all Timebox app and browser sessions for \(info.email). Connected assistants keep their access.",
+                            detail: "End all Flow app and browser sessions for \(info.email). Connected assistants keep their access.",
                             action: "Sign out everywhere", change: .signOutEverywhere)
                     }
                     .accessibilityLabel("Sign out everywhere")
@@ -253,7 +253,7 @@ struct AccountSettingsView: View {
                     PreferenceRow(title: "Delete account", detail: "Recoverable for 30 days.") {
                         Button("Delete", role: .destructive) {
                             confirmation = Confirmation(title: "Delete account?",
-                                detail: "\(info.email) will lose access to Timebox. Sign in again within 30 days to recover your planner. Deletion is permanent after that.",
+                                detail: "\(info.email) will lose access to Flow. Sign in again within 30 days to recover your planner. Deletion is permanent after that.",
                                 action: "Delete account", change: .delete, destructive: true)
                         }
                         .accessibilityLabel("Delete account")

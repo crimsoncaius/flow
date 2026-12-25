@@ -1,19 +1,25 @@
 # Deployment
 
-Last reviewed: 2026-09-19
+Last reviewed: 2026-12-25
 
-Timebox deploys directly from GitHub through the Vercel and Railway Git integrations. GitHub Actions are not part of the deployment path.
+Flow deploys directly from GitHub through the Vercel and Railway Git integrations. GitHub Actions are not part of the deployment path.
 
 ## Release flow
 
 The production branch is `master`.
 
 1. A push or merge to `master` triggers the Vercel frontend deployment and the Railway API deployment independently.
-2. Vercel builds the `frontend/` Vite application and publishes the production site at [timebox-umber.vercel.app](https://timebox-umber.vercel.app).
+2. Vercel builds the `frontend/` Vite application and publishes the production site at [flow-dayplanner.vercel.app](https://flow-dayplanner.vercel.app). The [original address](https://timebox-umber.vercel.app) stays active for existing sessions and native callbacks.
 3. Railway builds the `backend/` FastAPI service and publishes the API at [api-production-db7f.up.railway.app](https://api-production-db7f.up.railway.app).
 4. Railway runs the database migration command before starting the API. The separate Railway Postgres service and its volume are not rebuilt from GitHub.
 
 Other branches and pull requests receive Vercel preview deployments. Railway production follows its configured `master` trigger branch.
+
+## Flow compatibility
+
+Both Vercel domains point to the same project. Keep both exact HTTPS origins in Railway’s `CORS_ORIGINS`. The Supabase site URL and Railway’s `TIMEBOX_MCP_CONSENT_URL` use `https://flow-dayplanner.vercel.app/`. Supabase allows both web roots and the original `https://timebox-umber.vercel.app/callback/*` for installed clients. Keep the existing mobile callback host, API origin, OAuth issuer and scopes.
+
+Browser storage is specific to each origin. Finish pending edits on the original site before switching. Sign in again on the new site using the same account. Verify the same planner opens on both addresses and that existing app links still return to the installed app.
 
 ## Provider configuration
 
@@ -22,7 +28,7 @@ Other branches and pull requests receive Vercel preview deployments. Railway pro
 - Project: `timebox`
 - Root directory: `frontend`
 - Framework: Vite
-- Build command: `npm run build`
+- Build command: `npm run build:accounts` (see `frontend/vercel.json`)
 - `VITE_API_BASE_URL` is configured for production, preview, and development and points to the Railway API.
 - `frontend/vercel.json` rewrites client-side routes to `/index.html`.
 
@@ -42,9 +48,12 @@ The API service requires the production `DATABASE_URL`, `APP_TIMEZONE`, and CORS
 
 ## CORS configuration
 
-Decision for #280 (2026-09-23): keep production permissive for now by explicitly
-setting `CORS_ORIGINS=*` on the Railway `api` service. This is a deployment choice,
-not a change to the application's localhost defaults.
+Production account access requires explicit HTTPS origins. Use
+`CORS_ORIGINS=https://timebox-umber.vercel.app,https://flow-dayplanner.vercel.app`
+and leave `CORS_ORIGIN_REGEX` unset. Check both origins with an OPTIONS request
+to the API before sending users to a new site. An unlisted origin should fail.
+
+The following options apply to single-user deployments.
 
 | Configuration | Allowed origins |
 | --- | --- |

@@ -109,7 +109,7 @@ struct VoiceButton: View {
                 Form {
                     if voice.recorder.usedFallback { VoiceFallback() }
                     Section("Review your message") {
-                        TextField("Ask Timebox", text: $transcript, axis: .vertical)
+                        TextField("Ask Flow", text: $transcript, axis: .vertical)
                             .lineLimit(3...12)
                             .accessibilityIdentifier("voice.transcript")
                         if transcript.unicodeScalars.count > 4000 {
@@ -169,7 +169,7 @@ struct VoiceSettingsView: View {
                 LabeledContent("Speech recognition", value: speech)
                 VoicePermissionButton()
             } footer: {
-                Text("The microphone starts when you open Quick Tracking. To open it from Control Center, add the Timebox Quick Tracking control. You can also use Shortcuts or Siri.")
+                Text("The microphone starts when you open Quick Tracking. To open it from Control Center, add the Flow Quick Tracking control. You can also use Shortcuts or Siri.")
             }
             Section("Speech recognition") {
                 Text("Cloud transcription is on by default. If it fails, your iPhone tries on-device speech where supported. Turn it off to use Apple Speech, which may process audio online.")
@@ -302,7 +302,7 @@ struct QuickTrackingView: View {
 
     private var typedEntry: some View {
         VStack(alignment: .leading, spacing: 16) {
-            TextField("Describe an activity or ask Timebox", text: $draft, axis: .vertical)
+            TextField("Describe an activity or ask Flow", text: $draft, axis: .vertical)
                 .lineLimit(2...6).textFieldStyle(.roundedBorder).focused($focused)
                 .accessibilityIdentifier("quick.command")
             if draft.unicodeScalars.count > 4000 {

@@ -118,7 +118,7 @@ class SettingsViewModel(private val repository: TimeboxRepository) : ViewModel()
         _state.update { it.copy(connectionBusy = true, connectionError = null, connectionStatus = null) }
         viewModelScope.launch {
             repository.testConnection(address, key).fold(
-                onSuccess = { _state.update { it.copy(connectionBusy = false, connectionStatus = "Connected to Timebox. Server access verified.") } },
+                onSuccess = { _state.update { it.copy(connectionBusy = false, connectionStatus = "Connected to Flow. Server access verified.") } },
                 onFailure = { error -> _state.update { it.copy(connectionBusy = false, connectionError = error.apiError.message) } },
             )
         }

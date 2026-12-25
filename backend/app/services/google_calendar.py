@@ -94,7 +94,7 @@ def reader(settings, conn, *, moves=False):
     if moves:
         scopes = access.get("scope", " ".join(credentials.get("scopes", []))).split()
         if source.MOVE_SCOPE not in scopes:
-            raise source.GoogleUnavailable("Reconnect Google Calendar with event moves enabled in Timebox Settings.")
+            raise source.GoogleUnavailable("Reconnect Google Calendar with event moves enabled in Flow Settings.")
     return source.GoogleReader(access["access_token"])
 
 

@@ -72,7 +72,7 @@ async def lifespan(app: FastAPI):
             tracing.shutdown()
 
 
-app = FastAPI(title="Timebox API", lifespan=lifespan)
+app = FastAPI(title="Flow API", lifespan=lifespan)
 
 _settings = get_settings()
 

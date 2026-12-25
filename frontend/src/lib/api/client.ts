@@ -119,10 +119,10 @@ async function request(path: string, init?: RequestInit, timeoutMs?: number): Pr
   } catch (e) {
     if (isAbortError(e)) {
       throw new Error(
-        'Timebox is taking too long to respond. Check your connection and try again.',
+        'Flow is taking too long to respond. Check your connection and try again.',
       )
     }
-    if (e instanceof TypeError) throw new Error('Cannot reach Timebox. Check your connection and try again.', { cause: e })
+    if (e instanceof TypeError) throw new Error('Cannot reach Flow. Check your connection and try again.', { cause: e })
     throw e
   }
   if (!res.ok) {

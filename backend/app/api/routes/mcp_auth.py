@@ -1,4 +1,4 @@
-"""Separate OAuth issuer for the Timebox MCP resource, never for interactive sessions."""
+"""Separate OAuth issuer for the Flow MCP resource, never for interactive sessions."""
 
 import base64
 import hashlib

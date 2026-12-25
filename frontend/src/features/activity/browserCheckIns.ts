@@ -148,7 +148,7 @@ export class BrowserCheckIns {
           const registration = await navigator.serviceWorker.getRegistration()
           if (!registration) return
           const question = await this.repository.claimCheckInNotification(operation)
-          if (question) await registration.showNotification('Still doing this?', { body: 'Recording continues. Open Timebox to confirm or switch activity.', tag: `activity:${question.id}`, data: { activityQuestion: question.id }, renotify: false } as NotificationOptions)
+          if (question) await registration.showNotification('Still doing this?', { body: 'Recording continues. Open Flow to confirm or switch activity.', tag: `activity:${question.id}`, data: { activityQuestion: question.id }, renotify: false } as NotificationOptions)
         } catch { /* A consumed optional delivery attempt is never escalated again. */ }
       }
     } catch (error) { if (!abort.signal.aborted) { this.reset(); this.publish({ detail: `Device detection paused: ${errorMessage(error, 'unavailable')}` }) } }

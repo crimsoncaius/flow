@@ -74,7 +74,7 @@ fun TimeboxTheme(
     }
 }
 
-/** Maps Timebox tokens to the Material roles consumed by stock Compose controls. */
+/** Maps Flow tokens to the Material roles consumed by stock Compose controls. */
 internal fun timeboxColorScheme(colors: TimeboxColors): ColorScheme =
     if (colors.isDark) {
         darkColorScheme(

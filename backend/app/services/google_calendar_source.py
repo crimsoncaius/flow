@@ -127,7 +127,7 @@ class GoogleReader:
             if response.status_code == 429:
                 raise GoogleUnavailable("Google Calendar is busy. Try the move again shortly.")
             if response.status_code == 401:
-                raise GoogleUnavailable("Reconnect Google Calendar in Timebox Settings to move this event.")
+                raise GoogleUnavailable("Reconnect Google Calendar in Flow Settings to move this event.")
             raise GoogleMoveRejected("Google Calendar rejected this move. Open the source event to check your access.")
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
             raise GoogleMoveUnverified() from exc

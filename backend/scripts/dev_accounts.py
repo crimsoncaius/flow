@@ -1,4 +1,4 @@
-"""Launch Timebox with synthetic accounts on loopback and a disposable database."""
+"""Launch Flow with synthetic accounts on loopback and a disposable database."""
 
 import os
 from dataclasses import dataclass, replace

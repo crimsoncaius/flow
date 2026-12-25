@@ -65,7 +65,7 @@ private final class QuickFixture: AuthenticatedAccountFixture, @unchecked Sendab
             respond([:])
         case "/assistant/transcribe":
             guard request.httpMethod == "POST", request.value(forHTTPHeaderField: "X-API-Key") == nil,
-                  body == ["pcm": "AQIDBA==", "hints": ["Timebox"]] else { return respond([:], 400) }
+                  body == ["pcm": "AQIDBA==", "hints": ["Flow"]] else { return respond([:], 400) }
             respond(["text": "Start reading"])
         case "/assistant/quick-tracking":
             guard request.value(forHTTPHeaderField: "X-Timebox-Voice-Assistant") == "true",
@@ -304,7 +304,7 @@ struct VoiceSessionTests {
                 // 100 ms at 16 kHz, mono Int16. Allow for the converter's initial latency.
                 #expect((2_880...3_200).contains(pcm.count))
                 #expect(pcm.contains { $0 != 0 })
-                _ = try VoicePolicy.transcription(pcm: pcm, hints: ["Timebox"])
+                _ = try VoicePolicy.transcription(pcm: pcm, hints: ["Flow"])
             } else {
                 #expect(pcm.isEmpty)
             }
@@ -317,7 +317,7 @@ struct VoiceSessionTests {
         for invalid in [Data(), Data([1]), Data(count: VoicePolicy.maximumBytes)] {
             #expect(throws: TrackingError.self) { try VoicePolicy.transcription(pcm: invalid, hints: []) }
         }
-        let request = try VoicePolicy.transcription(pcm: Data([1, 2, 3, 4]), hints: ["Timebox"])
+        let request = try VoicePolicy.transcription(pcm: Data([1, 2, 3, 4]), hints: ["Flow"])
         let bytes = try await account.data(request)
         #expect(try JSONDecoder().decode(JSON.self, from: bytes)["text"] == "Start reading")
         session.signOut()
@@ -454,7 +454,7 @@ struct VoiceSessionTests {
 
     @Test func explicitAskSkipsInterpretationAndRoutedAskKeepsRequestID() async throws {
         try await withSession { voice in
-            voice.submit("Ask Timebox, what is next?")
+            voice.submit("Ask Flow, what is next?")
             try #require(voice.handoffs.count == 1)
             #expect(voice.handoffs[0].message == "what is next?")
             #expect(voice.handoffs[0].body["direct_internal"] == true)
@@ -484,8 +484,8 @@ struct VoiceSessionTests {
                 try #require(!assistant.sending && assistant.issue == nil)
             }
             assistant.send("Earlier question")
-            voice.submit("Ask Timebox, first")
-            voice.submit("Ask Timebox, second", spoken: true)
+            voice.submit("Ask Flow, first")
+            voice.submit("Ask Flow, second", spoken: true)
             voice.cancel() // The Quick sheet closed.
             let queued = voice.handoffs
             try #require(queued.count == 2 && assistant.sending)
@@ -518,11 +518,11 @@ struct VoiceSessionTests {
         defer { storage.close(); try? AccountStorage.erase(origin: account.origin, id: account.id) }
         let planner = try PlannerStore(account: account, storage: storage)
         let voice = VoiceCapture(planner: planner, tracking: TrackingStore(account: account, storage: storage))
-        voice.submit("Ask Timebox, cancel this request")
+        voice.submit("Ask Flow, cancel this request")
         let id = try #require(voice.handoffs.first?.id)
         voice.discardHandoff(id)
         #expect(voice.handoffs.isEmpty)
-        voice.submit("Ask Timebox, private question")
+        voice.submit("Ask Flow, private question")
         session.signOut()
         #expect(voice.handoffs.isEmpty)
     }

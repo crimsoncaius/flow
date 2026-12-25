@@ -213,7 +213,7 @@ async def _interpret(body: QuickRequest):
         if body.ambient_v1:
             result["destination"] = choice
     elif choice == "clarify":
-        result.update(clarification=True, message=validation.get("question") or "What would you like Timebox to do?")
+        result.update(clarification=True, message=validation.get("question") or "What would you like Flow to do?")
     with assistant_session(get_engine()) as db:
         activity_service._lock(db)
         existing = db.scalar(select(AssistantAttempt).where(AssistantAttempt.run_id == str(body.request_id)))

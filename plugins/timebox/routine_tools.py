@@ -2,7 +2,7 @@ from datetime import date
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
-from tool_inputs import ADD, CHANGE, READ, Fields, Id, Minute, Month, Priority, Title
+from tool_inputs import ADD, CHANGE, READ, Fields, Id, Minute, Month, PlannerHTTPError, Priority, Title
 
 Frequency = Literal["daily", "weekly", "monthly"]
 Weekday = Annotated[int, Field(ge=0, le=6)]
@@ -283,8 +283,8 @@ def register(server, request):
         """
         try:
             await request("DELETE", f"/time-goals/{goal_id}")
-        except ValueError as exc:
-            if str(exc).startswith("Timebox returned HTTP 404"):
+        except PlannerHTTPError as exc:
+            if exc.status_code == 404:
                 raise ValueError(f"Time Goal {goal_id} was not found; it may already be deleted. "
                                  "Nothing changed. Check get_time_goals.") from None
             raise

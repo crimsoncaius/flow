@@ -59,7 +59,7 @@ Submit “Track café” to check that unsupported input goes to SubQ. With a ru
 
 ## Android account with ChatGPT
 
-[Connect on the phone](assistant.md#use-a-chatgpt-plan-on-an-android-account). Timebox sends the activity context to this phone for interpretation, validates the result and saves confirmed entries through the normal journal. The ChatGPT connection does not transcribe audio.
+[Connect on the phone](assistant.md#use-a-chatgpt-plan-on-an-android-account). Flow sends the activity context to this phone for interpretation, validates the result and saves confirmed entries through the normal journal. The ChatGPT connection does not transcribe audio.
 
 ## Local ChatGPT plan
 
@@ -82,7 +82,7 @@ executes automatically after restart or reconnect.
 Android uses [Quick routing](#quick-routing). While waiting for SubQ, the API
 can start tracking interpretation in parallel. A redirect discards that result. The server verifies the original Quick
 request ID and text before handing off to a page specialist or Internal. Explicit
-“Ask Timebox” skips tracking and goes directly to a new Internal conversation.
+“Ask Flow” skips tracking and goes directly to a new Internal conversation.
 
 Live starts, switches and stops can save with Undo. Turn off **Review Ambient
 changes later** or enable **Always confirm changes** to review those too.
@@ -97,19 +97,19 @@ Turn off **Cloud transcription** in **Settings → Quick tracking** to use Andro
 Saved cloud opt-outs and older phone-only personal vocabularies stay on Android speech.
 Android speech recognition handles older devices and unconfigured connections.
 Android's default service may process audio and vocabulary online. With
-no network, Timebox prefers an installed on-device recognizer where available.
+no network, Flow prefers an installed on-device recognizer where available.
 Transcription alone does not make command interpretation work offline.
 
-Cloud transcription supports English through your Timebox server.
+Cloud transcription supports English through your Flow server.
 Configure `OPENROUTER_API_KEY` on the backend only. Account builds use the
 signed-in planner's bearer session, not a shared key. A recording cannot move
 to another session. Only legacy single-user builds also require `API_KEY` on
-the backend and the HTTPS server address and **Timebox** key on Android.
+the backend and the HTTPS server address and **Flow** key on Android.
 The authenticated `POST /assistant/transcribe` route sends audio
 and hints to Microsoft MAI-Transcribe 2.5 via OpenRouter. This may incur charges. It requests
 providers that deny data collection, not a guarantee of zero retention.
 
-Timebox captures one in-memory recording (16 kHz mono PCM16), finishes after
+Flow captures one in-memory recording (16 kHz mono PCM16), finishes after
 two seconds of quiet or an explicit stop, and rejects recordings that reach 30
 seconds rather than executing a truncated command. Neither app nor backend saves
 an audio file. Where supported, Android's on-device recognizer receives the same
@@ -120,7 +120,7 @@ cloud transcription first when available.
 No recording is queued for later upload. Existing history rules still apply to
 submitted text.
 
-Timebox suggests built-in terms such as “Timebox” and “Battle Plan” on Android
+Flow suggests built-in terms such as “Flow” and “Battle Plan” on Android
 13+. **Personal voice hints** optionally adds recent activity names, Task Types,
 linked task titles and, for dock commands, visible task or Habit titles. Up to
 40 terms go to the selected services, never notes or descriptions. Personal hints default
@@ -131,10 +131,10 @@ Hosted accounts with [analytics](posthog.md) enabled export successful cloud
 recordings and transcripts to PostHog.
 
 For Android's up to five alternatives, the first transcript wins unless a close-scoring alternative joins
-two words into a known name (such as “time box” → “Timebox”). Personal names
+two words into a known name (such as “time box” → “Flow”). Personal names
 require an explicit cue like “task” or “called”. Missing scores keep the first
 result. Quick Tracking sends automatically, but [Ambient voice commands](assistant.md#voice-commands)
-require a tap on **✓**. Before sending, Timebox checks the cloud and on-device readings for
+require a tap on **✓**. Before sending, Flow checks the cloud and on-device readings for
 conflicting start/stop verbs, negation and times (for example, 15 vs 50 minutes).
 With Android alone it checks plausible alternatives and suspicious stop commands.
 A conflict prompts you to repeat or type instead of changing your day. This is a
@@ -153,10 +153,10 @@ A simple “since 11:40 PM” later than the request's local time is rejected as
 future rather than being moved to yesterday. For simple commands like
 “I’ve been reading since 3:30 PM” or “Start tracking writing at 2:05 PM”,
 if the selected activity matches,
-Timebox reads the AM/PM clock directly and validates it in the Reporting
+Flow reads the AM/PM clock directly and validates it in the Reporting
 Time Zone. When the interpreter identifies a relative time and the command
 has one clear numeric duration such as
-“10 minutes ago”, Timebox calculates the seconds from the transcript.
+“10 minutes ago”, Flow calculates the seconds from the transcript.
 Multiple durations, dated requests and intervals use the normal interpreter.
 
 On Android and iOS, the first command after launch uses server time, adjusted
@@ -197,7 +197,7 @@ in the existing durable activity journal and cannot be marked reviewed early.
 ## Setup
 
 Open Settings → Quick tracking → Set up. Add the Quick Settings tile and select
-Timebox as the default digital assistant. Setup opens Android's digital assistant
+Flow as the default digital assistant. Setup opens Android's digital assistant
 settings and verifies the assigned role on return. Android 36 exposes the role
 but rejects `createRequestRoleIntent(ROLE_ASSISTANT)` as not requestable.
 The tile works independently

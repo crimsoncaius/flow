@@ -198,7 +198,7 @@ def require_connection(db):
     settings = reporting_settings(db, get_settings())
     connected, data = connection_facts(db)
     if not connected or not configured(settings):
-        raise ValueError("Connect Google Calendar in Timebox Settings first")
+        raise ValueError("Connect Google Calendar in Flow Settings first")
     return settings, data
 
 

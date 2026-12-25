@@ -1,6 +1,6 @@
-# Timebox
+# Flow
 
-Timebox plans intended activities, records time spent on work and non-work activities, and tracks the tasks that those activities may advance.
+Flow plans intended activities, records time spent on work and non-work activities, and tracks the tasks that those activities may advance.
 
 ## Language
 
@@ -80,11 +80,11 @@ The legacy execution surface that combines plan-following time recording with an
 _Avoid_: Task detail, Task status, timer mode
 
 **Activity Tracking**:
-Continuous recording of time in Actual Blocks while enabled, independently of Focus Mode or a Planned Block. Starting can adopt a covering Planned Block or use an explicit selection. Named standalone agent captures can start under `unspecified` while Timebox classifies them after saving. Starting or switching may take effect from an earlier instant, replacing recorded time from that instant onward. Switching activities continues the record; stopping tracking leaves subsequent time unrecorded. A Current Activity that already has the covering Planned Block's Task Type and Task can count toward that Planned Block without switching, remaining one continuous Actual Block.
+Continuous recording of time in Actual Blocks while enabled, independently of Focus Mode or a Planned Block. Starting can adopt a covering Planned Block or use an explicit selection. Named standalone agent captures can start under `unspecified` while Flow classifies them after saving. Starting or switching may take effect from an earlier instant, replacing recorded time from that instant onward. Switching activities continues the record; stopping tracking leaves subsequent time unrecorded. A Current Activity that already has the covering Planned Block's Task Type and Task can count toward that Planned Block without switching, remaining one continuous Actual Block.
 _Avoid_: Work Mode, Focus session
 
 **Offline**:
-A condition in which Timebox cannot reach the server, whether for loading content or for confirming changes. Local recording can continue, and content already on the device stays visible.
+A condition in which Flow cannot reach the server, whether for loading content or for confirming changes. Local recording can continue, and content already on the device stays visible.
 _Avoid_: disconnected, airplane mode
 
 **Server Problem**:
@@ -116,7 +116,7 @@ The shared time zone used to divide recorded activity between calendar days on a
 _Avoid_: Device time zone
 
 **Calendar Week**:
-The Monday-through-Sunday period in the Reporting Time Zone used when Timebox displays or groups days by week, including Trends and weekly quotas.
+The Monday-through-Sunday period in the Reporting Time Zone used when Flow displays or groups days by week, including Trends and weekly quotas.
 _Avoid_: Locale week, quota-specific week
 
 **Today**:
@@ -240,7 +240,7 @@ A record of time that occurred. It may link to a Planned Block or stand alone an
 _Avoid_: Actual session, work session, completed block
 
 **Google-linked Planned Block**:
-A Planned Block imported from a Google Calendar event, whose name and scheduled interval are owned by Google while its Task Type, Supporting Note, and optional Battle Plan Task linkage belong to Timebox. It represents a commitment, not evidence of attendance.
+A Planned Block imported from a Google Calendar event, whose name and scheduled interval are owned by Google while its Task Type, Supporting Note, and optional Battle Plan Task linkage belong to Flow. It represents a commitment, not evidence of attendance.
 _Avoid_: External-events lane, synced Task
 
 **Calendar Import Conflict**:
@@ -248,7 +248,7 @@ An incoming Google event or schedule change that cannot become a Planned Block b
 _Avoid_: Overlapping Planned Block, stale appointment
 
 **Excluded Calendar Occurrence**:
-A Google event occurrence explicitly left out of the Timebox plan until its scheduled interval changes. The exclusion applies to that occurrence, not its entire recurring series.
+A Google event occurrence explicitly left out of the Flow plan until its scheduled interval changes. The exclusion applies to that occurrence, not its entire recurring series.
 _Avoid_: Declined invitation, excluded series
 
 **Untracked Gap**:
@@ -272,7 +272,7 @@ A resumable sequence of submitted messages and Assistant response attempts, incl
 _Avoid_: Temporary conversation, Assistant memory
 
 **Assistant Card**:
-A read-only view of Timebox data shown inside an Assistant Conversation, fixed as of the moment the Assistant read it rather than live. It is a Block Card, Task Type Card, or Task Card and never shows Supporting Notes or Task Descriptions; a response may show more than one.
+A read-only view of Flow data shown inside an Assistant Conversation, fixed as of the moment the Assistant read it rather than live. It is a Block Card, Task Type Card, or Task Card and never shows Supporting Notes or Task Descriptions; a response may show more than one.
 _Avoid_: Plan card, widget, live view
 
 **Block Card**:

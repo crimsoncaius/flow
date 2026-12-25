@@ -175,7 +175,7 @@ export function AssistantTranscript({ savedTaskResults, submissions, getScreen, 
           update(run.id, { status: 'stopped' })
         }
       } else if (active.current === run) {
-        if (!hasAssistantReply(exchange)) throw new Error('Timebox returned an empty response. Please retry.')
+        if (!hasAssistantReply(exchange)) throw new Error('Flow returned an empty response. Please retry.')
         tasks.complete(run.id)
         previous.current.push(run.id)
         update(run.id, { status: 'complete' })
@@ -279,7 +279,7 @@ export function AssistantTranscript({ savedTaskResults, submissions, getScreen, 
       {exchange === last && (exchange.status === 'stopped' || exchange.status === 'interrupted') &&
         <button type="button" disabled={busy || composerBlocked} onClick={() => void send(exchange.question, exchange.replyTo)}>Retry</button>}
     </article>)}</div>
-    {busy && <p role="status" className="assistant-tool-status">{stopping ? 'Stopping…' : reading ? 'Reading Timebox data…' : 'Thinking…'}</p>}
+    {busy && <p role="status" className="assistant-tool-status">{stopping ? 'Stopping…' : reading ? 'Reading Flow data…' : 'Thinking…'}</p>}
     {controlError && <p role="alert">{controlError}</p>}
     <form onSubmit={event => {
       event.preventDefault()

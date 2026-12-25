@@ -1,10 +1,17 @@
-"""Shared input types and effects advertised by the Timebox tools."""
+"""Shared input types and effects advertised by the Flow tools."""
 
 from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
+
+
+class PlannerHTTPError(ValueError):
+    def __init__(self, status_code: int, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+
 
 Id = Annotated[int, Field(gt=0)]
 Minute = Annotated[int, Field(ge=0, le=1440)]
@@ -27,7 +34,7 @@ class Fields(BaseModel):
 
 
 class DayOffset(Fields):
-    """A calendar day relative to Today in Timebox's Reporting Time Zone."""
+    """A calendar day relative to Today in Flow's Reporting Time Zone."""
 
     day_offset: int = Field(strict=True, description="Calendar days from Today: -1 yesterday, 0 today, 1 tomorrow.")
 

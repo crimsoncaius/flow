@@ -32,7 +32,7 @@ enum VoicePolicy {
     }
 
     static func hints(personal: Bool, records: [JSON], types: [JSON], tasks: [JSON]) -> [String] {
-        var terms = ["Timebox", "Tasks", "Quick Tracking", "Task Type", "Actual Block", "Planned Block"]
+        var terms = ["Flow", "Tasks", "Quick Tracking", "Task Type", "Actual Block", "Planned Block"]
         guard personal else { return terms }
         let recent = records.sorted { ($0["start_at"].string ?? "") > ($1["start_at"].string ?? "") }
         var seen = Set(terms.map { $0.lowercased() })

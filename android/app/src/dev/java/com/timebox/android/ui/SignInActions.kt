@@ -23,7 +23,7 @@ import com.timebox.android.auth.AccountAuth
 import com.timebox.android.auth.AccountProvider
 import com.timebox.android.ui.theme.TimeboxTheme
 
-internal const val signInBrand = "Timebox Dev"
+internal const val signInBrand = "Flow Dev"
 internal const val signInPrompt = "Choose a local test account."
 
 @Composable

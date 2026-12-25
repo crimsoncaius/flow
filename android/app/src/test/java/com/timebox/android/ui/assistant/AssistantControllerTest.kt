@@ -103,11 +103,12 @@ class AssistantControllerTest {
     }
 
     @Test fun `explicit voice routing keeps the whole request and ordinary tracking stays eligible`() {
-        assertEquals("Stop tracking and plan tomorrow", explicitAssistantRequest("Ask Timebox, Stop tracking and plan tomorrow"))
+        assertEquals("Stop tracking and plan tomorrow", explicitAssistantRequest("Ask Flow, Stop tracking and plan tomorrow"))
         assertEquals("Show my Time Goal", explicitAssistantRequest("ask the assistant: Show my Time Goal"))
-        assertEquals("", explicitAssistantRequest("Ask Timebox"))
+        assertEquals("", explicitAssistantRequest("Ask Flow"))
+        assertEquals("What is next?", explicitAssistantRequest("Ask Timebox, What is next?"))
         assertNull(explicitAssistantRequest("Start tracking writing"))
-        assertNull(explicitAssistantRequest("Ask Timeboxes for help"))
+        assertNull(explicitAssistantRequest("Ask Flowers for help"))
     }
 
     @Test fun `voice request stays bound to the server where it was captured`() = runTest {

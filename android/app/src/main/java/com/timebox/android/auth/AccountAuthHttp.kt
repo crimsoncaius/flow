@@ -31,7 +31,7 @@ internal enum class AccountAuthFailure(val text: String, val discard: Boolean) {
     PENDING_DELETION("This account is scheduled for deletion. Recover it within 30 days of the deletion request to reopen your planner.", false),
     RECENT_SIGN_IN("Sign in again to confirm this change.", true),
     INVALID_SESSION("Your session has expired. Sign in again.", true),
-    ACCOUNT_CHANGED("Your Timebox account could not be confirmed. Sign in again.", true),
+    ACCOUNT_CHANGED("Your Flow account could not be confirmed. Sign in again.", true),
     SIGN_IN_FAILED("Google sign-in did not complete. Try again.", true),
 }
 
@@ -206,4 +206,4 @@ internal fun accountHttpClient(): OkHttpClient.Builder = OkHttpClient.Builder()
     .connectTimeout(10, TimeUnit.SECONDS)
     .readTimeout(20, TimeUnit.SECONDS)
 
-internal fun closedAccountLease() = IOException("The Timebox account session is closed.")
+internal fun closedAccountLease() = IOException("The Flow account session is closed.")

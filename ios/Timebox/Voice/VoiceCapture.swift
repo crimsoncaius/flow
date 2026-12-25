@@ -324,9 +324,9 @@ final class VoiceCapture {
             status = "Shorten your message to 4,000 characters."
             return
         }
-        if let match = command.prefixMatch(of: /(?i)^ask (?:timebox|the assistant)\b[\s,:]*/) {
+        if let match = command.prefixMatch(of: /(?i)^ask (?:flow|timebox|the assistant)\b[\s,:]*/) {
             let message = String(command[match.range.upperBound...])
-            if message.isEmpty { status = "What would you like to ask Timebox?" }
+            if message.isEmpty { status = "What would you like to ask Flow?" }
             else { handoff(message, request: nil, spoken: spoken) }
             return
         }

@@ -100,7 +100,7 @@ async def interpret_specialist(state, message, now):
         "You are the Quick Tracking Agent. Call TrackingDecision exactly once for the entire request. "
         "Track or stop only when the whole request is one start, switch, stop, or recording of one activity. "
         "Naming the block or explicitly linking a Task may be part of that one operation. "
-        "Use internal for planner actions, reports, questions about Timebox, corrections to recorded blocks, "
+        "Use internal for planner actions, reports, questions about Flow, corrections to recorded blocks, "
         "multiple changes, or tracking combined with other work. Use no_change for unrelated speech or negation. "
         "Use clarify when an activity, target, or time is ambiguous and ask one focused question. "
         "Set task_type to the most specific exact saved Task Type path only for track, and null otherwise. "

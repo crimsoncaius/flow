@@ -14,7 +14,7 @@ struct ShortcutMenu: View {
     @State private var customizing = false
     @State private var directoryHeight: CGFloat?
 
-    private var name: String { accountLabel ?? "Timebox" }
+    private var name: String { accountLabel ?? "Flow" }
     private var rows: [Destination] { layout.pinned + layout.more + [.settings] }
 
     var body: some View {

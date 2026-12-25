@@ -83,7 +83,7 @@ internal fun PlanningProposalCard(
             val message = when {
                 sourceStatus == "Interrupted" || sourceStatus == "Stopped" -> "The response did not finish."
                 sourceStatus != "Complete" -> "Waiting for the response to finish."
-                state.busy -> "Checking with Timebox…"
+                state.busy -> "Checking with Flow…"
                 else -> state.message
             }
             message?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = TimeboxTheme.type.bodySmall) }

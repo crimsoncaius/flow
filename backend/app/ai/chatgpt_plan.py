@@ -53,7 +53,7 @@ def exchange(data, **grant):
     tokens = response.json()
     scopes = tokens.get("scope", data.get("scope", ""))
     if SCOPE not in scopes.split() or not tokens.get("refresh_token") or not tokens.get("access_token"):
-        raise PlanError("Enable ChatGPT plan usage when connecting Timebox.")
+        raise PlanError("Enable ChatGPT plan usage when connecting Flow.")
     return dict(data, scope=scopes, access_token=tokens["access_token"], refresh_token=tokens["refresh_token"],
                 expires=time.time() + tokens["expires_in"], id_token=tokens.get("id_token", data.get("id_token")))
 
@@ -118,13 +118,13 @@ class Callback(BaseHTTPRequestHandler):
                     return
                 save(data)
                 pending = None
-            message = "Connected. Return to Timebox."
+            message = "Connected. Return to Flow."
         except Exception as exc:
             with LOCK:
                 if pending is attempt:
                     pending = None
                     error = str(exc) if isinstance(exc, PlanError) else "ChatGPT connection failed. Try again."
-            message = "Sign-in failed. Return to Timebox and try again."
+            message = "Sign-in failed. Return to Flow and try again."
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.send_header("Cache-Control", "no-store")
@@ -162,7 +162,7 @@ def start():
         error = None
         threading.Thread(target=listen, args=(server,), daemon=True).start()
         return ISSUER + "/api/accounts/authorize?" + urlencode(dict(
-            client_id="dynamic_agent_client", agent_name_hint="Timebox", ext_agent_host_id=data["host"],
+            client_id="dynamic_agent_client", agent_name_hint="Flow", ext_agent_host_id=data["host"],
             response_type="code", redirect_uri=pending["redirect"], resource=API, state=pending["state"],
             nonce=pending["nonce"], code_challenge_method="S256", code_challenge=challenge,
             scope="openid profile email offline_access resource.invoke " + SCOPE))

@@ -89,7 +89,7 @@ final class PhoneLoopback {
                     }
                     self.finished = true
                     self.clients[ObjectIdentifier(connection)] = nil
-                    let body = "Return to Timebox to finish connecting."
+                    let body = "Return to Flow to finish connecting."
                     let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
                     connection.send(content: Data(reply.utf8), completion: .contentProcessed { _ in connection.cancel() })
                     self.actions.continuation.yield(.authorized(proof, grant))

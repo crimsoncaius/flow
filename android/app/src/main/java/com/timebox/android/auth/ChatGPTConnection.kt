@@ -38,7 +38,7 @@ internal class ChatGPTConnection(
     private val active: () -> Boolean,
 ) {
     private val lock = Mutex()
-    // Never use the Timebox account client for OpenAI requests or vice versa.
+    // Never use the Flow account client for OpenAI requests or vice versa.
     internal val http = client.newBuilder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).readTimeout(100, java.util.concurrent.TimeUnit.SECONDS)
         .callTimeout(110, java.util.concurrent.TimeUnit.SECONDS).build()
@@ -85,7 +85,7 @@ internal class ChatGPTConnection(
         val result = request(Request.Builder().url("$issuer/api/accounts/oauth/token").post(form.build()))
         val scope = result["scope"] ?: previous.getValue("scope")
         if (planScope !in scope.jsonPrimitive.content.split(" ")) {
-            throw ConnectionProblem("Allow ChatGPT plan usage for Timebox, then reconnect.")
+            throw ConnectionProblem("Allow ChatGPT plan usage for Flow, then reconnect.")
         }
         return buildJsonObject {
             previous.forEach { (k, v) -> put(k, v) }
@@ -153,7 +153,7 @@ internal class ChatGPTConnection(
                 val redirect = "http://127.0.0.1:${server.localPort}/auth/callback"
                 val url = "$issuer/api/accounts/authorize".toHttpUrl().newBuilder().apply {
                     addQueryParameter("client_id", "dynamic_agent_client")
-                    addQueryParameter("agent_name_hint", "Timebox")
+                    addQueryParameter("agent_name_hint", "Flow")
                     addQueryParameter("ext_agent_host_id", host)
                     addQueryParameter("response_type", "code")
                     addQueryParameter("redirect_uri", redirect)

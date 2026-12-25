@@ -127,7 +127,7 @@ fun SettingsScreen(
             SettingsGroup(title = "ChatGPT plan", scope = "All devices",
                 description = "Assistant and Quick Tracking use the plan connected on your computer.") {
                 if (plan.model == null) {
-                    Text("Connect ChatGPT in Timebox on your computer under Settings → Connection.",
+                    Text("Connect ChatGPT in Flow on your computer under Settings → Connection.",
                         style = TimeboxTheme.type.bodySmall)
                 } else {
                     SettingRow(title = "Model", description = plan.models.find { it.slug == plan.model }?.name ?: plan.model) {
@@ -212,8 +212,8 @@ fun SettingsScreen(
                 val available = connection?.canUploadVoice() == true
                 val scope = rememberCoroutineScope()
                 SettingRow(title = "Cloud transcription", description = if (available)
-                    "Send up to 30 seconds of English audio through Timebox to Microsoft MAI-Transcribe via OpenRouter. Changing this setting resets personal hints."
-                else "Cloud transcription requires a secure connection to Timebox. Android handles voice input when available.") {
+                    "Send up to 30 seconds of English audio through Flow to Microsoft MAI-Transcribe via OpenRouter. Changing this setting resets personal hints."
+                else "Cloud transcription requires a secure connection to Flow. Android handles voice input when available.") {
                     if (available) TimeboxSwitch(checked = connection?.cloudTranscription == true, label = "Cloud transcription",
                         onCheckedChange = { value -> scope.launch { preferences.setCloudTranscription(value) } })
                 }
@@ -253,7 +253,7 @@ fun SettingsScreen(
             SettingsGroup(
                 title = "Advanced",
                 scope = "This device",
-                help = "Set the Timebox server address for this device. An API key is required only when your server uses authenticated access.",
+                help = "Set the Flow server address for this device. An API key is required only when your server uses authenticated access.",
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp),
@@ -463,7 +463,7 @@ private fun PlannedBlockReminderRows(
         }
     } }
     if (settings.enabled && !exactAlarmsAllowed) {
-        SettingRow(title = "Reminders may arrive a few minutes late", description = "Exact alarms are not allowed for Timebox") {
+        SettingRow(title = "Reminders may arrive a few minutes late", description = "Exact alarms are not allowed for Flow") {
             TextButton(onClick = onRequestExactAlarms) { Text("Allow exact alarms") }
         }
     }

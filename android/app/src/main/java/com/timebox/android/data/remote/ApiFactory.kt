@@ -85,7 +85,7 @@ object ApiFactory {
     }
 
     fun validatedBaseUrl(raw: String): String {
-        require(raw.isNotBlank()) { "Enter the Timebox server address." }
+        require(raw.isNotBlank()) { "Enter the Flow server address." }
         require(raw.none(Char::isWhitespace)) { "The server address cannot contain spaces." }
         val value = normalizeBaseUrl(raw)
         val url = value.toHttpUrlOrNull()

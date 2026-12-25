@@ -73,7 +73,7 @@ android {
                 manifestPlaceholders["callbackHost"] = callbackHost!!
                 manifestPlaceholders["callbackScheme"] = "https"
                 manifestPlaceholders["verifyCallback"] = "true"
-                resValue("string", "review_app_name", if (variant == "debug" && providers.gradleProperty("reviewApplicationIdSuffix").isPresent) "Timebox Review" else "Timebox")
+                resValue("string", "review_app_name", if (variant == "debug" && providers.gradleProperty("reviewApplicationIdSuffix").isPresent) "Flow Review" else "Flow")
             }
             sourceSets.getByName(variant).manifest.srcFile("src/accountReview/AndroidManifest.xml")
         }
@@ -93,14 +93,14 @@ android {
             val devPort = providers.gradleProperty("devApiPort").getOrElse("18054").toInt()
             require(devPort in 1024..65535)
             buildConfigField("String", "DEFAULT_BASE_URL", "\"http://10.0.2.2:$devPort/\"")
-            resValue("string", "review_app_name", "Timebox Dev")
+            resValue("string", "review_app_name", "Flow Dev")
         }
         debug {
             buildConfigField("boolean", "RECORDING_PROTOTYPE", providers.gradleProperty("recordingPrototype").getOrElse("false"))
             // Optional isolated review install; ordinary debug builds keep their identity.
             applicationIdSuffix = providers.gradleProperty("reviewApplicationIdSuffix").orNull
             // 10.0.2.2 is the host machine from inside the emulator.
-            // Port 8001 is the registered Timebox API allocation on this workspace.
+            // Port 8001 is the registered Flow API allocation on this workspace.
             val apiUrl = providers.gradleProperty("reviewApiBaseUrl").getOrElse("http://10.0.2.2:8001/")
             val projectRef = providers.gradleProperty("reviewSupabaseProject").orNull
             val publishableKey = providers.gradleProperty("reviewSupabasePublishableKey").orNull
@@ -122,7 +122,7 @@ android {
                 buildConfigField("boolean", "BATTLE_PLAN_WRITES", (sync && providers.gradleProperty("battlePlanWrites").getOrElse("true") == "true").toString())
                 buildConfigField("String", "SUPABASE_PROJECT", "\"$projectRef\"")
                 buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$publishableKey\"")
-                resValue("string", "review_app_name", "Timebox Review")
+                resValue("string", "review_app_name", "Flow Review")
                 sourceSets.getByName("debug").manifest.srcFile("src/accountReview/AndroidManifest.xml")
             }
             if (!accounts) buildConfigField("String", "DEFAULT_BASE_URL", "\"${apiUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")

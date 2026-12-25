@@ -77,7 +77,7 @@ class AndroidReminderNotifier(private val context: Context) : ReminderNotifier {
                 "Task reminders",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Task reminders from Timebox"
+                description = "Task reminders from Flow"
             }
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }

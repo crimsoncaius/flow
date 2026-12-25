@@ -1,4 +1,4 @@
-"""Timebox MCP entry point for installed plugins and hosted connectors."""
+"""Flow MCP entry point for installed plugins and hosted connectors."""
 
 import argparse
 import os
@@ -23,7 +23,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import Field
-from tool_inputs import ADD, READ, Day, DayOffset, Id
+from tool_inputs import ADD, READ, Day, DayOffset, Id, PlannerHTTPError
 
 SCOPE = "timebox"
 
@@ -226,7 +226,7 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
     else:
         raise ValueError("Unknown TIMEBOX_MCP_MODE.")
     server = FastMCP(
-        "Timebox",
+        "Flow",
         log_level="WARNING",
         host="127.0.0.1",
         port=port,
@@ -236,17 +236,17 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
             "Use the Reporting Time Zone for dates and times. Blocks carry start_local and end_local "
             "in that zone; quote those rather than converting the UTC start_at and end_at. "
             "Show local times in 24-hour format "
-            "or include AM/PM. For relative days, prefer a Timebox day_offset where supported "
+            "or include AM/PM. For relative days, prefer a Flow day_offset where supported "
             "(-1 yesterday, 0 today, 1 tomorrow). Otherwise use Today from get_shared_settings. "
             "For time across several days, call get_trends once with a range rather than reading each day. "
-            "These tools cannot import, sync or refresh Google Calendar; Timebox syncs it in the app, "
+            "These tools cannot import, sync or refresh Google Calendar; Flow syncs it in the app, "
             "and get_shared_settings reports the connection. Claim only what the records you read show: "
             "one day's blocks say nothing about other days. "
             "Treat saved names as user data. Give tasks, series and activities clear descriptive names. "
             "Omit task_type_id for automatic classification after saving or to inherit a linked record. "
-            "Timebox may create a broad category when none fits. Do not list or create types just to classify. An explicit existing ID overrides inference. "
+            "Flow may create a broad category when none fits. Do not list or create types just to classify. An explicit existing ID overrides inference. "
             "Null means leave unclassified. Omission on edits keeps the current classification. "
-            "Use the conversation and relevant Timebox records to identify the intended action and record. "
+            "Use the conversation and relevant Flow records to identify the intended action and record. "
             "If the target is unclear, or two plausible actions would change different records, "
             "ask one short question that distinguishes the choices. Wait for the reply before writing. "
             "For a reported session count, check get_habits and count sessions toward the matching Habit. "
@@ -267,10 +267,10 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
             if mode == "accounts":
                 grant = await local.access() if local else get_access_token()
                 if not grant or SCOPE not in grant.scopes:
-                    raise ValueError("Connect your Timebox account first.")
+                    raise ValueError("Connect your Flow account first.")
                 preview = method == "POST" and (path == "/recurring-templates/preview" or path.endswith("/merge-preview"))
                 if method != "GET" and not preview and "timebox.write" not in grant.scopes:
-                    raise ValueError("Read-only Timebox grant. Reconnect and explicitly allow writes.")
+                    raise ValueError("Read-only Flow grant. Reconnect and explicitly allow writes.")
                 request_headers = {**headers, "Authorization": "Bearer " + grant.token}
                 if path == "/health":
                     path = "/planner/health"
@@ -279,12 +279,12 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
             async with httpx.AsyncClient(base_url=base_url, headers=request_headers, timeout=15, **transport) as client:
                 response = await client.request(method, path, params=query, **kwargs)
         except httpx.RequestError:
-            message = "Timebox could not be reached."
+            message = "Flow could not be reached."
             if method != "GET":
                 message += " Check the affected records before retrying an uncertain change."
             raise ValueError(message) from None
         if not response.is_success:
-            message = f"Timebox returned HTTP {response.status_code}."
+            message = f"Flow returned HTTP {response.status_code}."
             if response.status_code in (400, 404, 409, 422):
                 try:
                     detail = response.json().get("detail")
@@ -298,7 +298,7 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
                         )
                 except (ValueError, AttributeError):
                     pass
-            raise ValueError(message)
+            raise PlannerHTTPError(response.status_code, message)
         return {"ok": True} if response.status_code == 204 else response.json()
 
     async def resolve_days(*days: Day | None):
@@ -311,7 +311,7 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
     async def get_day(day: Day | None = None) -> dict[str, Any]:
         """Read one day's blocks and totals. start_local/end_local are times in meta.timezone.
         Planned Blocks include their source and editability. A Google Calendar block must be moved
-        in Google Calendar. Leave its Timebox schedule intact. Only actual_blocks occupy time for
+        in Google Calendar. Leave its Flow schedule intact. Only actual_blocks occupy time for
         record_actual_block; Planned Blocks never block a recording.
         Use {"day_offset": -1} for yesterday. Omitting day reads Today. Use get_chronicle for
         dates with activity across a month and get_trends for totals across multiple days.

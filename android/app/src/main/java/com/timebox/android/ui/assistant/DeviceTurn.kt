@@ -11,7 +11,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
-/** Only accept Timebox tool definitions. Never forward arbitrary URLs, headers or hosted tools. */
+/** Only accept Flow tool definitions. Never forward arbitrary URLs, headers or hosted tools. */
 internal fun devicePayload(input: JsonObject, model: String) = buildJsonObject {
     put("model", model)
     put("store", false)
@@ -28,7 +28,7 @@ internal fun devicePayload(input: JsonObject, model: String) = buildJsonObject {
 }
 
 private fun WebSocket.write(frame: JsonObject) {
-    if (!send(frame.toString())) throw IOException("Timebox connection closed.")
+    if (!send(frame.toString())) throw IOException("Flow connection closed.")
 }
 
 private suspend fun ChatGPTConnection.infer(socket: WebSocket, frame: JsonObject, model: String) {
@@ -97,8 +97,8 @@ internal suspend fun ChatGPTConnection.turn(
             if (!frames.trySend(text).isSuccess) webSocket.cancel()
         }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            frames.close(IOException(if (response?.code == 404) "Update the Timebox server for ChatGPT on Android."
-                else "Could not connect to Timebox for ChatGPT."))
+            frames.close(IOException(if (response?.code == 404) "Update the Flow server for ChatGPT on Android."
+                else "Could not connect to Flow for ChatGPT."))
         }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { frames.close() }
     })
@@ -117,7 +117,7 @@ internal suspend fun ChatGPTConnection.turn(
                     else -> deliver(AssistantEvent(kind, frame.getValue("data").jsonObject))
                 }
             }
-            throw IOException("Timebox disconnected before completing the request.")
+            throw IOException("Flow disconnected before completing the request.")
         }
     } finally {
         socket.close(1000, null)

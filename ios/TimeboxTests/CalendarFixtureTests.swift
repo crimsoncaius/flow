@@ -70,11 +70,11 @@ struct CalendarFixtureTests {
         let tasks = try await request(.get, "tasks")["items"].array
         let task = try #require(tasks.first { $0["title"] == "Draft weekly plan" })
         let type = try await request(.post, "task-types", ["name": "Fixture meetings"])
-        let metadata = CalendarMetadata(event: meeting, taskID: task.id, typeID: type.id, note: "Timebox only")
+        let metadata = CalendarMetadata(event: meeting, taskID: task.id, typeID: type.id, note: "Flow only")
         let command = try metadata.command(tasks: CalendarTask.flatten(tasks), types: [type]) { $0 }
         try await apply(command, reviewing: meeting)
         let updated = try #require(model.attention.first { $0["id"] == meeting["id"] })
-        #expect(updated["note"] == "Timebox only" && updated["task_id"] == task["id"])
+        #expect(updated["note"] == "Flow only" && updated["task_id"] == task["id"])
         try await apply(["kind": "resolve", "id": meeting["id"], "exclude_ids": [peer["id"]]], reviewing: updated)
         let excluded = try #require(model.attention.first)
         try #require(excluded["id"] == peer["id"] && excluded["status"] == "excluded")
@@ -90,7 +90,7 @@ struct CalendarFixtureTests {
             try #require(plans.count == 2)
             let block = try #require(plans.first { $0["name"] == "Review" })
             #expect(block["task_id"] == task["id"] && block["task_type_id"] == type["id"])
-            #expect(block["note"] == "Timebox only" && block["google_calendar"]["move"] == "ready")
+            #expect(block["note"] == "Flow only" && block["google_calendar"]["move"] == "ready")
             return block
         }
         let original = try await reviewBlock()

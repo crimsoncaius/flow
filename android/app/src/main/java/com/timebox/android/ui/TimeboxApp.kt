@@ -1169,7 +1169,7 @@ fun TimeboxApp(
             }
         }
         if (menuVisible && showNavigation) {
-            NavigationMenu(route, menuName ?: "Timebox", shortcuts ?: NavigationLayout.decode(null),
+            NavigationMenu(route, menuName ?: "Flow", shortcuts ?: NavigationLayout.decode(null),
                 onClose = { menuOpen = false }, onSelect = { selectDestination(it) },
                 onEdit = { menuOpen = false; shortcutEditorOpen = true },
                 open = menuOpen, progress = menuProgress, assistant = dockAction)
@@ -1236,5 +1236,5 @@ internal fun routeTitle(route: String, day: String, chronicle: String): String =
         AppRoutes.Assistant -> "Conversations"
         AppRoutes.Settings -> "Preferences"
         AppRoutes.ThemePreview -> "Theme preview"
-        else -> "Timebox"
+        else -> "Flow"
     }

@@ -116,7 +116,7 @@ internal fun AccountSettings(onSignOut: () -> Unit) {
     PhonePlan(planner.chatGPT)
     SettingsGroup(title = "Account", scope = "Google") {
         val identity = account
-        SettingRow(identity?.email ?: "Timebox account", identity?.let {
+        SettingRow(identity?.email ?: "Flow account", identity?.let {
             (if (it.admin) "Administrator" else "Member") + " · ${it.status} · This device"
         }) {
             TextButton(onClick = {
@@ -139,7 +139,7 @@ internal fun AccountSettings(onSignOut: () -> Unit) {
                         message = "Sync or review your task changes before signing out everywhere."
                         return@TextButton
                     }
-                    confirmation = Confirmation("Sign out everywhere?", "This ends all Timebox app and browser sessions for ${identity.email}. It does not revoke assistant access.", label = "Sign out everywhere") {
+                    confirmation = Confirmation("Sign out everywhere?", "This ends all Flow app and browser sessions for ${identity.email}. It does not revoke assistant access.", label = "Sign out everywhere") {
                         api.signOutAll()
                         if (planner.lease.active) onSignOut()
                     }
@@ -162,7 +162,7 @@ internal fun AccountSettings(onSignOut: () -> Unit) {
                         message = "Sync or review your task changes before deleting your account."
                         return@TextButton
                     }
-                    confirmation = Confirmation("Delete account?", "${identity.email} will lose access to Timebox. Sign in again within 30 days to recover this planner. After that, deletion is permanent.", label = "Delete account", tone = DialogTone.Destructive) {
+                    confirmation = Confirmation("Delete account?", "${identity.email} will lose access to Flow. Sign in again within 30 days to recover this planner. After that, deletion is permanent.", label = "Delete account", tone = DialogTone.Destructive) {
                         api.deleteAccount()
                         if (planner.lease.active) onSignOut()
                     }

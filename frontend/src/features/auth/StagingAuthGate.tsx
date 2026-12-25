@@ -5,11 +5,11 @@ import './StagingAuthGate.css'
 
 const messages = {
   checking: 'Checking your session…',
-  'signed-out': 'Use the Google account invited to Timebox.',
+  'signed-out': 'Use the Google account invited to Flow.',
   failed: 'Google sign-in didn’t finish. Please try again.',
   invalid: 'Your session expired. Sign in again.',
-  refused: 'Timebox is invite-only. This Google account hasn’t been invited.',
-  unavailable: 'Couldn’t reach Timebox. Check your connection and try again.',
+  refused: 'Flow is invite-only. This Google account hasn’t been invited.',
+  unavailable: 'Couldn’t reach Flow. Check your connection and try again.',
   recoverable: 'Your account is scheduled for deletion. Recover it within 30 days of your request to keep your planner.',
   'recovery-failed': 'Couldn’t recover your account. Try again or sign in with another account.',
 }
@@ -48,18 +48,8 @@ export function StagingAuthGate({ auth, children }: {
       <div className="staging-auth-art" aria-hidden="true" />
       <section className="staging-auth-login">
         <div className="staging-auth-brand">
-          <svg className="staging-auth-mark" viewBox="0 0 40 40" aria-hidden="true">
-            <rect width="40" height="40" rx="11" fill="#2d3435" />
-            <g fill="#f5f5f4">
-              <rect x="8" y="9" width="11" height="10" rx="1.6" />
-              <rect x="8" y="21" width="11" height="10" rx="1.6" />
-            </g>
-            <g fill="#7dd3c8">
-              <rect x="21" y="9" width="11" height="14" rx="1.6" />
-              <rect x="21" y="25" width="11" height="6" rx="1.6" />
-            </g>
-          </svg>
-          Timebox
+          <img className="staging-auth-mark" src="/favicon.svg" alt="" />
+          Flow
         </div>
         <h1>Open your day</h1>
         <p role="status" className="staging-auth-status" data-error={error || undefined}>{messages[state]}</p>

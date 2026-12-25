@@ -1,6 +1,6 @@
 # iPhone accounts, consent and Quick Tracking
 
-Use the [Dev fixture](README.md) for local work. Use a signed **Timebox Review** build and isolated staging accounts for the provider and hardware checks below. Keep all account content synthetic. Do not put real tokens, browser returns, invitation paths, speech, command text or export files in source control, logs or screenshots.
+Use the [Dev fixture](README.md) for local work. Use a signed **Flow Review** build and isolated staging accounts for the provider and hardware checks below. Keep all account content synthetic. Do not put real tokens, browser returns, invitation paths, speech, command text or export files in source control, logs or screenshots.
 
 Start with the [offline staging rehearsal](Staging.md) to validate public build settings, compare the dedicated callback policy and exercise the two Review sign-in states. This needs no Apple team, provider account or deployed host.
 
@@ -29,20 +29,20 @@ The example domains are placeholders. See [platform readiness](../../docs/ios/pl
 
 ## Verify each browser flow separately
 
-### Timebox sign-in and account controls
+### Flow sign-in and account controls
 
 1. Configure the [account deployment](../../docs/account-rollout.md), Google provider in Supabase, matching project and invitation. Serve the association file at `https://<callback-host>/.well-known/apple-app-site-association` for the signed app's application identifier and `/callback/*` path. Allow `https://<callback-host>/callback/*` in the corresponding Supabase redirect list. The device entitlement is `applinks:<callback-host>`.
 2. Check Google sign-in cancellation, a cold return, an incorrect nonce and a duplicate return. Leave the browser without finishing sign-in and verify expiry after ten minutes, including on return to the foreground. The app consumes the saved PKCE attempt before exchanging a code. Only a successful `POST /auth/session` may open the verified account. Reopen while offline, reconnect, rotate the refresh token and repeat with another invited account. The old user's planner must stay closed.
 3. Verify that unsynced planner edits, unreviewed rejected recordings, interrupted Assistant submissions and unsent Quick Tracking updates block global sign-out and deletion. Resolve them in Sync status, Assistant or Change History → Needs review. Local sign-out offers explicit discard. Test revocation during a request, locked storage and relaunch after interrupted cleanup. Sign in again if a control requires authentication within 15 minutes. Check a synthetic export in Files. On a disposable, non-administrator account, request deletion and explicitly recover with the same identity within 30 days.
-4. Seed read-only and write-enabled grants for a test external assistant. Pause and resume changes, revoke one grant and disconnect the group. Reload after each action. Initially read-only grants must retain their original scope. Ordinary Timebox sign-out leaves external grants in place.
+4. Seed read-only and write-enabled grants for a test external assistant. Pause and resume changes, revoke one grant and disconnect the group. Reload after each action. Initially read-only grants must retain their original scope. Ordinary Flow sign-out leaves external grants in place.
 
 ### Google Calendar
 
-Follow the [Calendar setup](../../docs/google-calendar-setup.md) for a separate staging OAuth client. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` and `GOOGLE_REDIRECT_URI` on the server. The last value must be exactly `<Timebox API origin>/google-calendar/callback`. The browser opens the Google consent endpoint with state and a PKCE challenge. The backend consumes this return. Reopen Timebox to refresh status. Exercise permission denial, ordered calendar selection, sync retry, exclusions, conflicts and disconnect with synthetic events. Moving a future meeting requires separate write consent and a reviewed preview.
+Follow the [Calendar setup](../../docs/google-calendar-setup.md) for a separate staging OAuth client. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` and `GOOGLE_REDIRECT_URI` on the server. The last value must be exactly `<Flow API origin>/google-calendar/callback`. The browser opens the Google consent endpoint with state and a PKCE challenge. The backend consumes this return. Reopen Flow to refresh status. Exercise permission denial, ordered calendar selection, sync retry, exclusions, conflicts and disconnect with synthetic events. Moving a future meeting requires separate write consent and a reviewed preview.
 
 ### Personal ChatGPT plan
 
-The default build leaves this integration off. Verify the provider's [dynamic registration flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) supports this signed iPhone app and its ephemeral IPv4 loopback return before enabling it. The current implementation uses Safari in the foreground, `http://127.0.0.1:<port>/auth/callback`, a five-minute window, state, nonce, PKCE, the issued client ID and the `chatgpt.tokens.use.direct` scope. There is no Timebox universal link for this flow.
+The default build leaves this integration off. Verify the provider's [dynamic registration flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) supports this signed iPhone app and its ephemeral IPv4 loopback return before enabling it. The current implementation uses Safari in the foreground, `http://127.0.0.1:<port>/auth/callback`, a five-minute window, state, nonce, PKCE, the issued client ID and the `chatgpt.tokens.use.direct` scope. There is no Flow universal link for this flow.
 
 Allow the phone to reach `https://auth.openai.com` and `https://api.openai.com/v1`. The HTTPS staging proxy must support a bearer-authenticated WebSocket upgrade on `/assistant/device-turn` and allow 140 seconds for a turn. The [local WebSocket test](../TimeboxTests/PhoneTurnFixtureTests.swift) goes directly to port 18291. The [Dev fault proxy](README.md) handles HTTP only. Use approved test access and a usage budget for live inference.
 

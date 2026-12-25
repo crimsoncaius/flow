@@ -73,7 +73,7 @@ class GoogleCalendarReviewActivity : ComponentActivity() {
                                         }
                                     },
                                     busy = if (scenario == "Syncing") "Syncing calendars…" else null,
-                                    loadError = if (scenario in listOf("Offline", "First load failed")) "Cannot reach Timebox. Check your connection and try again." else null,
+                                    loadError = if (scenario in listOf("Offline", "First load failed")) "Cannot reach Flow. Check your connection and try again." else null,
                                     actionError = if (scenario == "Action failed") "The calendar or plan changed. Review your changes again before confirming." else null,
                                     awaitingGoogle = scenario == "Connecting", selected = selected, onSelect = { selected = it },
                                     onConnect = { scenario = "Connecting" }, onRefresh = { scenario = "Syncing" }, onRetry = { scenario = "Connected" },

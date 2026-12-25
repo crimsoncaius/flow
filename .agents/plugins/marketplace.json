@@ -1,6 +1,6 @@
 {
   "name": "timebox-plugins",
-  "interface": { "displayName": "Timebox" },
+  "interface": { "displayName": "Flow" },
   "plugins": [{
     "name": "timebox",
     "source": { "source": "local", "path": "./plugins/timebox" },

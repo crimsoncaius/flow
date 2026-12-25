@@ -14,7 +14,7 @@ import { LocalReminderSettings } from './LocalReminderSettings'
 export function SettingsPage() {
   const { hash, search, key } = useLocation()
   const sections: ComponentProps<typeof SettingsSection>[] = [
-    { id: 'settings-google', title: 'Google Calendar', scope: 'shared', description: multiUser ? 'Connecting Calendar is separate from signing in to Timebox.' : undefined, children: <GoogleCalendar /> },
+    { id: 'settings-google', title: 'Google Calendar', scope: 'shared', description: multiUser ? 'Connecting Calendar is separate from signing in to Flow.' : undefined, children: <GoogleCalendar /> },
     { id: 'settings-day', title: 'Day & time', scope: 'shared', children: <ReportingTimezoneSettings /> },
     { id: 'settings-focus', title: 'Focus & check-ins', scope: 'device', children: <><FocusWakeSettings /><CheckInSettings /></> },
     { id: 'settings-notifications', title: 'Notifications', scope: 'device', children: <BrowserNotificationSettings /> },
@@ -22,7 +22,7 @@ export function SettingsPage() {
       id: 'settings-reminders',
       title: 'Reminders',
       scope: 'device',
-      description: 'Keep Timebox open. Daily reminders only appear during the scheduled minute, so a sleeping device can miss them. Allow browser notifications for background tabs.',
+      description: 'Keep Flow open. Daily reminders only appear during the scheduled minute, so a sleeping device can miss them. Allow browser notifications for background tabs.',
       children: <LocalReminderSettings />,
     },
     ...multiUser ? [] : [{ id: 'settings-connection', title: 'Connection', scope: 'device' as const, children: <><ApiKeySetting /><ChatGPTSettings /></> }],

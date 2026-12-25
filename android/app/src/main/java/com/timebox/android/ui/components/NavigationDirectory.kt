@@ -65,7 +65,7 @@ internal fun NavigationDirectory(
     onSelect: (String) -> Unit,
     onEditShortcuts: () -> Unit = {},
     layout: NavigationLayout = NavigationLayout.decode(null),
-    name: String = "Timebox",
+    name: String = "Flow",
 ) {
     val colors = TimeboxTheme.colors
     Column(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures {} }

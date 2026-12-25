@@ -148,7 +148,7 @@ class TimeboxApplication : Application() {
                 try {
                     preferences.clearLegacyConnection()
                 } catch (_: java.io.IOException) {
-                    android.util.Log.w("Timebox", "Could not remove unused legacy connection settings.")
+                    android.util.Log.w("Flow", "Could not remove unused legacy connection settings.")
                 }
             }
             accountAuth = AccountAuth(this, applicationScope) { accountId ->
@@ -157,7 +157,7 @@ class TimeboxApplication : Application() {
                     val liveCleared = sync != null && runCatching { sync.eraseRevokedAccount() }.isSuccess
                     if (!liveCleared) runCatching {
                         plannerAccountStorage(accountId).use { it.battlePlan.clear() }
-                    }.onFailure { android.util.Log.w("Timebox", "Could not erase local task data.") }
+                    }.onFailure { android.util.Log.w("Flow", "Could not erase local task data.") }
                 }
             }
             applicationScope.launch(Dispatchers.Main.immediate) {

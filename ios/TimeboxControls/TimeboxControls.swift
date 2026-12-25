@@ -11,6 +11,6 @@ struct TimeboxControls: ControlWidget {
             }
         }
         .displayName("Quick Tracking")
-        .description("Open Timebox to speak or type an activity.")
+        .description("Open Flow to speak or type an activity.")
     }
 }

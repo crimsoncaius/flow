@@ -19,7 +19,7 @@ struct ReminderSettingsView: View {
                     }
                 }
             } footer: {
-                Text("Signed-in Timebox accounts don’t deliver reminders on this iPhone. System permission alone doesn’t turn them on.")
+                Text("Signed-in Flow accounts don’t deliver reminders on this iPhone. System permission alone doesn’t turn them on.")
             }
             Section("Reminders") {
                 LabeledContent("Daily planning and review", value: "Off")
@@ -31,7 +31,7 @@ struct ReminderSettingsView: View {
             Section {
                 LabeledContent("Inactivity check-ins", value: "Off")
             } footer: {
-                Text("Leaving the app keeps tracking running. Stop or switch activities in Timebox.")
+                Text("Leaving the app keeps tracking running. Stop or switch activities in Flow.")
             }
         }
         .navigationTitle("Reminders")

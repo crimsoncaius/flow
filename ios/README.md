@@ -1,6 +1,6 @@
-# Timebox for iPhone
+# Flow for iPhone
 
-The native SwiftUI client targets iPhone on iOS 18 and later. It uses the existing Timebox account API, the same planner as Android and the account's Reporting Time Zone. The [feature map](../FEATURES.md#iphone), [Android parity ledger](../docs/ios/parity.md) and [verification record](../docs/ios/evidence.md) distinguish working flows from checks still needed on a signed phone.
+The native SwiftUI client targets iPhone on iOS 18 and later. It uses the existing Flow account API, the same planner as Android and the account's Reporting Time Zone. The [feature map](../FEATURES.md#iphone), [Android parity ledger](../docs/ios/parity.md) and [verification record](../docs/ios/evidence.md) distinguish working flows from checks still needed on a signed phone.
 
 ## Try it
 

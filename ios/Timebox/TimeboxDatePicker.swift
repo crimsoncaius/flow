@@ -1,7 +1,7 @@
 import SwiftUI
 import TimeboxCore
 
-/// Timebox's calendar date picker, matching Android's `TimeboxDatePickerSheet`: the chosen date
+/// Flow's calendar date picker, matching Android's `TimeboxDatePickerSheet`: the chosen date
 /// as the title, quick picks, and a Monday-first month grid on the Reporting Time Zone. Today
 /// carries an accent ring and the chosen day the accent fill; days outside `minDay...maxDay`
 /// cannot be chosen. Tap the month name to jump by month and year; swipe the grid or use the

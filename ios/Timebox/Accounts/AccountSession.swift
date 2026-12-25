@@ -490,8 +490,8 @@ final class AccountSession {
                 close()
                 phase = refresh == nil ? .signedOut : .retry
                 message = (response?.kind == .serverProblem)
-                    ? "Timebox is having a server problem. Try again shortly."
-                    : "Couldn’t reach Timebox. Check your connection and try again."
+                    ? "Flow is having a server problem. Try again shortly."
+                    : "Couldn’t reach Flow. Check your connection and try again."
             }
         }
     }

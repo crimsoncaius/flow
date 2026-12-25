@@ -35,7 +35,7 @@ class ChatGPTPlan(BaseChatModel):
 
     def bind_tools(self, tools, tool_choice=None):
         functions = [dict(convert_to_openai_tool(t)["function"], type="function", strict=False) for t in tools]
-        options = dict(tools=[dict(type="namespace", name="timebox", description="Timebox planner", tools=functions)])
+        options = dict(tools=[dict(type="namespace", name="timebox", description="Flow planner", tools=functions)])
         # The Assistant binds only the requested correction tool when forcing a call.
         if tool_choice:
             options["tool_choice"] = "required"

@@ -1,4 +1,4 @@
-"""Run an isolated, fault-injectable Timebox Dev account API for iPhone Simulator."""
+"""Run an isolated, fault-injectable Flow Dev account API for iPhone Simulator."""
 
 import argparse
 import json
@@ -91,7 +91,7 @@ except KeyboardInterrupt:
                     f"Control file already exists at {control}. Choose another --port."
                 ) from None
             try:
-                print(f"Timebox Dev for iPhone Simulator at http://{HOST}:{port}")
+                print(f"Flow Dev for iPhone Simulator at http://{HOST}:{port}")
                 review.proxy(control)
             finally:
                 control.unlink(missing_ok=True)

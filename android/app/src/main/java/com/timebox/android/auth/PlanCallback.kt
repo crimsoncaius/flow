@@ -7,13 +7,13 @@ internal fun planCallbackResponse(approved: Boolean): ByteArray {
     val app = BuildConfig.APPLICATION_ID
     val link = "intent://chatgpt-return#Intent;scheme=$app;package=$app;end"
     val title = if (approved) "Finish connecting" else "Access not granted"
-    val detail = if (approved) "Return to Timebox to finish connecting your ChatGPT plan." else
-        "Return to Timebox to try again when you’re ready."
+    val detail = if (approved) "Return to Flow to finish connecting your ChatGPT plan." else
+        "Return to Flow to try again when you’re ready."
     val page = """
         <!doctype html>
         <html lang="en"><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>$title · Timebox</title>
+        <title>$title · Flow</title>
         <style>
         *{box-sizing:border-box}
         body{margin:0;background:#f8f8f6;color:#242625;font:1rem/1.55 system-ui,sans-serif;
@@ -28,11 +28,11 @@ internal fun planCallbackResponse(approved: Boolean): ByteArray {
           p,small{color:#c5c6c4}a{background:#efefec;color:#202221}}
         </style>
         <main>
-          <header>TIMEBOX</header>
+          <header>FLOW</header>
           <h1>$title</h1>
           <p>$detail</p>
-          <a id="open" href="$link">Open Timebox</a>
-          <small>If the app doesn’t open, switch back to Timebox manually. You can close this tab.</small>
+          <a id="open" href="$link">Open Flow</a>
+          <small>If the app doesn’t open, switch back to Flow manually. You can close this tab.</small>
         </main>
         <script>
           history.replaceState(null, "", location.pathname);

@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 
-/** Queries the real OS history. No timers or absence of Timebox input establish inactivity. */
+/** Queries the real OS history. No timers or absence of Flow input establish inactivity. */
 enum class DetectionAccess { Unknown, Unsupported, Disabled, Denied, Granted }
 
 class AndroidCheckIns(private val context: Context, private val repository: ActivityRepository) {

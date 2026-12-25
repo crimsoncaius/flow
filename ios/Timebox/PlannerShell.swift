@@ -78,9 +78,9 @@ struct PlannerShell: View {
                     .onChange(of: scenario) { date = SampleDay.clock.now }
                     LabeledContent("Reporting Time Zone", value: "Singapore")
                 } header: {
-                    Text("Timebox Dev")
+                    Text("Flow Dev")
                 } footer: {
-                    Text("This preview uses sample data. Your Timebox account is not connected.")
+                    Text("This preview uses sample data. Your Flow account is not connected.")
                 }
             }
             .navigationTitle("Settings")

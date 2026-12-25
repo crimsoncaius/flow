@@ -17,7 +17,7 @@ async def guard_legacy_actual_writes(
     state = db.get(ActivityState, 1)
     if state is not None and state.cutover:
         if not request.url.path.startswith("/activity") and request.headers.get("X-Timebox-Protocol") != "activity-online-v1":
-            raise HTTPException(426, "Timebox was upgraded. Update Android or reload the web app. Unsaved work must be reviewed, not replayed.", headers={"X-Timebox-Protocol": "activity-online-v1"})
+            raise HTTPException(426, "Flow was upgraded. Update Android or reload the web app. Unsaved work must be reviewed, not replayed.", headers={"X-Timebox-Protocol": "activity-online-v1"})
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             if state.cutover.get("paused"):
                 raise HTTPException(503, "Activity updates are paused for recovery. Keep local changes for retry.")

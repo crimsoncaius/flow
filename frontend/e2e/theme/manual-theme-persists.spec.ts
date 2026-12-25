@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 
 test.describe('Theme behavior', () => {
   test('manual-theme-persists', async ({ page }) => {
-    // 1. Open Timebox in light mode and choose dark mode.
+    // 1. Open Flow in light mode and choose dark mode.
     await page.emulateMedia({ colorScheme: 'light' })
     await page.addInitScript(() => {
       if (sessionStorage.getItem('timebox-theme-test-ready')) return

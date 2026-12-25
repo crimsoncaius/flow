@@ -31,7 +31,7 @@ from app.services import (
 from app.services.account_context import current_owner
 from app.services.assistant_limits import TASK_ADMISSION_SECONDS
 from app.services.assistant_proposal_policy import DAY_ACTIONS
-from app.services.assistant_specialists import HABITS_PREREAD, PAGES, SPECIALISTS, DayActions
+from app.services.assistant_specialists import DAY_SCOPE, HABITS_PREREAD, PAGES, SPECIALISTS, DayActions
 
 PAGE_NAMES = {
     **{page.replace("_", " "): page for page in SPECIALISTS},
@@ -58,6 +58,8 @@ QUICK_OWNER_CHOICES = {
     "internal": "Cross-domain or general work",
     "clarify": "Ask one question before proceeding",
     **{p: s.scope for p, s in PAGES.items() if p in SPECIALISTS},
+    # Preserve the validated Quick classifier contract, including its original product name.
+    "day": DAY_SCOPE.format(product="Timebox"),
 }
 
 RELATIVE_DAYS = ("yesterday", "today", "tomorrow")

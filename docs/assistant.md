@@ -1,4 +1,4 @@
-# Timebox Assistant
+# Flow Assistant
 
 Android streams a conversation from the existing FastAPI backend. Conversations
 and response attempts are captured in the application's database without
@@ -13,13 +13,13 @@ call is checked against the remaining tools on the server.
 
 ## Use a ChatGPT plan on an Android account
 
-The account build can run Assistant and Quick Tracking with the phone’s own ChatGPT connection. The phone needs internet access to OpenAI and an updated Timebox account server. The computer can be off. Leave `LOCAL_CHATGPT` off on that server. Deploy the server before installing the updated app. The HTTPS proxy must support WebSocket upgrades on `/assistant/device-turn`, forward the Authorization header and allow a 135-second turn.
+The account build can run Assistant and Quick Tracking with the phone’s own ChatGPT connection. The phone needs internet access to OpenAI and an updated Flow account server. The computer can be off. Leave `LOCAL_CHATGPT` off on that server. Deploy the server before installing the updated app. The HTTPS proxy must support WebSocket upgrades on `/assistant/device-turn`, forward the Authorization header and allow a 135-second turn.
 
-1. Sign in to your Timebox account. Open **Settings → ChatGPT plan → Continue with ChatGPT**. The system browser opens OpenAI’s consent page. Approve plan usage within five minutes. The browser tries to open Timebox automatically. If it stays on the return page, tap **Open Timebox** or switch back manually within two minutes. Check that **Using ChatGPT plan** shows a model. If Android closes the app during sign-in, start again.
-2. Choose a model on this phone. Sign-in and the model choice are separate for each Timebox account and installation. Encrypted credentials live in the app's no-backup storage protected by Android Keystore. Signing out of Timebox closes access to that account's local storage. To remove the connection use **Disconnect and use Timebox AI** before signing out. Review the grant in ChatGPT if revocation fails.
+1. Sign in to your Flow account. Open **Settings → ChatGPT plan → Continue with ChatGPT**. The system browser opens OpenAI’s consent page. Approve plan usage within five minutes. The browser tries to open Flow automatically. If it stays on the return page, tap **Open Flow** or switch back manually within two minutes. Check that **Using ChatGPT plan** shows a model. If Android closes the app during sign-in, start again.
+2. Choose a model on this phone. Sign-in and the model choice are separate for each Flow account and installation. Encrypted credentials live in the app's no-backup storage protected by Android Keystore. Signing out of Flow closes access to that account's local storage. To remove the connection use **Disconnect and use Flow AI** before signing out. Review the grant in ChatGPT if revocation fails.
 3. Ask Assistant to read a saved Task. Check a typed Quick Tracking entry, then confirm it and verify the activity appears once. A plan error interrupts the request. Disconnecting explicitly restores the server’s ordinary AI provider for future requests.
 
-Timebox still processes and saves conversations, planner data and change history. Each user request opens one authenticated socket. The server prepares prompts, permissions and tools, and Android sends the necessary context directly to OpenAI using the selected model. Only text and tool calls return over the socket. The server checks tool arguments and owns planner reads, confirmations, writes and undo. When the server has `SUBQ_API_KEY`, Ambient and Quick Tracking routing still use SubQ. Routing sends the request and relevant screen context to SubQ and is billed to the server key. Chat and summaries use the phone plan. The configured presentation policy and transient retry limits still apply. Plan errors never switch the turn to a server chat key. The Android connection does not pay for transcription or unrelated server features.
+Flow still processes and saves conversations, planner data and change history. Each user request opens one authenticated socket. The server prepares prompts, permissions and tools, and Android sends the necessary context directly to OpenAI using the selected model. Only text and tool calls return over the socket. The server checks tool arguments and owns planner reads, confirmations, writes and undo. When the server has `SUBQ_API_KEY`, Ambient and Quick Tracking routing still use SubQ. Routing sends the request and relevant screen context to SubQ and is billed to the server key. Chat and summaries use the phone plan. The configured presentation policy and transient retry limits still apply. Plan errors never switch the turn to a server chat key. The Android connection does not pay for transcription or unrelated server features.
 
 Use the [local ChatGPT plan protocol](https://developers.openai.com/siwc/token-sharing-open-source) for personal use. Confirm eligibility with OpenAI before distributing a paid or hosted integration.
 
@@ -27,12 +27,12 @@ Use the [local ChatGPT plan protocol](https://developers.openai.com/siwc/token-s
 
 For a personal installation on one computer, run the [local web and API servers](../README.md#run-locally) on loopback with one API worker. Set `LOCAL_CHATGPT=true` in `backend/.env` and clear `OPENAI_API_KEY` and `OPENROUTER_API_KEY` before starting. Set `SUBQ_API_KEY` to enable separately billed SubQ routing and Task Type recommendations, or leave it unset to avoid SubQ calls. Keep both servers private. Do not expose them through a tunnel or remote proxy. The account server rejects this mode.
 
-1. Open **Settings → Connection → Continue with ChatGPT** on the same computer. Allow the sign-in tab and approve plan usage. Timebox listens temporarily on a random loopback port.
+1. Open **Settings → Connection → Continue with ChatGPT** on the same computer. Allow the sign-in tab and approve plan usage. Flow listens temporarily on a random loopback port.
 2. Return to Settings and choose a model. The first model in the account's visible catalog is selected initially. **Manage usage** opens ChatGPT's usage settings.
-3. In Assistant, ask for a schedule suggestion. Each turn can use multiple calls. Messages, planner tool results and conversation summaries go to OpenAI and count against the connected plan. Timebox requests no response storage (`store: false`) and keeps its own conversation history. Usage limits interrupt the request without switching to an API key.
+3. In Assistant, ask for a schedule suggestion. Each turn can use multiple calls. Messages, planner tool results and conversation summaries go to OpenAI and count against the connected plan. Flow requests no response storage (`store: false`) and keeps its own conversation history. Usage limits interrupt the request without switching to an API key.
 4. Use **Disconnect** to remove local credentials and request revocation. Reconnect to refresh the model list or change accounts. Disable `LOCAL_CHATGPT` and restart with your previous keys to return to API billing.
 
-The connection is shared by local Timebox sessions under the same OS user. The file `~/.config/timebox/chatgpt/connection.json` contains credentials in plain text with owner-only permissions on Unix. Protect it like a password. Disconnecting keeps the installation identifier. Don't run multiple backends against one connection because refresh tokens rotate.
+The connection is shared by local Flow sessions under the same OS user. The file `~/.config/timebox/chatgpt/connection.json` contains credentials in plain text with owner-only permissions on Unix. Protect it like a password. Disconnecting keeps the installation identifier. Don't run multiple backends against one connection because refresh tokens rotate.
 
 The separate Android single-user build shares the computer’s connection. In the emulator use the host alias `http://10.0.2.2:8001/` (adjust the port to match your API). For a USB-connected Android device with debugging enabled, forward the port with `adb -s SERIAL reverse tcp:8001 tcp:8001` and use `http://127.0.0.1:8001/` in Settings → Advanced. Keep the computer running. Only use a trusted device. Sign in and disconnect on the computer. In Android Settings → ChatGPT plan, select the model for both clients. Android never receives the ChatGPT credentials.
 
@@ -252,7 +252,7 @@ displayed dates and available ordered rows from when listening started.
 
 To type instead, hold the idle microphone, drag up to **Text** (down from the
 planning header) and release. The conversation opens with the keyboard ready.
-Timebox remembers this choice for this planner on this device. Repeat the gesture
+Flow remembers this choice for this planner on this device. Repeat the gesture
 on the keyboard button and release over **Voice** to restore the idle microphone
 without starting a recording. Releasing elsewhere leaves the mode unchanged.
 
@@ -276,7 +276,7 @@ router still applies. With direct OpenAI configured, `SUBQ_API_KEY` enables a bo
 simple navigation and single-Habit commands. Confidence below 0.8, an invalid
 choice or a provider failure sends the command to the configured OpenAI model.
 Complex commands go directly to that model. The full Assistant handles requests
-outside the command router's scope. Timebox validates Habit changes against
+outside the command router's scope. Flow validates Habit changes against
 live records and stores the result of confirmation.
 
 ## Conversation history
@@ -324,7 +324,7 @@ code, web links, and simple tables.
 The Quick Settings tile and system assistant gesture start the same microphone-first
 overlay. **Type activity** cancels speech capture and opens a text field.
 Speaking submits a final transcript automatically. Typing uses **Record**.
-Say **“Ask Timebox”** followed by a request to go directly to Conversation.
+Say **“Ask Flow”** followed by a request to go directly to Conversation.
 On a compatible backend, the overlay can also route questions, broader changes,
 and mixed requests to Conversation automatically.
 
@@ -428,7 +428,7 @@ Web journal cannot commit them together.
 Apply migration `054_type_inference` before enabling [delegated classification](adr/0035-agent-task-type-inference.md).
 Give Tasks and series descriptive titles and standalone plans or activities descriptive names.
 Omit `task_type_id` to inherit or classify after saving, pass an existing ID to override, or null to leave unclassified.
-Timebox reuses a fitting path or can create a broad root on first use, even in an empty planner.
+Flow reuses a fitting path or can create a broad root on first use, even in an empty planner.
 Edits preserve omitted classifications. Tracking proposals use the reserved neutral ID with
 `infer_task_type: true` for delegation. Only the confirmed command or an authorized Review Later execution
 can enqueue work. Use `read_task_choices` with `kind=task_types` to inspect optional questions and
@@ -716,7 +716,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8001
 Use the project's existing `DATABASE_URL` and Android API connection settings.
 The implementation review instead uses port 12023 and an isolated SQLite database
 under `artifacts/assistant/`; its debug APK points to `http://10.0.2.2:12023/`.
-Provider credentials belong only on the backend. Android's optional Timebox API
+Provider credentials belong only on the backend. Android's optional Flow API
 key is a separate existing setting.
 
 Run `uv run alembic upgrade head` before starting the updated backend; revision
@@ -903,7 +903,7 @@ and sends message/tool content to OpenRouter.
   Its stored default retention rule was seven days; explicit clearing removed
   the test traces. Resetting a conversation preserved historical traces.
 - The Android debug review uses the isolated review API and seeded data, not the
-  main Timebox database. Phoenix and the review API must stay running for review.
+  main Flow database. Phoenix and the review API must stay running for review.
 
 ### Durable capture verified on 2026-09-25
 

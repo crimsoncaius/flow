@@ -815,7 +815,7 @@ internal class BattlePlanSync(
     }
 
     private inline fun <T> transaction(block: () -> T): T = synchronized(lock) {
-        check(!closed && leaseActive()) { "This Timebox account is no longer active." }
+        check(!closed && leaseActive()) { "This Flow account is no longer active." }
         block()
     }
 

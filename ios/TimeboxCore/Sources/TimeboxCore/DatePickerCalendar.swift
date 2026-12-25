@@ -77,7 +77,7 @@ public struct DatePick: Hashable, Sendable {
     public let day: CalendarDay
 }
 
-/// The arithmetic behind Timebox's Monday-first date picker, shared with Android's `TimeboxDatePicker`.
+/// The arithmetic behind Flow's Monday-first date picker, shared with Android's `TimeboxDatePicker`.
 public enum DatePickerCalendar {
     static let arithmetic: Calendar = {
         var calendar = Calendar(identifier: .gregorian)

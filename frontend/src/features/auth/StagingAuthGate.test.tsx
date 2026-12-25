@@ -56,7 +56,7 @@ it('shows the invitation and starts Google sign-in from the keyboard', async () 
 
   emit(null, 'INITIAL_SESSION')
   expect(screen.getByRole('heading', { level: 1, name: 'Open your day' })).toBeVisible()
-  expect(screen.getByRole('status')).toHaveTextContent('Use the Google account invited to Timebox.')
+  expect(screen.getByRole('status')).toHaveTextContent('Use the Google account invited to Flow.')
   const signIn = screen.getByRole('button', { name: 'Sign in with Google' })
   await user.tab()
   expect(signIn).toHaveFocus()

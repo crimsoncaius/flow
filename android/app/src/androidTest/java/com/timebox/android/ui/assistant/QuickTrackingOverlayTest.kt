@@ -138,7 +138,7 @@ class QuickTrackingOverlayTest {
             }
         }
         compose.onNodeWithText("Sign in to track activity.").assertIsDisplayed()
-        compose.onNodeWithText("Open Timebox").performClick()
+        compose.onNodeWithText("Open Flow").performClick()
         compose.onNodeWithContentDescription("Dismiss").performClick()
         compose.runOnIdle {
             assertEquals(1, opens)

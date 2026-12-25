@@ -1,6 +1,6 @@
-# Timebox for Android
+# Flow for Android
 
-Native Kotlin + Jetpack Compose client for the Timebox API, built from the
+Native Kotlin + Jetpack Compose client for the Flow API, built from the
 `Timebox Android.dc.html` design. It is a separate surface from the web frontend:
 both talk to the same FastAPI backend, and neither shares code with the other.
 
@@ -26,7 +26,7 @@ the quick-log FAB timer, and the lock-screen glance widget.
 
 - Android Studio (Ladybug or newer) with the Android SDK
 - JDK 17+ — Android Studio's bundled JBR works
-- A running Timebox backend (see the root [README](../README.md))
+- A running Flow backend (see the root [README](../README.md))
 - Python 3 and `uv` on PATH for [phone routing](../backend/quick_owner/README.md). Gradle prepares the validated assets before building.
 
 ## First build
@@ -100,8 +100,8 @@ With the updated account backend, use **Settings → ChatGPT plan** to connect d
 
 Dev and configured account builds use [local planner sync](../docs/agents/battle-plan-sync.md) by default. Use `-PbattlePlanWrites=false` for drain-only review. For an online baseline with no pending work use `-PbattlePlanSync=false` on Dev or `-PaccountBattlePlanSync=false` on account builds. Single-user builds are unchanged.
 
-Use **Timebox Dev** on an Android emulator to work on the planner without a
-browser or Supabase project. It installs beside Timebox and Timebox Review.
+Use **Flow Dev** on an Android emulator to work on the planner without a
+browser or Supabase project. It installs beside Flow and Flow Review.
 
 1. Start Docker. From `backend/`, run `.venv/bin/python -m scripts.dev_accounts`
    and leave it running. The script starts a fresh PostgreSQL container and
@@ -122,12 +122,12 @@ Stop the server with Ctrl+C to discard the database and sessions. The next
 run creates new account IDs, so earlier on-device drafts won't reappear.
 Dev replaces the identity provider only. It still checks invitations and
 account status, rotates session tokens and uses PostgreSQL row security.
-Use Timebox Review for the Google browser handoff and callback.
+Use Flow Review for the Google browser handoff and callback.
 
 ## Google sign-in review (#353)
 
 To test Google login against a disposable local planner, use
-**Timebox Review** (`com.timebox.android.issue353`) on an emulator selected through the
+**Flow Review** (`com.timebox.android.issue353`) on an emulator selected through the
 [T3 device workflow](../docs/agents/t3-devices.md#emulators).
 It installs beside the ordinary app. It cannot connect to a production planner.
 
@@ -151,8 +151,8 @@ It installs beside the ordinary app. It cannot connect to a production planner.
    The [test provider](../scripts/auth-proof/android/README.md#configure-a-test-provider)
    must allow `https://<staging-host>/callback/*` for HTTPS review or
    `com.timebox.authproof://oauth/callback/*` for the default build. For HTTPS,
-   confirm Android verified the host and opened **Timebox Review** directly.
-   For the custom scheme, choose **Timebox Review** if the standalone proof is
+   confirm Android verified the host and opened **Flow Review** directly.
+   For the custom scheme, choose **Flow Review** if the standalone proof is
    installed too.
 
 ### Check account isolation
@@ -200,7 +200,7 @@ Run device tests through the [managed emulator helper](../docs/agents/android-em
 
 Debug builds without account or Google review configuration default to
 `http://10.0.2.2:8001/`, which is the emulator's alias for
-the host machine — run the backend on the registered Timebox API port `8001` and it
+the host machine — run the backend on the registered Flow API port `8001` and it
 connects with no setup.
 
 For a physical device or another host, open **Settings → Advanced** in the app and set
@@ -304,7 +304,7 @@ unlocked; without it, locked capture offers typing. Closing capture leaves the
 phone locked. Opening the full application still requires unlocking.
 
 To check entry behavior on an owned Android 36 emulator, install the debug APK,
-grant microphone permission, select Timebox as the assistant, add its tile, and
+grant microphone permission, select Flow as the assistant, add its tile, and
 configure a test PIN with immediate locking. Set a long screen timeout so it does
 not sleep during assertions. Run `python scripts/check-locked-quick-tracking.py TOKEN`
 from the repository root. The check invokes a one-second power-button hold and

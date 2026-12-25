@@ -13,8 +13,8 @@ import androidx.compose.ui.unit.dp
 import com.timebox.android.R
 import com.timebox.android.auth.AccountAuth
 
-internal const val signInBrand = "Timebox"
-internal const val signInPrompt = "Use the Google account invited to Timebox."
+internal const val signInBrand = "Flow"
+internal const val signInPrompt = "Use the Google account invited to Flow."
 
 @Composable
 internal fun SignInActions(auth: AccountAuth, onSignIn: () -> Unit) {

@@ -57,7 +57,7 @@ task_read_context = ContextVar("task_read_context", default=None)
 
 # Primary configured chat model (ASSISTANT_CHAT_MODEL); fallbacks follow in create_models().
 MODEL = chat_model_ids()[0]
-INTRO = """You are Timebox's Assistant. Be concise; paragraphs, emphasis and lists are supported.
+INTRO = """You are Flow's Assistant. Be concise; paragraphs, emphasis and lists are supported.
 """
 TASK_PROMPT = """Use read_tasks for saved Tasks, Task Occurrences, Quota Trackers and Session Tasks.
 Search accepts query, search_in, scope, kinds, filters, cursor and state. Set state=archived or trash only when
@@ -371,8 +371,8 @@ def build_agent(model=None, tracking=None, *, presentation_prompt=None, fallback
     if specialist:
         prompt += specialist.instructions()
     prompt += """
-Give new tasks, series, blocks and activities descriptive names. Omit task_type_id for Timebox to
-inherit or infer after saving. Timebox can automatically create a broad category when none fits. Never list or create types just to classify. Use an existing ID only
+Give new tasks, series, blocks and activities descriptive names. Omit task_type_id for Flow to
+inherit or infer after saving. Flow can automatically create a broad category when none fits. Never list or create types just to classify. Use an existing ID only
 for explicit choices, null to leave unclassified. Omit on edits to preserve. Explain automatic
 classification when offering confirmation. Never promise a classification."""
     prompt += (f"\nMake at most {MAX_READ_ROUNDS} read rounds, then at most one proposal of each kind "
@@ -396,7 +396,7 @@ and changes in execution order, e.g. move, resize and create. Use only saved blo
 For "extend by" or "shorten by", use resize_planned_block with the signed delta_minutes.
 The server adjusts that block's end after earlier moves. Use edit_planned_block for an explicit end time.
 If the whole request cannot be represented, clarify instead of submitting part. Never silently move conflicts.
-Timebox checks all effects at the end and either saves with Undo or presents a review. Do not ask for a
+Flow checks all effects at the end and either saves with Undo or presents a review. Do not ask for a
 second approval or claim success before a receipt. If the action fails, explain what needs resolving."""
     question_schema = assistant_questions.Question
     if context and context.get("questions_v1"):

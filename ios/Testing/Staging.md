@@ -1,6 +1,6 @@
-# Prepare Timebox Review in the simulator
+# Prepare Flow Review in the simulator
 
-Use [Timebox Dev](README.md) for an interactive planner with synthetic accounts. **Timebox Review** checks the hosted sign-in configuration. The [offline preparation tool](staging.py) needs Python 3 and no signing identity. It validates public build settings, writes a simulator configuration and optionally prepares the Apple App Site Association file for a dedicated callback host.
+Use [Flow Dev](README.md) for an interactive planner with synthetic accounts. **Flow Review** checks the hosted sign-in configuration. The [offline preparation tool](staging.py) needs Python 3 and no signing identity. It validates public build settings, writes a simulator configuration and optionally prepares the Apple App Site Association file for a dedicated callback host.
 
 ## Rehearse without a deployment
 

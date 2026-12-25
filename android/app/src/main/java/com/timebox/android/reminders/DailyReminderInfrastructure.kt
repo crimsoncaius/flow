@@ -121,7 +121,7 @@ class DailyReminderNotifier(private val context: Context) {
                 DAILY_REMINDER_CHANNEL_ID,
                 "Daily reminders",
                 NotificationManager.IMPORTANCE_HIGH,
-            ).apply { description = "Daily planning and review prompts from Timebox" }
+            ).apply { description = "Daily planning and review prompts from Flow" }
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -138,7 +138,7 @@ class DailyReminderNotifier(private val context: Context) {
         val notification = NotificationCompat.Builder(context, DAILY_REMINDER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_reminder)
             .setContentTitle(kind.title)
-            .setContentText("Open Timebox to continue")
+            .setContentText("Open Flow to continue")
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

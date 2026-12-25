@@ -36,7 +36,7 @@ export function ChatGPTSettings() {
     const popup = action === 'connect' && window.open('about:blank', '_blank')
     try {
       if (action === 'connect') {
-        if (!popup) throw new Error('Allow pop-ups for Timebox to connect ChatGPT.')
+        if (!popup) throw new Error('Allow pop-ups for Flow to connect ChatGPT.')
         popup.opener = null
         const { url } = await fetchJson<{ url: string }>(path + '/connect', { method: 'POST' })
         popup.location.replace(url)
@@ -59,7 +59,7 @@ export function ChatGPTSettings() {
   return <section className="space-y-3">
     <SettingsRow label="ChatGPT plan" description={status.model
       ? 'Using ChatGPT plan for Assistant, conversation summaries and Quick Tracking.'
-      : 'Use your ChatGPT allowance for Assistant and Quick Tracking. Timebox won’t switch to paid API keys.'}>
+      : 'Use your ChatGPT allowance for Assistant and Quick Tracking. Flow won’t switch to paid API keys.'}>
       {status.model || status.pending
         ? <button className={settingsButtonClassName} disabled={busy} onClick={() => update('disconnect')}>
             {status.pending ? 'Cancel sign-in' : 'Disconnect'}

@@ -36,7 +36,7 @@ def serve():
         payload = json.loads(request.content)
         assert payload["input_audio"]["format"] == "wav"
         assert payload["provider"] == {"data_collection": "deny"}
-        assert payload["keyterms"] == ["Timebox"]
+        assert payload["keyterms"] == ["Flow"]
         return httpx.Response(200, json={"text": "Track a block named Reading"})
 
     # Only the transcriber's HTTP transport gets the in-process response.

@@ -1,4 +1,4 @@
-"""Exercise hosted MCP discovery and calls across the Timebox credential boundary."""
+"""Exercise hosted MCP discovery and calls across the Flow credential boundary."""
 
 import json
 import os
@@ -92,6 +92,10 @@ class HostedConnectorTests(unittest.TestCase):
         self.assertEqual(resource["resource"], PUBLIC)
         self.assertEqual(resource["authorization_servers"], [ISSUER])
         self.assertIn("timebox", resource["scopes_supported"])
+        handshake = self.rpc("initialize", {
+            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"},
+        }).json()["result"]
+        self.assertEqual(handshake["serverInfo"]["name"], "Flow")
         listing = self.rpc("tools/list", {}).json()["result"]["tools"]
         catalog = {tool["name"]: tool for tool in listing}
         for name in (

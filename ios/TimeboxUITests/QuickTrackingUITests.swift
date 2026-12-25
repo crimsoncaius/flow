@@ -53,7 +53,7 @@ final class QuickTrackingUITests: XCTestCase {
         XCTAssertTrue(command.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Submit"].isEnabled)
         command.tap()
-        command.typeText("Ask Timebox, " + question)
+        command.typeText("Ask Flow, " + question)
         tap("Submit")
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 6))
         XCTAssertTrue(app.staticTexts[answer].waitForExistence(timeout: 12))
