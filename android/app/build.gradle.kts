@@ -185,6 +185,11 @@ android {
 
 dependencies {
     implementation("com.google.firebase:firebase-messaging:24.1.2")
+    constraints {
+        implementation("androidx.fragment:fragment:1.3.6") {
+            because("Firebase pulls in Fragment 1.1, which cannot handle Activity Result permission requests")
+        }
+    }
     implementation("com.nimbusds:nimbus-jose-jwt:10.11.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
