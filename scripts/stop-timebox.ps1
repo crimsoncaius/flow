@@ -61,5 +61,5 @@ if (-not $KeepDatabase) {
 if ($Json) {
     $stopped | ConvertTo-Json
 } else {
-    Write-Output "Timebox stop complete: $($stopped | ConvertTo-Json -Compress)"
+    Write-Output "Flow stop complete: $($stopped | ConvertTo-Json -Compress)"
 }

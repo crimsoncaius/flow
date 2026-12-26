@@ -139,7 +139,7 @@ if (-not $SkipAndroid) {
     Start-Sleep -Seconds 1
     $foreground = & $adb -s emulator-5554 shell dumpsys activity activities |
         Select-String 'topResumedActivity=.*com\.timebox\.android/\.MainActivity'
-    if (-not $foreground) { throw "Timebox Android activity is not foregrounded." }
+    if (-not $foreground) { throw "Flow Android activity is not foregrounded." }
     Assert-TimeboxListenerIdentity -Purpose emulator -Port 5554 -RepositoryRoot $repositoryRoot | Out-Null
     Invoke-TimeboxPortObservation -Project $androidRoot -Purpose "adb-server" -State "verified-running" -Detail "Repository launcher verified the Android SDK adb server on TCP 5037 and emulator-5554 online."
     Invoke-TimeboxPortObservation -Project $androidRoot -Purpose "emulator-console" -State "verified-running" -Detail "Repository launcher verified boot-completed Pixel_9a on TCP 5554."
@@ -170,7 +170,7 @@ $statusPath = Write-TimeboxStatus -Status $status
 if ($Json) {
     $status | ConvertTo-Json -Depth 8
 } else {
-    Write-Output "Timebox ready: web http://127.0.0.1:5176/, API http://127.0.0.1:8001, Android $androidStatus."
+    Write-Output "Flow ready: web http://127.0.0.1:5176/, API http://127.0.0.1:8001, Android $androidStatus."
     Write-Output "Alembic $($alembicState.Current); database invariant $databaseInvariant; status $statusPath"
     if ($backup) { Write-Output "Verified backup $($backup.Path) ($($backup.SizeBytes) bytes, SHA-256 $($backup.Sha256))" }
 }

@@ -27,8 +27,8 @@ Reinstalling can preserve app data. Check the signed-in account before testing.
    [production release and in-place update checks](apk-distribution.md)
    instead of the development build and install commands below.
    Choose the [Android build](../../android/README.md#local-accounts-without-google-353).
-   Default to Timebox Dev with synthetic data. Check server ownership before a
-   restart, which discards all Dev sessions and data. Use Timebox Review for
+   Default to Flow Dev with synthetic data. Check server ownership before a
+   restart, which discards all Dev sessions and data. Use Flow Review for
    OAuth and callbacks, or ordinary debug for single-user behavior.
 2. Build from `android/` with `./gradlew testDevUnitTest assembleDev` for Dev
    or `./gradlew testDebugUnitTest assembleDebug` for ordinary debug. Follow
@@ -47,7 +47,7 @@ Reinstalling can preserve app data. Check the signed-in account before testing.
 
    For Review use `com.timebox.android.issue353`, and for ordinary debug use
    `com.timebox.android`. Both use `app/build/outputs/apk/debug/app-debug.apk`.
-5. Confirm the snapshot shows Timebox. An `Opened:` line can appear even when
+5. Confirm the snapshot shows Flow. An `Opened:` line can appear even when
    Android rejects a launch. If the launcher remains visible, repeat the launch
    with `--debug` to inspect Android's response. Exercise the affected flow and
    use `device_screenshot` for visual checks.

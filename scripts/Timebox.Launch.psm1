@@ -94,7 +94,7 @@ function Stop-TimeboxVerifiedProcesses {
         Start-Sleep -Milliseconds 250
     }
     if (Get-TimeboxListener -Port $Port) {
-        throw "Verified Timebox $Purpose did not release TCP $Port."
+        throw "Verified Flow $Purpose did not release TCP $Port."
     }
     return $true
 }

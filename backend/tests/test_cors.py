@@ -26,10 +26,11 @@ def make_client(settings: Settings) -> TestClient:
     return TestClient(app)
 
 
-def test_cors_allows_exact_origin() -> None:
+@pytest.mark.parametrize("origin", ["https://flow-dayplanner.vercel.app", "https://timebox-umber.vercel.app"])
+def test_cors_allows_both_planner_origins(origin: str) -> None:
     client = make_client(
         Settings(
-            cors_origins="https://timebox-umber.vercel.app",
+            cors_origins="https://timebox-umber.vercel.app,https://flow-dayplanner.vercel.app",
             cors_origin_regex=None,
         )
     )
@@ -37,13 +38,14 @@ def test_cors_allows_exact_origin() -> None:
     response = client.options(
         "/health",
         headers={
-            "Origin": "https://timebox-umber.vercel.app",
+            "Origin": origin,
             "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization,x-timebox-platform,x-timebox-protocol",
         },
     )
 
     assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "https://timebox-umber.vercel.app"
+    assert response.headers["access-control-allow-origin"] == origin
 
 
 def test_cors_allows_matching_preview_origin() -> None:
