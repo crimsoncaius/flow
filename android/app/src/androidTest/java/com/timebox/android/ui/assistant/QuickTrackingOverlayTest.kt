@@ -1,9 +1,15 @@
 package com.timebox.android.ui.assistant
 
+import android.content.ActivityNotFoundException
 import androidx.activity.ComponentActivity
+import com.timebox.android.SystemSetting
+import com.timebox.android.openSystemSetting
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.timebox.android.data.remote.TaskTypeDto
+import com.timebox.android.quicktracking.QuickTypeOffer
+import com.timebox.android.quicktracking.QuickTypePicker
 import com.timebox.android.quicktracking.QuickCaptureState
 import com.timebox.android.quicktracking.QuickTrackingOverlay
 import com.timebox.android.quicktracking.QuickTrackingSignedOutFeedback
@@ -15,6 +21,31 @@ import org.junit.Test
 
 class QuickTrackingOverlayTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun savedRecordingCanChangeOrAddATypeWithoutStartingAnotherCapture() {
+        val work = TaskTypeDto(1, "Work")
+        val meals = TaskTypeDto(2, "Meals")
+        val neutral = TaskTypeDto(3, "unspecified")
+        val current = mutableStateOf(work)
+        val picking = mutableStateOf(false)
+        compose.setContent { TimeboxTheme {
+            val offer = QuickTypeOffer("request", current.value, listOf(work, meals, neutral))
+            QuickTrackingOverlay(QuickCaptureState(saved = true, recorded = true, undoId = "request",
+                message = "Tracking · Work", typeOffer = offer), false, null, false,
+                onClose = {}, onRetry = {}, onSettings = {}, onChangeType = { picking.value = true })
+            if (picking.value) QuickTypePicker(offer, false, null, { picking.value = false }) {
+                current.value = it
+                picking.value = false
+            }
+        } }
+        compose.onNodeWithText("Undo").assertIsDisplayed()
+        compose.onNodeWithText("Change type").performClick()
+        compose.onNodeWithText("No Task Type").performClick()
+        compose.onNodeWithText("Add type").performClick()
+        compose.onNodeWithText("Search Task Types").performTextInput("Meal")
+        compose.onNodeWithText("Meals").performClick()
+        compose.runOnIdle { assertEquals(meals, current.value) }
+    }
 
     @Test fun listeningAndLiveStepsKeepTheHeaderAndFooterInPlace() {
         val capture = mutableStateOf(QuickCaptureState())
@@ -49,6 +80,29 @@ class QuickTrackingOverlayTest {
         compose.onNodeWithText("Interpreting request…").assertIsDisplayed()
         assertEquals(header, compose.onNodeWithText("Assistant").getUnclippedBoundsInRoot())
         assertEquals(footer.top, compose.onNodeWithText("Stop").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test fun missingSettingsKeepsTypingAndRetryAvailable() {
+        val status = mutableStateOf("Microphone permission is off.")
+        val activity = compose.activity
+        var typed = false
+        compose.setContent {
+            TimeboxTheme {
+                QuickTrackingOverlay(QuickCaptureState(), false, status.value, true,
+                    onClose = {}, onRetry = {}, onType = { typed = true },
+                    onSettings = {
+                        val setting = SystemSetting.AppDetails
+                        if (!activity.openSystemSetting(setting) { throw ActivityNotFoundException() }) {
+                            status.value = setting.unavailable
+                        }
+                    })
+            }
+        }
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText(SystemSetting.AppDetails.unavailable).assertIsDisplayed()
+        compose.onNodeWithText("Retry").assertIsDisplayed()
+        compose.onNodeWithText("Type activity").performClick()
+        compose.runOnIdle { assertEquals(true, typed) }
     }
 
     @Test fun captureNeverShowsTranscriptionAndFailureOffersRecovery() {

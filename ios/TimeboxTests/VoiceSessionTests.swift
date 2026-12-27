@@ -13,11 +13,16 @@ private final class QuickFixture: AuthenticatedAccountFixture, @unchecked Sendab
         var messages = [JSON]()
         var operations = [JSON]()
         var reports = [JSON]()
+        var retainedTranscriptions = 0
         var offline = false
         var interrupted = false
         var changed = false
         var dismissals = [String]()
         var habitUndos = [String]()
+        var typeChanges = [JSON]()
+        var savedType: Int?
+        var losesTypeReply = false
+        var offlineAfterType = false
 
         func snapshot() -> JSON {
             var value: JSON = [
@@ -27,8 +32,8 @@ private final class QuickFixture: AuthenticatedAccountFixture, @unchecked Sendab
                 "task_types": [["id": 7, "name": "Reading"]]
             ]
             if let command = operations.first, let id = command["operation_id"].string {
-                value["cursor"] = 1
-                value["records"] = [["id": 42, "task_type_id": 7, "start_at": command["effective"]["at"]]]
+                value["cursor"] = savedType == nil ? 1 : 2
+                value["records"] = [["id": 42, "task_type_id": .int(savedType ?? 7), "start_at": command["effective"]["at"]]]
                 value["provenance"]["42"] = .string(id)
                 value["operation_outcomes"][id] = ["outcome": "applied", "device_id": command["device_id"]]
                 value["acknowledgement"] = ["outcome": "applied", "operation_id": .string(id)]
@@ -65,7 +70,17 @@ private final class QuickFixture: AuthenticatedAccountFixture, @unchecked Sendab
             respond([:])
         case "/assistant/transcribe":
             guard request.httpMethod == "POST", request.value(forHTTPHeaderField: "X-API-Key") == nil,
-                  body == ["pcm": "AQIDBA==", "hints": ["Flow"]] else { return respond([:], 400) }
+                  body["pcm"] == "AQIDBA==" else { return respond([:], 400) }
+            if body["retained"] == true {
+                guard body["hints"] == [] else { return respond([:], 400) }
+                let offline = Self.state.withLock { state in
+                    state.retainedTranscriptions += 1
+                    return state.offline
+                }
+                if offline { return respond([:], 503) }
+            } else if body != ["pcm": "AQIDBA==", "hints": ["Flow"]] {
+                return respond([:], 400)
+            }
             respond(["text": "Start reading"])
         case "/assistant/quick-tracking":
             guard request.value(forHTTPHeaderField: "X-Timebox-Voice-Assistant") == "true",
@@ -110,6 +125,15 @@ private final class QuickFixture: AuthenticatedAccountFixture, @unchecked Sendab
                 response["retry_window_seconds"] = 900
             }
             respond(response)
+        case let path where path.hasPrefix("/assistant/quick-tracking/") && path.hasSuffix("/type"):
+            let lost = Self.state.withLock { state -> Bool in
+                state.typeChanges.append(body)
+                state.savedType = body["task_type_id"].int
+                state.offline = state.offlineAfterType
+                return state.losesTypeReply
+            }
+            if lost { return respond(["detail": "Lost reply"], 504) }
+            respond(["record": ["task_type_id": body["task_type_id"], "end_at": .null]])
         case let path where path.hasPrefix("/assistant/quick-tracking/") && path.hasSuffix("/undo"):
             Self.state.withLock { $0.habitUndos.append(path) }
             respond(["status": "undone", "message": "Habit tick undone."])
@@ -324,6 +348,37 @@ struct VoiceSessionTests {
         await #expect(throws: CancellationError.self) { try await account.data(request) }
     }
 
+    @Test func retainedVoiceSurvivesOutageAndRequiresConsentAndReview() async throws {
+        try await withSession { voice in
+            let storage = voice.planner.storage
+            let queue = voice.planner.localCommands
+            let pcm = Data([1, 2, 3, 4])
+            try #require(queue.audio(pcm))
+            let id = try #require(queue.rows.keys.first)
+            let capture = queue.rows[id]?["capture"]
+            QuickFixture.state.withLock { $0.offline = true }
+            await queue.transcribe(id, voice: voice)
+            let reopened = LocalCommands(storage)
+            #expect(reopened.rows[id]?["audio"].string == pcm.base64EncodedString())
+            QuickFixture.state.withLock { $0.offline = false }
+            voice.cloud = false
+            await reopened.transcribe(id, voice: voice)
+            #expect(QuickFixture.state.withLock { $0.retainedTranscriptions } == 1)
+            voice.cloud = true
+            await reopened.transcribe(id, voice: voice)
+            let restored = LocalCommands(storage)
+            let row = try #require(restored.rows[id])
+            #expect(row["audio"].isNull && row["capture"] == capture)
+            #expect(row["body"]["run_id"].string == id)
+            #expect(row["body"]["message"] == "Start reading" && !row["reason"].isNull)
+            #expect(QuickFixture.state.withLock { $0.requests.isEmpty && $0.retainedTranscriptions == 2 })
+            restored.remove(id)
+            try #require(restored.audio(pcm))
+            restored.remove(try #require(restored.rows.keys.first))
+            #expect(!LocalCommands(storage).pending)
+        }
+    }
+
     @Test func failedClockSyncKeepsWordsWithoutSendingOrRetryingAnUntrustedTime() async throws {
         try await withSession(coldStart: true) { voice in
             QuickFixture.state.withLock { $0.offline = true }
@@ -400,6 +455,49 @@ struct VoiceSessionTests {
             try await finish(voice)
             #expect((voice.preview == nil) == (mode == "ambient"))
             #expect(QuickFixture.state.withLock { $0.operations.count } == (mode == "ambient" ? 1 : 0))
+        }
+    }
+
+    @Test func quickTypeCorrectionDoesNotStartAnotherRecording() async throws {
+        try await withSession { voice in
+            voice.submit("Start reading now")
+            try await finish(voice)
+            if voice.preview != nil { voice.confirm(); try await finish(voice) }
+            let offer = try #require(voice.typeOffer)
+            #expect(voice.status == "Tracking · Reading")
+            #expect(offer.label == "Change type")
+            try await voice.changeType(["id": 8, "name": "unspecified"], offer: offer)
+            #expect(voice.status == "Tracking · No Task Type")
+            #expect(voice.typeOffer == nil && !voice.canUndo)
+            #expect(QuickFixture.state.withLock { $0.operations.count } == 1)
+            #expect(QuickFixture.state.withLock { $0.typeChanges.first?["operation_id"].string } != nil)
+        }
+    }
+
+    @Test(arguments: [false, true]) func lostTypeReplyIsCheckedBeforeUndo(offline: Bool) async throws {
+        try await withSession { voice in
+            voice.submit("Start reading now")
+            try await finish(voice)
+            if voice.preview != nil { voice.confirm(); try await finish(voice) }
+            let offer = try #require(voice.typeOffer)
+            let choice: JSON = ["id": 8, "name": "Meals"]
+            QuickFixture.state.withLock { $0.losesTypeReply = true; $0.offlineAfterType = offline }
+            if offline {
+                await #expect(throws: TrackingError.self) { try await voice.changeType(choice, offer: offer) }
+                await voice.undo()
+                #expect(voice.status == "Reconnect to check whether the type change saved, then try Undo again.")
+                #expect(voice.canUndo && !voice.tracking.hasPendingChanges)
+                QuickFixture.state.withLock { $0.offline = false }
+                await voice.undo()
+                #expect(voice.status?.contains("Undo is no longer available") == true)
+            } else {
+                try await voice.changeType(choice, offer: offer)
+                #expect(voice.status == "Tracking · Meals")
+            }
+            #expect(voice.typeOffer == nil && !voice.canUndo)
+            #expect(voice.tracking.current?["task_type_id"] == 8)
+            #expect(QuickFixture.state.withLock { $0.operations.count } == 1)
+            #expect(QuickFixture.state.withLock { $0.typeChanges.count } == 1)
         }
     }
 

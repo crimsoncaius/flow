@@ -40,7 +40,7 @@ public struct AssistantReview: Identifiable, Sendable {
         case .planning:
             guard proposal["title"].string != nil, !proposal["details"].array.isEmpty else { throw AssistantFailure.invalid }
         case .domain:
-            guard ["setting", "habit_ticks", "time_goal"].contains(proposal["kind"].string ?? ""),
+            guard ["setting", "habit_ticks", "time_goal", "workout"].contains(proposal["kind"].string ?? ""),
                   !proposal["changes"].array.isEmpty else { throw AssistantFailure.invalid }
         }
     }
@@ -57,6 +57,7 @@ public struct AssistantExchange: Identifiable, Sendable {
     public private(set) var cards: [JSON] = []
     public private(set) var reviews: [AssistantReview] = []
     public private(set) var steps: [JSON] = []
+    public private(set) var savedSteps: [String] = []
     public private(set) var tracking: JSON = .null
     public private(set) var trackingStatus: String?
     public private(set) var result: JSON = .null
@@ -78,6 +79,7 @@ public struct AssistantExchange: Identifiable, Sendable {
               let status = row["status"].string else { throw AssistantFailure.invalid }
         self.init(id: id, conversation: conversation, question: row["question"].string ?? "",
                   reviewLater: row["tracking_mode"] == "review_later")
+        savedSteps = row["steps"].array.compactMap(\.string)
         historical = true
         self.status = status
         problem = row["error"].string

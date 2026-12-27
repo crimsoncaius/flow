@@ -17,6 +17,7 @@ import com.timebox.android.resolveVoice
 import com.timebox.android.voiceIntent
 import com.timebox.android.voiceTranscript
 import androidx.activity.compose.rememberLauncherForActivityResult
+import com.timebox.android.tryLaunchExternal
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Mic
@@ -137,6 +138,7 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
             listening = true
             status = "Listening…"
             if (input.startCloud(screen, ::awaitResult, { if (pending != null) partialTranscript = it }, ::complete,
+                    submitted = if (pending == null) null else { { pending.confirmed && command === pending } },
                     onLevel = if (pending == null) null else { value -> if (listening && command === pending) level = value })) return
             val active = input.nativeRecognizer() ?: return fail("Voice input is unavailable.")
             recognizer = active
@@ -258,7 +260,9 @@ internal fun rememberVoiceStart(speech: AssistantSpeech, enabled: Boolean, onSta
     return {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             onStart()
-        else permission.launch(Manifest.permission.RECORD_AUDIO)
+        else if (!tryLaunchExternal { permission.launch(Manifest.permission.RECORD_AUDIO) }) {
+            speech.fail("Allow microphone access in Flow app settings.")
+        }
     }
 }
 

@@ -56,6 +56,9 @@ internal class AccountPlanner(context: TimeboxApplication, val lease: AccountLea
     val voiceSettings get() = preferences.readSettings(sessionPreferences.data.value)
     val chatGPT = com.timebox.android.auth.ChatGPTConnection(storage.chatGPT) { lease.active }
     val repository = TimeboxRepository(preferences, lease.client)
+    val workouts = com.timebox.android.data.workouts.WorkoutStore(
+        repository::getWorkouts, repository::changeWorkouts, storage.workouts, storage.legacyWorkoutCommand,
+    )
     val activityRepository = ActivityRepository(RepositoryActivityTransport(repository), storage.activity, retainSnapshot = false)
     val taskCompletion = TaskCompletion(RepositoryTaskCompletionTransport(repository))
     val readinessCoordinator = createReadyToPlanCoordinator(repository, scope)
@@ -69,10 +72,15 @@ internal class AccountPlanner(context: TimeboxApplication, val lease: AccountLea
     private val recovery = context.createTaskRecovery(scope, taskJournal, repository, activityRepository, readinessCoordinator) {
         HttpAssistantTransport(repository.settings.first(), accountClient = lease.client).also { it.plan = chatGPT }
     }
+    val localCommands = com.timebox.android.ui.assistant.LocalCommands(storage.localCommands, { lease.active && runCatching { chatGPT.status().model == null }.getOrDefault(false) }) { pcm ->
+        val settings = voiceSettings
+        check(lease.active && settings.cloudTranscription && settings.canUploadVoice())
+        HttpAssistantTransport(settings, accountClient = lease.client).transcribe(pcm, emptyList(), retained = true)
+    }
     private fun assistantController(selection: AssistantConversationSelection? = null, ambient: Boolean = false) =
         AssistantController(scope, recovery, selection, ambient, isCurrentServer = { lease.active && it == storage.partition }) {
             HttpAssistantTransport(repository.settings.first(), accountClient = lease.client).also { it.plan = chatGPT }
-        }
+        }.also { it.local = localCommands }
     val assistant = assistantController(object : AssistantConversationSelection {
         private var selected: String? = null
         override fun read(server: String) = selected
@@ -83,7 +91,7 @@ internal class AccountPlanner(context: TimeboxApplication, val lease: AccountLea
     val reviewRequested = MutableStateFlow(false)
     val quickTracking = QuickTrackingController(context, repository, activityRepository, storage.quickFailures) {
         HttpAssistantTransport(it, accountClient = lease.client).also { transport -> transport.plan = chatGPT }
-    }
+    }.also { it.local = localCommands }
     val quickSpeech = QuickTrackingSpeech(context, quickTracking, this)
     init {
         repository.assistantTaskJournal = taskJournal

@@ -118,7 +118,7 @@ def _check_live_tracking(db, attempt, proposal, state, expected_cursor, *, day=F
         raise ValueError("Review all proposed changes before applying any of them.")
     if (proposal.get("at") is not None and not day) or proposal.get("task") or proposal.get("planned_block"):
         raise ValueError("Tracking at a stated time or linking work needs confirmation.")
-    if state.cursor != expected_cursor:
+    if activity_service.timeline_cursor(db, state.cursor) != activity_service.timeline_cursor(db, expected_cursor):
         raise ValueError("Activity changed while the request was running. Review the current activity and try again.")
     if proposal["action"] == "track":
         choices = proposal["task_types"]
@@ -137,6 +137,8 @@ def execute_run(run_id: str, *, expected_cursor: int | None = None, day=False, p
     boundary = admission(engine, exclusive=True, timeout=TASK_ADMISSION_SECONDS) if guarded else nullcontext(engine)
     with boundary as bind, assistant_session(bind) as db:
         try:
+            from app.services.command_receipts import require_claim
+            require_claim(db, run_id)
             state = activity_service._lock(db)
             attempt = db.scalar(select(AssistantAttempt).where(AssistantAttempt.run_id == run_id))
             if not attempt or attempt.tracking_mode != "review_later" or attempt.status != "completed":
@@ -146,6 +148,12 @@ def execute_run(run_id: str, *, expected_cursor: int | None = None, day=False, p
             proposal = attempt.tracking_proposal
             if not proposal:
                 raise ValueError("No tracking action was proposed.")
+            from app.services import assistant_permissions
+            if not assistant_permissions.allows(db, run_id, "tracking"):
+                # Keep the proposal actionable if another device tightened policy.
+                attempt.tracking_mode = "confirm"
+                db.commit()
+                return {"status": "review"}
             if proposal["action"] not in ("track", "stop"):
                 # Schema 2 past changes always need confirmation; Review later records live tracking only.
                 raise ValueError("Changes to recorded time need confirmation. Send it again without Review later.")
@@ -227,6 +235,14 @@ def execute_run(run_id: str, *, expected_cursor: int | None = None, day=False, p
 
 
 def undo_run(run_id: str, protocol=None) -> dict[str, str]:
+    with assistant_session(get_engine()) as check:
+        result = check.scalar(select(AssistantAttempt.tracking_result).where(AssistantAttempt.run_id == run_id))
+    if (result or {}).get("action") == "habit":
+        from app.services.assistant_task_operations import gate
+        from app.services.quick_tracking import undo_habit
+        with assistant_session(get_engine()) as check:
+            gate(check, protocol, write=True)
+        return undo_habit(run_id, conversation=True)
     try:
         with admission(get_engine(), exclusive=True, timeout=TASK_ADMISSION_SECONDS) as bind, assistant_session(bind) as db:
             attempt = db.scalar(select(AssistantAttempt).where(AssistantAttempt.run_id == run_id).with_for_update())
@@ -237,6 +253,11 @@ def undo_run(run_id: str, protocol=None) -> dict[str, str]:
                 return result
             if result.get("status") != "recorded" or result.get("undo_available") is not True:
                 raise ValueError("Undo is unavailable for this tracking request.")
+            if result.get("action") == "workout":
+                from app.services import workout_tools
+                workout_tools.undo(db, result)
+                attempt.answer = "Workout change undone."
+                return finish_undo(db, attempt)
             if result.get("action") == "day":
                 from app.services import assistant_day
                 operation_id = assistant_day.undo(db, attempt, protocol)
@@ -250,10 +271,6 @@ def undo_run(run_id: str, protocol=None) -> dict[str, str]:
             inverse = operation.intent.get("switch_undo") if operation and operation.intent else None
             if not inverse or operation.device_id != ASSISTANT_ONLINE_DEVICE:
                 raise ValueError("Undo is unavailable for this tracking request.")
-            for part in inverse["ranges"]:
-                data = part["data"]
-                if data and data.get("task_id") is not None and part["end"] is None:
-                    actual_block_service.validate_item(db, data["task_type_id"], data["task_id"])
             command = _command(db, state, kind="undo_switch", operation_id=uuid4(),
                 at=dt.datetime.now(dt.UTC), undo_operation_id=operation.operation_id)
             capture(db, "assistant")
@@ -271,8 +288,10 @@ def finish_undo(db, attempt):
     result = {"status": "undone"}
     if attempt.tracking_result.get("action") == "day":
         from app.models.assistant import AssistantAmbientTurn
-        db.get(AssistantAmbientTurn, attempt.run_id).day_undo = None
-        result.update(action="day", message="Day change undone.")
+        turn = db.get(AssistantAmbientTurn, attempt.run_id)
+        if turn:
+            turn.day_undo = None
+        result.update(action="day", message="Day change undone." if turn else "Change undone.")
         attempt.answer = result["message"]
     attempt.tracking_result = result
     db.commit()
@@ -316,23 +335,47 @@ def acknowledge(items):
     return {"reviewed": len(items)}
 
 
-def correct(review_id, body):
+def _quick_type_edit(db, row, view, body):
+    # Only a freshly synced, untouched Quick start/switch can be edited from its result.
+    # Use the original receipt as the observed revision, never a new current activity.
+    record = view["record"]
+    if (row.receipt["action"] not in {"start", "switch"} or row.receipt["record_source"] != row.run_id
+            or view["outcome"] != "applied" or not record or record["end_at"] is not None
+            or record != row.receipt["record"] or record.get("planned_block_id") is not None):
+        raise HTTPException(409, "This recording changed. Check the activity in Day.")
+    choice = db.get(TaskType, body["task_type_id"])
+    if not choice or choice.is_merged or choice.name != body["task_type_name"]:
+        raise HTTPException(409, "Task Types changed. Refresh and try again.")
+    if choice.id == record["task_type_id"]:
+        raise HTTPException(422, "Choose a different Task Type.")
+    return {**body, "effective_at": record["start_at"], "name": record.get("name")}
+
+
+def correct(review_id, body, *, quick_id=None):
     with assistant_session(get_engine()) as db:
         state = activity_service._lock(db)
-        row = db.get(AssistantTrackingReview, review_id)
+        if quick_id:
+            row = db.scalar(select(AssistantTrackingReview).join(AssistantAttempt)
+                            .where(AssistantTrackingReview.run_id == quick_id, AssistantAttempt.tracking_mode == "quick"))
+        else:
+            row = db.get(AssistantTrackingReview, review_id)
         if not row:
             raise HTTPException(404, "Review not found")
+        expected = {"review_id": row.id, **{k: str(v) if isinstance(v, (dt.datetime, UUID)) else v for k, v in body.items()}}
+        device = "assistant-review:" + hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()
         operation_id = str(body["operation_id"])
         previous = db.get(ActivityOperation, operation_id)
         if previous:
             # Retry identity is scoped to this receipt and exact edit, not merely a UUID.
-            expected = {"review_id": review_id, **{k: str(v) if isinstance(v, (dt.datetime, UUID)) else v for k, v in body.items()}}
-            if previous.envelope.get("device_id") != "assistant-review:" + hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest():
+            if previous.envelope.get("device_id") != device:
                 raise HTTPException(409, "Correction operation ID was already used.")
             return _view(db, state, row)
-        if _view(db, state, row)["revision"] != body["revision"]:
+        view = _view(db, state, row)
+        if quick_id:
+            body = _quick_type_edit(db, row, view, body)
+        elif view["revision"] != body["revision"]:
             raise HTTPException(409, "This activity changed. Refresh before correcting it.")
-        if "effective_at" in body and not _view(db, state, row)["correction_available"]:
+        if "effective_at" in body and not view["correction_available"]:
             raise HTTPException(409, "This tracking event no longer has one editable record. Open Day to inspect it.")
         target = _record(db, state, row)
         if target is None:
@@ -364,8 +407,6 @@ def correct(review_id, body):
         # Review does not restart a stopped activity or stop a running one through an edit.
         if (target.end_at is None) != (end is None):
             raise HTTPException(422, "Use tracking controls to stop or restart an activity.")
-        expected = {"review_id": review_id, **{k: str(v) if isinstance(v, (dt.datetime, UUID)) else v for k, v in body.items()}}
-        device = "assistant-review:" + hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()
         now = dt.datetime.now(dt.UTC)
         command = ActivityCommand(operation_id=operation_id, device_id=device, sequence=1, action_at=now,
             calibration={"server_at": now, "offset_ms": 0}, base_cursor=state.cursor, kind="edit",

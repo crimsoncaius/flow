@@ -23,6 +23,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.timebox.android.TimeboxApplication
 import com.timebox.android.BuildConfig
+import com.timebox.android.SystemSetting
+import com.timebox.android.openSystemSetting
 import com.timebox.android.ui.plannerActivityRepository
 import com.timebox.android.ui.plannerTrackingHandoff
 import com.timebox.android.ui.rememberRepository
@@ -30,6 +32,7 @@ import com.timebox.android.data.ActivityRepository
 import com.timebox.android.data.matchesPlan
 import com.timebox.android.data.TaskType
 import com.timebox.android.data.remote.ActivityKind
+import com.timebox.android.data.remote.ActualBlockDto
 import com.timebox.android.ui.components.DiagnosticText
 import com.timebox.android.ui.components.HelperText
 import com.timebox.android.ui.components.RelatedCard
@@ -55,6 +58,7 @@ fun ActivityTracking(
     repository: ActivityRepository = plannerActivityRepository(),
     focus: Boolean = false, focusTask: @Composable (@Composable () -> Unit) -> Unit = { elapsed -> elapsed() }, planning: Boolean = false, onEnterFocus: () -> Unit = {},
     controlsVisible: Boolean = true,
+    onFocusNotes: ((ActualBlockDto) -> Unit)? = null,
     createTaskType: suspend (String) -> Result<TaskType> = rememberRepository()::createTaskType,
 ) {
     val state by repository.state.collectAsState()
@@ -71,7 +75,7 @@ fun ActivityTracking(
     var startError by remember { mutableStateOf<String?>(null) }
     var stopSaving by remember { mutableStateOf(false) }
     var switchSaving by remember { mutableStateOf(false) }
-    var notesTargetId by remember { mutableStateOf<Int?>(null) }
+    var notesTarget by remember(repository) { mutableStateOf<ActualBlockDto?>(null) }
     var targetId by remember { mutableStateOf<Int?>(null) }
     var timing by remember { mutableStateOf<ActivityTimeValue?>(null) }
     var typeError by remember { mutableStateOf<String?>(null) }
@@ -207,7 +211,7 @@ fun ActivityTracking(
                     elapsedSeconds = current?.let { Duration.between(parseActivityInstant(it.startAt), now).seconds } ?: 0,
                     running = current != null, enabled = enabled, focusEnabled = enabled && !planning,
                     onStart = ::start,
-                    onNotes = { current?.let { notesTargetId = it.id } },
+                    onNotes = { notesTarget = current },
                     onSwitch = { current?.let { openSwitch(it.id) } },
                     onStop = { current?.let { targetId = it.id; timing = null; timingError = null; stopping = true } },
                     onFocus = onEnterFocus,
@@ -267,7 +271,7 @@ fun ActivityTracking(
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { content() }
             OutlinedButton(
                 enabled = enabled && current != null,
-                onClick = { current?.let { notesTargetId = it.id } },
+                onClick = { current?.let { if (onFocusNotes != null) onFocusNotes(it) else notesTarget = it } },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, colors.hairline),
             ) { Text("Notes", style = TimeboxTheme.type.button, color = colors.on) }
@@ -290,7 +294,13 @@ fun ActivityTracking(
                 HorizontalDivider(color = colors.hairline)
                 Text("Screen-off detection", style = TimeboxTheme.type.sectionTitle, color = colors.on)
                 Text("Allow usage access for optional inactivity check-ins. Recording works without it.", style = TimeboxTheme.type.body, color = colors.onVariant)
-                OutlinedButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).setData(android.net.Uri.parse("package:${context.packageName}"))) }) { Text("Enable screen-off detection") }
+                var usageUnavailable by remember { mutableStateOf(false) }
+                OutlinedButton(onClick = { usageUnavailable = !context.openSystemSetting(SystemSetting.UsageAccess) }) {
+                    Text("Enable screen-off detection")
+                }
+                if (usageUnavailable) {
+                    Text(SystemSetting.UsageAccess.unavailable, color = colors.error, style = TimeboxTheme.type.bodySmall)
+                }
             }
             TextButton(onClick = { focusOptions = false }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Done") }
         }
@@ -317,13 +327,9 @@ fun ActivityTracking(
             SheetHelp("Recording continues while you decide.")
         }
     }
-    val notesTarget = state.snapshot?.records?.find { it.id == notesTargetId }
-        ?: current?.takeIf { it.id == notesTargetId }
-    if (notesTargetId != null && notesTarget != null) CurrentActivityNotesSheet(
-        actual = notesTarget,
-        activityRepository = repository,
-        onDismiss = { notesTargetId = null },
-    )
+    notesTarget?.let { actual ->
+        CurrentActivityNotesSheet(actual, repository) { notesTarget = null }
+    }
     if (starting && current == null && !planNowAvailable) StartTrackingSheet(
         history = if (state.snapshot?.startHistoryReady == true) StartHistory(
             records = state.snapshot?.records.orEmpty(), plans = state.snapshot?.plans.orEmpty(), now = now, zone = zone,

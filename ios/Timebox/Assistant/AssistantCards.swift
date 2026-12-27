@@ -54,7 +54,8 @@ struct ProposalReviewView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(source["title"].string ?? "Review Task changes", systemImage: "checklist")
+            Label(source["title"].string ?? (source["kind"] == "workout" ? "Review workout changes" : "Review Task changes"),
+                  systemImage: source["kind"] == "workout" ? "dumbbell" : "checklist")
                 .font(.timeboxBody(17, weight: .semibold))
             if !result["receipt"].isNull {
                 savedChanges
@@ -71,7 +72,7 @@ struct ProposalReviewView: View {
             else if state == "pending" {
                 if needsDetails { Button("Review full descriptions") { act("details") } }
                 HStack {
-                    Button(source["confirm_label"].string ?? "Confirm") { act("confirm") }
+                    Button(source["review_targets"].array.count > 5 ? "Apply all \(source["review_targets"].array.count) changes" : source["confirm_label"].string ?? "Confirm") { act("confirm") }
                         .buttonStyle(.borderedProminent).disabled(needsDetails)
                     Button("Dismiss") { act("dismiss") }.buttonStyle(.bordered)
                 }
@@ -84,6 +85,9 @@ struct ProposalReviewView: View {
                 if let limits = result["receipt"]["undo"]["limitations"].string { Text(limits).font(.footnote) }
                 Button("Undo changes") { act("undo") }
             } else if result["undo_result"]["status"] == "applied" { Text("Undone") }
+            else if result["undo_result"]["status"] == "conflict" {
+                Text("Undo unavailable because the saved state changed.").font(.footnote)
+            }
             if !device { Button("Check saved result") { act("check") }.font(.footnote) }
         }
         .disabled(!enabled || decisions.pending || decisions.busy)

@@ -10,6 +10,7 @@ import com.timebox.android.ui.components.LocalNavigationBackdrop
 import com.timebox.android.ui.components.navigationSource
 import com.timebox.android.ui.components.rememberNavigationBackdrop
 import com.timebox.android.ui.components.NavigationDock
+import com.timebox.android.ui.components.OpenAssistantButton
 import com.timebox.android.ui.components.NavigationShortcutEditor
 import com.timebox.android.ui.components.ShortcutChanges
 import com.timebox.android.ui.components.NavigationLayout
@@ -21,6 +22,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -117,7 +119,16 @@ import com.timebox.android.ui.assistant.ProposalStatus
 import com.timebox.android.ui.assistant.assistantContext
 import com.timebox.android.ui.assistant.calendarContext
 import com.timebox.android.ui.assistant.canSendMessage
+import com.timebox.android.ui.assistant.canCompose
+import com.timebox.android.ui.assistant.CommandActivity
+import com.timebox.android.ui.assistant.NotificationInbox
+import com.timebox.android.ui.assistant.PlannerNoticeTarget
+import com.timebox.android.ui.assistant.LocalInbox
+import com.timebox.android.ui.assistant.ObserveNotifications
+import com.timebox.android.ui.assistant.NotificationCentre
+import com.timebox.android.ui.assistant.field
 import com.timebox.android.ui.assistant.dockCaption
+import com.timebox.android.canUploadVoice
 import com.timebox.android.ui.assistant.rememberAssistantSpeech
 import com.timebox.android.ui.assistant.trackingFeedback
 import com.timebox.android.ui.assistant.trendStart
@@ -141,10 +152,19 @@ import com.timebox.android.ui.day.DayViewModel
 import com.timebox.android.ui.focus.FocusMode
 import com.timebox.android.ui.readiness.LocalReadyToPlanRetry
 import com.timebox.android.ui.readiness.ReadyToPlanCoordinator
+import com.timebox.android.ui.settings.AssistantPermissions
+import com.timebox.android.ui.settings.LocalAssistantPermissions
 import com.timebox.android.ui.settings.SettingsViewModel
 import com.timebox.android.ui.taskcompletion.TaskCompletion
 import com.timebox.android.ui.theme.TimeboxTheme
 import com.timebox.android.ui.types.TypesViewModel
+import com.timebox.android.ui.workouts.LocalOpenWorkout
+import com.timebox.android.ui.workouts.LocalWorkoutStore
+import com.timebox.android.ui.workouts.LocalWorkouts
+import com.timebox.android.ui.workouts.WorkoutAlerts
+import com.timebox.android.ui.workouts.WorkoutResumeBar
+import com.timebox.android.ui.workouts.rememberWorkoutStore
+import com.timebox.android.data.workouts.WorkoutState
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -175,6 +195,7 @@ fun TimeboxApp(
     readinessCoordinator: ReadyToPlanCoordinator,
     imeVisibleOverride: Boolean? = null,
     onSignOut: (() -> Unit)? = null,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // Read once before creating the graph; subsequent selections must not change its start.
     val launchRoute by produceState<String?>(null, repository) {
@@ -185,6 +206,10 @@ fun TimeboxApp(
     val application = LocalContext.current.applicationContext as TimeboxApplication
     val accountPlanner = LocalAccountPlanner.current
     val activityRepository = plannerActivityRepository()
+    val workoutStore = rememberWorkoutStore(repository)
+    val workoutState = workoutStore?.state?.collectAsState()?.value ?: WorkoutState()
+    val workoutsEnabled = workoutState.snapshot?.enabled == true
+    WorkoutAlerts(workoutStore, workoutState)
     val undoLifecycle = plannerUndoLifecycle()
     val factory = remember(repository, taskCompletion, readinessCoordinator, activityRepository, undoLifecycle, accountPlanner) {
         timeboxViewModelFactory(repository, taskCompletion, readinessCoordinator, activityRepository, undoLifecycle, accountPlanner?.storage)
@@ -251,11 +276,17 @@ fun TimeboxApp(
     val recurringEditorState by recurringEditorViewModel.state.collectAsState()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route ?: initialRoute
-    LaunchedEffect(route) {
-        if (navigationDestinations.any { it.route == route }) repository.setLastMainDestination(route)
+    LaunchedEffect(route, workoutsEnabled) {
+        if (navigationDestinations.any { it.route == route } && (route != AppRoutes.Workouts || workoutsEnabled)) {
+            repository.setLastMainDestination(route)
+        }
     }
     val startDestination = remember(initialRoute) {
-        if (initialRoute == AppRoutes.DayPattern) AppRoutes.day(dayState.date) else initialRoute
+        when (initialRoute) {
+            AppRoutes.DayPattern -> AppRoutes.day(dayState.date)
+            AppRoutes.Workouts -> AppRoutes.workouts()
+            else -> initialRoute
+        }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     var appResumed by remember(lifecycleOwner) {
@@ -267,6 +298,32 @@ fun TimeboxApp(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(workoutStore, appResumed) {
+        if (workoutStore != null && appResumed) {
+            while (true) {
+                workoutStore.refresh()
+                val state = workoutStore.state.value
+                delay(if (state.snapshot?.enabled == true || state.pending > 0) 5000 else 30000)
+            }
+        }
+    }
+    LaunchedEffect(workoutStore, appResumed, route, currentActivity.snapshot?.cursor) {
+        if (appResumed) workoutStore?.refresh()
+    }
+    val workoutSnapshot = workoutState.snapshot
+    val workoutIntervals = workoutSnapshot?.workouts?.values?.associate { it.id to it.intervals }.orEmpty()
+    LaunchedEffect(workoutIntervals, workoutSnapshot?.current, workoutState.pending) {
+        if (workoutsEnabled && workoutState.pending == 0 && workoutIntervals.isNotEmpty()) {
+            activityRepository.refresh()
+        }
+    }
+    LaunchedEffect(appResumed, route, workoutSnapshot?.enabled, workoutState.pending) {
+        if (appResumed && route == AppRoutes.Workouts && workoutSnapshot?.enabled == false && workoutState.pending == 0) {
+            navController.navigate(AppRoutes.day(dayState.date)) {
+                popUpTo(AppRoutes.Workouts) { inclusive = true }
+            }
+        }
     }
     val battlePlanSync = accountPlanner?.battlePlanSync
     LaunchedEffect(battlePlanSync, lifecycleOwner) {
@@ -329,7 +386,6 @@ fun TimeboxApp(
             openAssistantPage(target, automatic = true)
         }
     }
-    val snackbarHostState = remember { SnackbarHostState() }
     val openedDayEntryIds = remember { mutableSetOf<String>() }
     val openedBattlePlanEntryIds = remember { mutableSetOf<String>() }
     val openedSettingsEntryIds = remember { mutableSetOf<String>() }
@@ -517,6 +573,43 @@ fun TimeboxApp(
     }
 
     val navigationBlockers = remember { mutableStateOf(0) }
+    val commandServer = (accountPlanner?.voiceSettings ?: application.voiceSettings).assistantIdentity()
+    if (accountPlanner == null) {
+        val queue = remember(commandServer) {
+            val store = com.timebox.android.data.AccountStorage(application, commandServer, java.util.UUID(0, 0))
+            com.timebox.android.ui.assistant.LocalCommands(store.localCommands) { pcm ->
+                val config = application.voiceSettings
+                check(config.assistantIdentity() == commandServer && config.cloudTranscription && config.canUploadVoice())
+                com.timebox.android.ui.assistant.HttpAssistantTransport(config).transcribe(pcm, emptyList(), retained = true)
+            }
+        }
+        androidx.compose.runtime.SideEffect { assistant.local = queue; ambient.local = queue; application.quickTracking.local = queue }
+    }
+    val inbox = remember(accountPlanner, commandServer) { NotificationInbox() }
+    val permissions = remember(accountPlanner, commandServer) { AssistantPermissions(assistant, commandServer) }
+    val showingNotifications = inbox.entry != null && inbox.entry == backStackEntry?.id
+    androidx.compose.runtime.SideEffect {
+        inbox.showing = showingNotifications
+        if (route != AppRoutes.Habits) inbox.habitCell = null
+        if (route != AppRoutes.DayPattern || showingNotifications) inbox.block = null
+    }
+    val inboxList = key(inbox) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val systemDelivery = remember(accountPlanner, commandServer) {
+        accountPlanner?.let { com.timebox.android.ui.assistant.AssistantDelivery(context.applicationContext, it.lease, assistant, commandServer) }
+    }
+    val unlocked = appResumed && !context.getSystemService(KeyguardManager::class.java).isDeviceLocked
+    LaunchedEffect(permissions, unlocked) {
+        if (unlocked) {
+            val old = accountPlanner?.voiceSettings ?: application.voiceSettings
+            permissions.refresh(old.alwaysConfirmChanges || !old.ambientReviewLater || old.internalConfirmExplicit)
+        }
+    }
+    key(inbox) {
+        ObserveNotifications(inbox, assistant, commandServer, unlocked, inboxList, open = {
+            inbox.entry = navController.currentBackStackEntry?.id
+        }, onChange = { dayViewModel.refreshAfterTaskCompletion(); battlePlanViewModel.refreshAfterTaskCompletion() })
+    }
+    if (systemDelivery != null) com.timebox.android.ui.assistant.ObserveDelivery(systemDelivery, inbox, inboxList, unlocked, notificationsAllowed)
     var menuOpen by remember { mutableStateOf(false) }
     var menuName by remember(accountPlanner) { mutableStateOf<String?>(null) }
     LaunchedEffect(menuOpen, accountPlanner) {
@@ -555,8 +648,8 @@ fun TimeboxApp(
         if (shortcutFailure?.first == id) shortcutFailure = null
         if (result == SnackbarResult.ActionPerformed) shortcutChanges.update(failedOrder)
     }
-    val savedShortcuts by remember(repository) { repository.navigationShortcuts.map(NavigationLayout::decode) }.collectAsState(initial = null)
-    val shortcuts = shortcutChanges.pending?.let(NavigationLayout::decode) ?: savedShortcuts
+    val storedShortcutOrder by repository.navigationShortcuts.collectAsState(initial = null)
+    val shortcuts = NavigationLayout.decode(shortcutChanges.pending ?: storedShortcutOrder, workoutsEnabled)
     var navigationHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
     var shortcutSlide by remember { mutableStateOf<ShortcutSlide?>(null) }
@@ -565,7 +658,8 @@ fun TimeboxApp(
     }
     fun selectDestination(target: String, fromShortcut: Boolean = false) {
         menuOpen = false
-        shortcutSlide = if (fromShortcut) shortcutSlide(shortcuts?.pinned.orEmpty(), route, target) else null
+        inbox.entry = null
+        shortcutSlide = if (fromShortcut) shortcutSlide(shortcuts.pinned, route, target) else null
         if (target == route) return
         // Discard contextual drill-ins before saving a directory destination. Otherwise
         // restoring its stack would reopen a different destination above it.
@@ -573,7 +667,11 @@ fun TimeboxApp(
             navController.currentBackStackEntry?.savedStateHandle?.get<Boolean>("directoryRoot") != true) {
             if (!navController.popBackStack()) break
         }
-        val destination = if (target == AppRoutes.DayPattern) AppRoutes.day(dayState.date) else target
+        val destination = when (target) {
+            AppRoutes.DayPattern -> AppRoutes.day(dayState.date)
+            AppRoutes.Workouts -> AppRoutes.workouts()
+            else -> target
+        }
         navController.navigate(destination) {
             popUpTo(navController.graph.id) { saveState = true }
             launchSingleTop = true
@@ -589,7 +687,7 @@ fun TimeboxApp(
     val reducedMotion = Settings.Global.getFloat(
         context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
     ) == 0f
-    val undoDuration = if (assistantNotice != null) 6_000L else 3_000L
+    val undoDuration = if (assistantNotice != null) 5_000L else 3_000L
     val recommendedUndoTimeoutMillis = accessibilityManager?.calculateRecommendedTimeoutMillis(
         originalTimeoutMillis = undoDuration,
         containsIcons = false,
@@ -658,7 +756,7 @@ fun TimeboxApp(
         )
     }
 
-    val speech = rememberAssistantSpeech(assistantState.busy || ambientState.busy)
+    val speech = rememberAssistantSpeech(false)
     val page = AssistantPage.entries.firstOrNull { it.route == route }
     LaunchedEffect(page, accountPlanner) {
         if (page != null && accountPlanner?.lease?.analytics == true) {
@@ -734,6 +832,9 @@ fun TimeboxApp(
     fun sendAmbient(text: String, screen: AssistantScreenContext, voice: Boolean, origin: AmbientOrigin,
                     quick: AssistantQuickHandoff? = null, selectedRange: AssistantRange? = null, retry: Boolean = false): String? {
         val settings = (accountPlanner?.voiceSettings ?: application.voiceSettings)
+        if (quick == null && selectedRange == null && !retry && (ambientState.busy || ambientState.historyRunning || ambient.queueSize.value > 0)) {
+            return ambient.submit(text.take(4000), settings.allowAmbientTracking, origin.server, screen, voice)
+        }
         val run = ambient.send(text.take(4000), reviewLater = !retry && settings.allowAmbientTracking,
             expectedServer = origin.server, screen = screen, voice = voice, quick = quick, selectedRange = selectedRange) ?: return null
         ambientOrigin = origin
@@ -842,7 +943,7 @@ fun TimeboxApp(
         containsText = true, containsControls = true) ?: 7_000L
 
     val backdrop = rememberNavigationBackdrop()
-    CompositionLocalProvider(LocalNavigationBackdrop provides backdrop, LocalReadyToPlanRetry provides readinessCoordinator::retry, LocalNavigationBlockers provides navigationBlockers) {
+    CompositionLocalProvider(com.timebox.android.ui.assistant.LocalDelivery provides systemDelivery, LocalAssistantPermissions provides permissions, LocalInbox provides inbox, LocalNavigationBackdrop provides backdrop, LocalReadyToPlanRetry provides readinessCoordinator::retry, LocalNavigationBlockers provides navigationBlockers) {
     Box(modifier = Modifier.fillMaxSize().background(colors.bg)
         .holdArrival(arrivalLayout, undoLifecycle, assistantNotice?.id)) {
         val editing = navigationBlockers.value > 0 || remember(board, route) { derivedStateOf { battlePlanEditing(route, board.value) } }.value ||
@@ -896,7 +997,7 @@ fun TimeboxApp(
                 key(backStackEntry?.id, ambientDate) {
                     Box(Modifier.onGloballyPositioned { arrivalLayout.source = it.boundsInRoot().center }) {
                         AmbientAssistantControl(speech, useText, inHeader = showPlanningAssistant,
-                            canRecord = ambientState.canSendMessage && !shortcutEditorOpen,
+                            canRecord = ambientState.canCompose && !shortcutEditorOpen,
                             onRecord = {
                                 menuOpen = false
                                 dismissedVoiceRun = latestAmbient?.runId
@@ -905,7 +1006,7 @@ fun TimeboxApp(
                                 speech.listen(screen) { sendAmbient(it, screen, true, capturedOrigin) }
                             },
                             onOpen = {
-                                if (!ambientState.busy) {
+                                if (ambientState.canCompose) {
                                     ambient.restoreAmbientConversation()
                                     menuOpen = false
                                     composing = true
@@ -922,7 +1023,7 @@ fun TimeboxApp(
             tween(if (reducedMotion) 0 else if (targetState) 300 else 220, easing = LinearOutSlowInEasing)
         }, label = "Expansion") { if (it) 1f else 0f }
         val menuVisible = menuOpen || menu.currentState || menu.isRunning
-        val dockShortcuts = (shortcuts ?: NavigationLayout.decode(null)).pinned
+        val dockShortcuts = shortcuts.pinned
         val dockAvailable = showNavigation
         val showDock = dockAvailable && !menuVisible
         val canCapture = (dockAvailable && !menuOpen || showPlanningAssistant) && assistantAction != null && !shortcutEditorOpen
@@ -933,7 +1034,7 @@ fun TimeboxApp(
             else DockCaption(speech.transcript, status, capturing = active, error = !active)
         }
         val exchange = latestAmbient?.takeIf {
-            it.runId == ambientOriginRun && (canLeavePage || showPlanningAssistant) && !menuOpen && !shortcutEditorOpen &&
+            !showingNotifications && !ambientState.busy && ambientOrigin == origin() && it.runId == ambientOriginRun && (canLeavePage || showPlanningAssistant) && !menuOpen && !shortcutEditorOpen &&
                 speech.status == null && it.runId != dismissedVoiceRun &&
                 !(it.runId == appliedAmbientNavigation && it.answer.isBlank() && !it.hasProposal &&
                     it.cards.isEmpty() && it.taskCards.isEmpty() && it.trackingResult == null &&
@@ -983,6 +1084,9 @@ fun TimeboxApp(
         val conversationDock = route == AppRoutes.Assistant && dockAvailable && dockUndo == null
         val dockAction: (@Composable () -> Unit)? = if (conversationDock) {
             { DictationButton(dictation.value, inDock = true) }
+        } else if (route == AppRoutes.AppActivity && dockAvailable && dockUndo == null) {
+            // Opening Conversation from this private report carries no screen context.
+            { OpenAssistantButton { selectDestination(AppRoutes.Assistant) } }
         } else assistantAction
         val feedbackBottom = if (showDock || caption != null || capture != null) navigationHeight + 12.dp else 24.dp
         LaunchedEffect(showNavigation) { if (!showNavigation) menuOpen = false }
@@ -993,27 +1097,76 @@ fun TimeboxApp(
                 // Task Detail owns a separate dialog window and applies its own
                 // IME insets. Keep the covered planner at its original height.
                 val pageInsets = if (route == AppRoutes.TaskDetailPattern) Modifier else Modifier.imePadding()
-                Box(Modifier.fillMaxSize().then(pageInsets).then(behindEditor)) {
+                Box(Modifier.fillMaxSize().then(pageInsets).then(if (showingNotifications) Modifier.clearAndSetSemantics {} else behindEditor)) {
                     CompositionLocalProvider(
+                        LocalWorkoutStore provides workoutStore,
+                        LocalWorkouts provides workoutState,
+                        LocalOpenWorkout provides { id ->
+                            navController.navigate(AppRoutes.workouts(id))
+                        },
                         LocalDictationDock provides dictation.takeIf { conversationDock },
                         LocalScheduledBlocks provides scheduled,
                         LocalArrivalLayout provides arrivalLayout,
                         LocalAnswerVisit provides visit,
                         LocalDayPlanningAssistant provides assistantAction.takeIf { showPlanningAssistant },
-                        com.timebox.android.ui.components.LocalScreenBack provides if ((showNavigation || route == AppRoutes.TaskChangeHistoryPattern) && navController.previousBackStackEntry != null) ({
+                        com.timebox.android.ui.components.LocalScreenBack provides if ((showNavigation || route == AppRoutes.TaskChangeHistoryPattern || route == AppRoutes.WorkoutPlugins) && navController.previousBackStackEntry != null) ({
                             navController.popBackStack()
                             Unit
                         }) else null,
                     ) {
-                        TimeboxNavHost(navigation, startDestination)
+                        val activeWorkout = workoutSnapshot?.active?.takeIf {
+                            workoutsEnabled && route != AppRoutes.Workouts && route != AppRoutes.WorkoutPlugins && !editing && !isImeVisible
+                        }
+                        Column(Modifier.fillMaxSize().then(if (activeWorkout != null) Modifier.statusBarsPadding() else Modifier)) {
+                            if (activeWorkout != null) {
+                                WorkoutResumeBar(activeWorkout) { navController.navigate(AppRoutes.workouts(it)) }
+                            }
+                            Box(Modifier.weight(1f)) { TimeboxNavHost(navigation, startDestination) }
+                        }
                     }
                 }
             }
         }
+        if (showingNotifications && !focused) {
+            fun visit(target: String, date: LocalDate? = null) {
+                saveAssistantPosition()
+                navigateFromAssistant(target, automatic = false)
+                if (date != null) navController.currentBackStackEntry?.savedStateHandle?.set(AmbientBackDate, date.toString())
+            }
+            NotificationCentre(inbox, inboxList, Modifier.fillMaxSize().background(colors.bg).padding(bottom = dockInset),
+                unlocked && !menuOpen && !shortcutEditorOpen && !composing,
+                onSettings = { visit(AppRoutes.Settings) }, onVisit = { row, target ->
+                    val date = target?.field("date")?.let { LocalDate.parse(it) }
+                    val id = target?.field("id")?.toIntOrNull()
+                    val thread = row.data.field("conversation_id")
+                    when {
+                        target?.field("lane") == "task" && id != null -> visit(AppRoutes.taskDetail(id))
+                        target?.field("lane") == "habit" -> {
+                            val item = target.field("item_id")?.let { "-item-$it" }.orEmpty()
+                            visit(AppRoutes.Habits, date)
+                            inbox.habitCell = "habit-$id$item-$date"
+                        }
+                        date != null -> {
+                            visit(AppRoutes.day(date), date)
+                            val minute = target.field("start_minute")?.toIntOrNull()
+                            if (id != null && minute != null) {
+                                inbox.block = PlannerNoticeTarget(row.run, id, date, minute, target.field("name") ?: "Assistant")
+                            }
+                        }
+                        thread != null -> assistant.restoreHandoff(thread, commandServer,
+                            canSelect = { inbox.entry == navController.currentBackStackEntry?.id }) { opened ->
+                            if (opened) {
+                                inbox.exchange = row.run
+                                visit(AppRoutes.Assistant)
+                            } else inbox.error = "This conversation is unavailable."
+                        }
+                    }
+                })
+        }
         val displayedDraft = draft ?: exchange?.selectedRange?.takeIf {
             page == AssistantPage.day && ambientState.busy && !composing
         }
-        if (displayedDraft != null && !dayState.isPlanningMode) {
+        if (!showingNotifications && displayedDraft != null && !dayState.isPlanningMode) {
             key(exchange?.runId) {
                 AssistantDraft(arrivalLayout, dayState.date, displayedDraft, displayedDraft.conflict(draftDay) != null,
                     reducedMotion, saving = draft == null, onChange = { rangeState?.value = it },
@@ -1022,7 +1175,7 @@ fun TimeboxApp(
         }
         if (composing && page?.supportsAmbient == true && (!editing || (route == AppRoutes.DayPattern && dayState.isPlanningMode && !dayState.sheetOpen)) && !focused && !menuOpen) {
             Box(Modifier.align(Alignment.BottomCenter)) {
-                AssistantTextDock(ambientState.canSendMessage, onClose = { composing = false },
+                AssistantTextDock(ambientState.canCompose, onClose = { composing = false },
                     replying = latestAmbient?.awaitingAnswer == true, onSend = ::sendText)
             }
         } else if (dockUndo == null && (showDock || caption != null || capture != null)) {
@@ -1159,7 +1312,10 @@ fun TimeboxApp(
             }
         }
 
-        if (focused) FocusMode(onTaskChanged = { dayViewModel.refreshAfterTaskCompletion(); battlePlanViewModel.refreshAfterTaskCompletion() })
+        FocusMode(focused, activityRepository) {
+            dayViewModel.refreshAfterTaskCompletion()
+            battlePlanViewModel.refreshAfterTaskCompletion()
+        }
         if (appResumed && (focused || route == AppRoutes.DayPattern) && !menuOpen &&
             !dayState.sheetOpen && undoNotice == null && snackbarHostState.currentSnackbarData == null) {
             currentActivity.syncNoticeId?.let { id ->
@@ -1169,15 +1325,46 @@ fun TimeboxApp(
                 )
             }
         }
+        if (unlocked) key(commandServer) {
+            CommandActivity(assistant, ambient, commandServer, assistantState, ambientState,
+                visible = !showingNotifications && !focused && !menuOpen && !shortcutEditorOpen && !composing && !isImeVisible &&
+                    !editing && speech.status == null && !dayState.sheetOpen && !dayState.isPlanningMode,
+                inlineRun = assistantNotice?.assistantRunId ?: exchange?.runId,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp).padding(bottom = feedbackBottom),
+                onRefresh = { dayViewModel.refreshAfterTaskCompletion(); battlePlanViewModel.refreshAfterTaskCompletion() },
+                onView = { item ->
+                    val date = item.date
+                    val thread = item.thread
+                    when {
+                        date != null || item.quick -> openAssistantPage(AssistantNavigation(AssistantPage.day, date))
+                        item.ambient -> {
+                            ambient.restoreAmbientConversation()
+                            ambientOriginRun = item.id
+                            ambientOrigin = origin()
+                            dismissedVoiceRun = null
+                            expanded = true
+                        }
+                        thread != null -> assistant.restoreHandoff(thread, commandServer) { opened ->
+                            if (opened) navigateFromAssistant(AppRoutes.Assistant, automatic = false, singleTop = true)
+                        }
+                    }
+                })
+        }
         if (menuVisible && showNavigation) {
-            NavigationMenu(route, menuName ?: "Flow", shortcuts ?: NavigationLayout.decode(null),
+            NavigationMenu(route, menuName ?: "Flow", shortcuts,
                 onClose = { menuOpen = false }, onSelect = { selectDestination(it) },
                 onEdit = { menuOpen = false; shortcutEditorOpen = true },
                 open = menuOpen, progress = menuProgress, assistant = dockAction)
         }
-        if (shortcutEditorOpen && !focused) shortcuts?.let { pins ->
+        if (shortcutEditorOpen && !focused) {
+            val pins = shortcuts
             NavigationShortcutEditor(pins, onBack = { shortcutEditorOpen = false },
-                onChange = { shortcutFailure = null; shortcutChanges.update(it.encode()); shortcutEditorOpen = false })
+                onChange = {
+                    shortcutFailure = null
+                    val layout = if (workoutsEnabled) it else it.retainDisabledWorkout(storedShortcutOrder)
+                    shortcutChanges.update(layout.encode())
+                    shortcutEditorOpen = false
+                })
         }
 
     }
@@ -1223,6 +1410,7 @@ internal fun routeTitle(route: String, day: String, chronicle: String): String =
         AppRoutes.DayPattern -> day
         AppRoutes.Chronicle -> chronicle
         AppRoutes.Trends -> "Trends"
+        AppRoutes.AppActivity -> "App Activity"
         AppRoutes.Habits -> "Habits"
         AppRoutes.TimeGoals -> "Time Goals"
         AppRoutes.Review -> "Change History"
@@ -1236,6 +1424,7 @@ internal fun routeTitle(route: String, day: String, chronicle: String): String =
         AppRoutes.Types -> "Task Types"
         AppRoutes.Assistant -> "Conversations"
         AppRoutes.Settings -> "Settings"
+        AppRoutes.WorkoutPlugins -> "Plugins"
         AppRoutes.ThemePreview -> "Theme preview"
         else -> "Flow"
     }

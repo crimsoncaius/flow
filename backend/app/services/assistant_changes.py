@@ -10,7 +10,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from pydantic import Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.core.config import get_settings
 from app.core.time import utc_now
@@ -111,6 +111,10 @@ def source(db, run_id):
 
 
 def propose_command(command, conversation_id, run_id, *, review_type=False):
+    from app.services.assistant_groups import supports_group
+    if any(item.get("remaining_task_ids") for item in command.get("changes", [command])) and (
+            command["action"] != "commit_plan" or not supports_group()):
+        raise ValueError("Ask for the missing times before proposing this plan.")
     now = utc_now()
     with transaction() as db:
         attempt = source(db, run_id)
@@ -157,13 +161,28 @@ def result(row, status, message=None, committed_at=None):
     return dict(schema_version=1, proposal_id=row.id, status=status, message=message, committed_at=committed_at)
 
 
+def _cancelled(row):
+    return result(row, "cancelled", "This proposal was cancelled when the conversation closed.")
+
+
+def close_pending(db, conversation_id):
+    # Keep the same terminal result after closed_at is cleared on resume.
+    reviews = (select(AssistantChange).join(AssistantAttempt)
+               .where(AssistantAttempt.conversation_id == conversation_id)
+               .options(load_only(AssistantChange.id, AssistantChange.receipt)))
+    for row in db.scalars(reviews):
+        # A nullable JSON column can hold either SQL NULL or JSON null.
+        if row.receipt is None:
+            row.receipt = _cancelled(row)
+
+
 def status(db, row, now):
     if row.receipt:
         return row.receipt
     attempt = source(db, row.run_id)
     conversation = db.get(AssistantConversation, attempt.conversation_id)
     if conversation.closed_at is not None:
-        return result(row, "cancelled", "The conversation is closed.")
+        return _cancelled(row)
     if attempt.status == "running":
         return result(row, "draft", "Wait for the response to finish.")
     if attempt.status != "completed":
@@ -173,7 +192,8 @@ def status(db, row, now):
     newer = db.scalar(select(AssistantAttempt.id).join(AssistantChange, AssistantChange.run_id == AssistantAttempt.run_id)
                       .where(AssistantAttempt.conversation_id == attempt.conversation_id, AssistantAttempt.id > attempt.id,
                              AssistantAttempt.status == "completed").limit(1))
-    if newer is not None:
+    from app.models.assistant import AssistantCommand
+    if newer is not None and not db.get(AssistantCommand, attempt.run_id):
         return result(row, "replaced", "A newer proposal replaced this one.")
     return result(row, "pending")
 
@@ -189,6 +209,8 @@ def confirm(proposal_id, protocol, *, dismiss=False):
         gate(db, protocol, write=True)
         now = utc_now()
         row = get_row(db, proposal_id)
+        from app.services.assistant_groups import require_separate
+        require_separate(db, row.run_id)
         current = status(db, row, now)
         if current["status"] != "pending":
             return current
@@ -241,15 +263,19 @@ def confirm(proposal_id, protocol, *, dismiss=False):
         if not unchanged:
             row.receipt = result(row, "stale", "The plan or saved items changed. Ask again to review current data.")
             return row.receipt
+        if action == "commit_plan" and row.command.get("remaining_task_ids"):
+            from app.services.assistant_groups import confirm_partial
+            return confirm_partial(db, row, now)
         prepare(db, row.command, now, apply=True)
         row.receipt = result(row, "applied", "Change applied.", committed_at=utc_now().isoformat())
         return row.receipt
 
 
 def recent_outcomes(conversation_id):
+    from app.services import command_context
     with assistant_session(get_engine()) as db:
         rows = db.scalars(select(AssistantChange).join(AssistantAttempt, AssistantChange.run_id == AssistantAttempt.run_id)
-                          .where(AssistantAttempt.conversation_id == conversation_id, AssistantAttempt.status == "completed")
+                          .where(AssistantAttempt.conversation_id == conversation_id, command_context.visible(AssistantAttempt.run_id), AssistantAttempt.status == "completed")
                           .order_by(AssistantAttempt.id.desc()).limit(5)).all()
         now = utc_now()
         return [dict(action=row.proposal["action"], title=row.proposal["title"], **status(db, row, now)) for row in rows]

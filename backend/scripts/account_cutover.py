@@ -24,6 +24,7 @@ from app.services.trends import report
 CONTEXT = "nullif(current_setting('timebox.account_id', true), '')::uuid"
 CONTROL_TABLES = (
     "accounts",
+    "push_bindings",
     "account_invitations",
     "account_security_events",
     "mcp_clients",
@@ -40,18 +41,41 @@ def grant_runtime(connection: sa.Connection) -> None:
     connection.exec_driver_sql("GRANT INSERT ON account_security_events TO planner")
     connection.exec_driver_sql("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO planner")
     connection.exec_driver_sql(
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON account_invitations, mcp_clients, mcp_requests, mcp_grants, "
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON push_bindings, account_invitations, mcp_clients, mcp_requests, mcp_grants, "
         + ", ".join(PLANNER_TABLES)
         + " TO planner"
     )
 
 
 def snapshot(connection: sa.Connection, now: dt.datetime, *, legacy_049: bool = False):
+    if not legacy_049:
+        return _snapshot(connection, now, legacy_049=False)
+
+    # Only the restore rehearsal reads a 049 dump. Present the defaults added
+    # since then to both the row digests and the current Trends ORM.
+    # Roll back the temporary views before the connection is reused.
+    savepoint = connection.begin_nested()
+    try:
+        connection.exec_driver_sql(
+            "CREATE TEMP VIEW activity_state AS SELECT *, NULL::json AS type_preferences, "
+            "NULL::json AS workouts FROM public.activity_state"
+        )
+        for table in ("tasks", "recurring_templates", "time_blocks"):
+            generation = ", 0 AS completion_generation" if table == "tasks" else ""
+            connection.exec_driver_sql(
+                f"CREATE TEMP VIEW {table} AS SELECT *, NULL::text AS inference_token{generation} FROM public.{table}"
+            )
+        return _snapshot(connection, now, legacy_049=True)
+    finally:
+        savepoint.rollback()
+
+
+def _snapshot(connection: sa.Connection, now: dt.datetime, *, legacy_049: bool):
     inventory = {}
     for table in PLANNER_TABLES:
         digest = hashlib.sha256()
-        if legacy_049 and table == "assistant_ambient_turns":
-            # Added at 052. The upgraded clone must contain exactly zero Ambient rows.
+        if legacy_049 and table in {"assistant_ambient_turns", "assistant_commands", "assistant_notifications", "assistant_preferences", "assistant_devices"}:
+            # New Assistant tables must be empty immediately after migration.
             assert not sa.inspect(connection).has_table(table)
             inventory[table] = 0, digest.digest()
             continue
@@ -85,7 +109,7 @@ def rehearse(
         connection.exec_driver_sql("SET LOCAL search_path = public, pg_catalog")
         connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
         connection.exec_driver_sql("SET LOCAL TIME ZONE 'UTC'")
-        if connection.scalars(sa.text("SELECT version_num FROM alembic_version")).all() != ["055_assistant_access"]:
+        if connection.scalars(sa.text("SELECT version_num FROM alembic_version")).all() != ["061_assistant_series"]:
             raise ValueError("Unexpected migration revision")
         inspector = sa.inspect(connection)
         if set(inspector.get_table_names()) != {

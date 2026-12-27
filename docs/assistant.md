@@ -1,15 +1,97 @@
 # Flow Assistant
 
-Android streams a conversation from the existing FastAPI backend. Conversations
+Web, Android and iPhone stream conversations from the existing FastAPI backend. Conversations
 and response attempts are captured in the application's database without
-automatic expiry. Android and Web can reopen saved Assistant Conversations.
+automatic expiry. All three clients can reopen saved Assistant Conversations.
 The LangGraph runtime allows up to five read rounds, then proposals, then a
-tool-free answer. Only a Task proposal and a Tracking proposal can appear
-together, at most one of each. Every other proposal must stand alone.
+tool-free answer. A Task proposal can accompany a Tracking proposal, or a local Planned
+Block proposal on clients that negotiate grouped changes. Each kind can
+appear once. Other proposals stand alone.
 Independent reads in one round run concurrently (`ASSISTANT_READ_CONCURRENCY`,
 one at a time on SQLite); results keep request order (ADR 0024). No reads can
 follow a proposal; tool validation failures also consume their allowance. Each
 call is checked against the remaining tools on the server.
+
+## Leave a page while Assistant works
+
+After a connected server accepts a command, you can close the Assistant, switch
+pages or close the app. Open the activity ring to inspect queued and running work,
+stop a command or confirm **Stop all**. Starting a new conversation leaves accepted
+commands running. Up to three independent commands can run for the account
+across devices. Later requests can finish first. Each answer stays beside
+its question. **Earlier response ready** jumps back to a result above you.
+You can keep typing while work runs.
+
+A follow-up such as “Actually make it 7” waits for the earlier request.
+Name the item if several requests could match. If the item changed, review
+the new proposal or dismiss it to keep the current version.
+Dictation in Conversation still edits the draft until you press **Send**.
+
+Results appear in the app. A brief card offers **View** or **Read more** and
+**Undo** when the saved effect supports it. It normally disappears after five
+seconds. Open the bell to find the result again.
+For alerts while away, open **Settings → Notifications → Assistant alerts** on
+each supported device. **Show previews** defaults to **Summary only** across
+your account. Choose **Hidden** to hide the type of result or **Full details**
+to include the request and a short excerpt. “Don't notify me” suppresses both
+the card and system alert. You can still find the result in the bell and
+conversation history. See [setup and delivery limits](assistant-delivery.md).
+An interruption before server acceptance can still require resubmission.
+Phone-dependent ChatGPT turns need the original connection. Check Assistant for
+a saved result before retrying an interrupted request.
+
+The streaming message and Quick Tracking endpoints accept `background_v1: true`.
+An additional message can use `POST /assistant/commands` with a fresh `run_id`,
+the original `conversation_id` and the usual message fields. It returns 202 after
+acceptance. `GET /assistant/commands` returns active and undelivered commands.
+`GET /assistant/commands/{run_id}` reconciles one identity even after delivery.
+POST to that path with `/stop` or `/delivered` appended to request cancellation or
+acknowledge presentation. See [worker startup, safe pause and recovery](adr/0040-background-assistant.md).
+
+## Notifications
+
+Open the bell in a page header. On the web, the panel sits beside your workspace.
+On Android and iPhone, Notifications opens above the shortcut bar. The gear opens
+the existing settings. The bell shows the unread count. A dot means you have read
+everything and a decision is still pending.
+
+- **Running** lists current and queued work. Choose **Edit** before a queued
+  command starts, **Stop** for one command or **Stop all** for the displayed set.
+  A failed prerequisite can be retried or revised. **Cancel all** cancels the
+  requests waiting on it.
+- **Needs attention** keeps questions, reviews and failures available until you act.
+  Choose an answer, type a reply or cancel the question. **Review** opens the
+  matching conversation so you can inspect the proposed changes before confirming.
+  Expired requests explain what changed. **Try again** starts a fresh request.
+- Completed results appear by day. Tap a result to see the affected item or open
+  its conversation. **Details** lists individual targets for a grouped result.
+  Use Back to return. **Undo all** checks the full set again. If a later edit
+  prevents a full reversal, independent tasks or unlinked blocks can be selected
+  individually where safe. **Undo selected** affects only those rows.
+- **Resolve remaining** on an approved partial plan lists only the tasks that
+  still need a time. Open a task to finish planning it. The existing bookings
+  keep their original Undo and are never submitted again.
+
+A banner disappearing leaves the result unread. Viewing a row for about a second,
+interacting with it or choosing **Read all** marks it read. Read state syncs across
+your signed-in devices. Swipe a completed result away on mobile or choose
+**Dismiss** where available. **Clear completed** removes only completed entries.
+Completed results stay available for 30 days unless you dismiss them. Clearing
+notifications keeps saved changes, conversations and Change History intact.
+
+### Saved on this device
+
+The bell lists unsent commands separately from work Flow has accepted. **Waiting for connection** means only this device can submit the command. Edit or cancel it here. Keep the original device signed in and open Flow again to reconnect. Sign-out offers to discard unsent commands and recordings. Accepted work can finish while you are away.
+
+On reconnect, Flow checks for a receipt using the original ID. A saved receipt takes precedence over an offline edit. The original reporting day, clock, activity and provider are checked before submission. Review any change of day or activity, and confirm a deletion target. An expired read can be asked again. For time-sensitive commands, specify the intended date and time when reviewing. Recovered commands require confirmation before planner changes.
+
+On phones, submitted speech can show **Pending transcription** when permitted cloud transcription and the on-device fallback could not return words. **Retry cloud transcription** checks speech settings again. Review the text before sending. Transcription replaces the protected recording. Cancel discards the recording. Ordinary dictation stays a draft. Phone-only speech never automatically switches to cloud transcription.
+
+### Recover a command
+
+**Check status** looks for a saved result before another attempt. If the status is still uncertain, inspect the current planner. Use **Review conflict** to change a request after intervening edits, or **Reconnect** to restore access. Using a different provider requires an explicit choice. A limit or a large retry asks you to review the request first.
+
+Related failures share a heading. **Retry all** asks for confirmation and checks that every selected failure is current and eligible. **Cancel all** removes the outstanding failures. A cancelled prerequisite also stops commands waiting on it. Saved changes keep their own Undo actions.
 
 ## Use a ChatGPT plan on an Android account
 
@@ -19,7 +101,7 @@ The account build can run Assistant and Quick Tracking with the phone’s own Ch
 2. Choose a model on this phone. Sign-in and the model choice are separate for each Flow account and installation. Encrypted credentials live in the app's no-backup storage protected by Android Keystore. Signing out of Flow closes access to that account's local storage. To remove the connection use **Disconnect and use Flow AI** before signing out. Review the grant in ChatGPT if revocation fails.
 3. Ask Assistant to read a saved Task. Check a typed Quick Tracking entry, then confirm it and verify the activity appears once. A plan error interrupts the request. Disconnecting explicitly restores the server’s ordinary AI provider for future requests.
 
-Flow still processes and saves conversations, planner data and change history. Each user request opens one authenticated socket. The server prepares prompts, permissions and tools, and Android sends the necessary context directly to OpenAI using the selected model. Only text and tool calls return over the socket. The server checks tool arguments and owns planner reads, confirmations, writes and undo. When the server has `SUBQ_API_KEY`, Ambient and Quick Tracking routing still use SubQ. Routing sends the request and relevant screen context to SubQ and is billed to the server key. Chat and summaries use the phone plan. The configured presentation policy and transient retry limits still apply. Plan errors never switch the turn to a server chat key. The Android connection does not pay for transcription or unrelated server features.
+Flow still processes and saves conversations, planner data and change history. Each user request opens one authenticated socket. The server prepares prompts, permissions and tools, and Android sends the necessary context directly to OpenAI using the selected model. Only text and tool calls return over the socket. The server checks tool arguments and owns planner reads, confirmations, writes and undo. When the server has `SUBQ_API_KEY`, Ambient routing and Quick Tracking still use SubQ. The server key pays for these calls. Quick Tracking can send the message, running Task Type and saved Task Type choices to SubQ and resolve a simple timer command without using the phone plan. Chat and summaries use the phone plan. The configured presentation policy and transient retry limits still apply. Plan errors never switch the turn to a server chat key. The Android connection does not pay for transcription or unrelated server features.
 
 Use the [local ChatGPT plan protocol](https://developers.openai.com/siwc/token-sharing-open-source) for personal use. Confirm eligibility with OpenAI before distributing a paid or hosted integration.
 
@@ -36,13 +118,13 @@ The connection is shared by local Flow sessions under the same OS user. The file
 
 The separate Android single-user build shares the computer’s connection. In the emulator use the host alias `http://10.0.2.2:8001/` (adjust the port to match your API). For a USB-connected Android device with debugging enabled, forward the port with `adb -s SERIAL reverse tcp:8001 tcp:8001` and use `http://127.0.0.1:8001/` in Settings → Advanced. Keep the computer running. Only use a trusted device. Sign in and disconnect on the computer. In Android Settings → ChatGPT plan, select the model for both clients. Android never receives the ChatGPT credentials.
 
-[Quick Tracking](quick-tracking.md) uses the selected model for typed or already transcribed commands. Voice transcription and automatic classification do not use the subscription. See [OpenAI's local integration guide](https://developers.openai.com/siwc/token-sharing-open-source).
+[Quick Tracking](quick-tracking.md) uses the selected model when a typed or transcribed command needs the full interpreter. Voice transcription and automatic classification do not use the subscription. See [OpenAI's local integration guide](https://developers.openai.com/siwc/token-sharing-open-source).
 
 ## API key providers
 
 All provider choice and calls live in [`backend/app/ai`](../backend/app/ai/). See [ADR 0038](adr/0038-ai-provider-boundary.md) before adding a model call.
 
-With `OPENAI_API_KEY`, Assistant and Quick Tracking use direct OpenAI chat
+With `OPENAI_API_KEY`, Assistant and the Quick Tracking fallback use direct OpenAI chat
 completions. `OPENAI_ASSISTANT_MODEL` defaults to `gpt-6.1-terra`. Quick Tracking
 uses structured choices. With only `OPENROUTER_API_KEY`, LangChain's OpenRouter adapter uses `ASSISTANT_CHAT_MODEL` (default
 `z-ai/glm-5.3-flash`), then the comma-separated `ASSISTANT_CHAT_FALLBACK_MODELS`
@@ -82,8 +164,11 @@ the same object for completed questions. Show controls only on the latest
 completed turn in an open, idle conversation. Acknowledge that run, then send
 the answer as a new message with `reply_to` set to its run ID and tracking mode
 `confirm`. Stale answers return 409. Ambient replies resume the specialist with
-the original screen, even after navigation. Check the saved transcript after
-reloading, then verify that a second answer to the same question is rejected.
+the original screen, even after navigation. A handoff to Internal blocks a
+second answer while it runs. Once the reply finishes in Internal, the original
+Ambient question is answered. A stopped or interrupted reply can be retried.
+Reload the transcript and check that answering the same question twice
+returns 409.
 
 Both Android agents use the same question controls. Tap a single answer to
 send it immediately. For multiple answers, select the rows and tap **Send
@@ -128,8 +213,8 @@ flight and fade. Older receipts can still offer Undo and use
 `planned_block_ids` for local highlights.
 
 Android requests it with `POST /assistant/conversations` using `surface: "ambient"`
-and `ambient_v1` in `capabilities`. It is separate from Assistant history and
-the selected **Internal Agent** chat. The Assistant composer sends `internal_v1`
+and `ambient_v1` in `capabilities`. The account has one Ambient history across
+pages. It appears separately from the selected **Internal Agent** chat. The Assistant composer sends `internal_v1`
 for both submitted text and dictation. Internal uses the full tool set directly.
 
 With `SUBQ_API_KEY`, Ambient page requests start two SubQ Snap 1.3 calls
@@ -173,11 +258,30 @@ Android pauses the draft while routing. For other owners and navigation-only
 turns, `completed` includes `preserve_task_drafts: true` so the draft becomes
 available again. This does not reopen a previously suspended draft.
 
-### Day actions and Undo
+### Assistant confirmations
 
-**Settings → Assistant changes** controls immediate saves for Ambient (on by
-default) and live tracking for Internal (off by default). **Always confirm
-changes** overrides both. An Internal handoff always requires confirmation.
+Open **Settings → Assistant confirmations** under **Assistant & voice** on
+mobile, or **Settings → Assistant** on web. The account setting follows you
+across devices. **Always ask** prepares changes for review. **Automatic** is
+the default for new accounts. **Custom** independently controls creating,
+editing, completing and trashing tasks, scheduling blocks, changing recorded
+time, starting or stopping tracking and updating habits.
+
+**Pause automatic changes** lasts one hour. You can resume sooner.
+**Ask before making changes** applies to one conversation. A command retains
+its original restrictions and checks for stricter settings just before saving.
+Enabling Automatic leaves earlier reviews pending.
+
+Expanded saves require the [rollout switch](adr/0040-background-assistant.md#operations)
+and a compatible client. Eligible changes must be reversible, clear and affect
+at most five items across the request. Larger groups require review. Review
+recurring series, settings, external actions, permanent deletion and changes
+that stop a timer as a side effect. Internal handoffs require confirmation.
+Unsupported combinations may need a revised request. For supported task and
+block combinations, review the complete list in Notifications before choosing
+**Apply all** or **Dismiss**.
+
+### Day actions and Undo
 
 Android advertises `day_ranges_v1` on Day messages. When a new Planned Block
 needs a time or duration, Day can return `ask_user` with kind `time_range` and
@@ -199,13 +303,31 @@ slot** changes the preview only. **Schedule** sends the chosen `selected_range`
 as part of the reply. An immediate save must match the selected name, date and
 interval or the transaction rolls back to review. Dismissal writes no block.
 
-When answering a Day question, Android keeps the `confirm` wire mode and sends
+When answering a Day question, Android and iOS keep the `confirm` wire mode and send
 `continue_day_scheduling: true` only if immediate saves remain enabled.
 The server checks the stored permission from the previous question at every
-turn. Only a single new Planned Block can save this way. Choosing a free
-slot leaves the original block in place. Cancelling, switching to Always
-confirm, or replying without the flag ends this permission. Older clients
-and servers keep the review flow.
+turn. For replies processed by the model, only a single new Planned Block
+can save this way. Choosing a free slot leaves the original block in place.
+Cancelling, switching to Always confirm, or replying without the flag ends
+this permission. Older clients and servers keep the review flow.
+
+On Android and iOS, a Day question marked `direct_actions` can apply the
+selected option without a second model call only when the answering client
+sends `day_option_actions_v1`. A client that resumes without this capability
+uses the ordinary question flow above. Moving or removing an existing Planned
+Block then requires review. Before saving a direct option, Day checks the
+selected block against the original read. A corrected recording or a changed
+Supporting Note on a Planned Block marked for removal requires review. Older
+options that cannot verify the original recording or note also require review.
+Moving a block preserves a newer note, including through Undo.
+
+A bound duration answer sets an existing block's total length unless the question
+asks how much to extend or shorten it (`change`). Durations count elapsed minutes,
+including when the clocks change. A plan that wall-clock minutes cannot express is
+saved with exact instants. If the start occurs twice, Day asks which one before
+saving. A skipped start or a duration past midnight also returns to the model.
+Recording choices use the exact 24-hour times on the button. `end_minute: 1440`
+means midnight at the end of the day.
 
 Android sends `day_actions_v1` on Ambient messages from Day. When Day owns
 the response and `tracking_mode` is `review_later`, the server can save
@@ -295,13 +417,32 @@ specify the capabilities supported by its sending client.
 a title from the first message, a preview from the latest message, and timestamps.
 `GET /assistant/conversations/{id}` returns the transcript, including for closed
 conversations. `POST /assistant/conversations/{id}/resume` reopens the same
-conversation and returns its transcript. New conversation closes the old one and
-cancels its pending Task proposals. Reopening preserves that cancellation.
+conversation and returns its transcript. Use `include_ambient=true` to include
+Ambient and `archived=true` for archived conversations. The list indicates
+running work and outstanding decisions. **Continue in conversation** copies
+the selected completed Ambient exchange and its saved context into a new chat.
+
+New conversation and Archive leave accepted work running. Restore an archived
+conversation to return to it. Confirming Delete stops unfinished work in that
+conversation, discards pending proposals and hides the conversation. Saved
+effects remain in the planner. These actions use
+`POST /assistant/conversations/{id}/control`.
+
+For conversations without background commands, **New conversation** and
+`DELETE /assistant/conversations/{id}` close the conversation and stop its
+active reply. While a live worker is stopping, resume returns 409. Once the
+worker stops or its lease or stop grace period expires, resume keeps the saved
+partial answer and allows a new message. It never restarts the reply.
+
+Closing a conversation cancels pending Task and Planning proposals and
+dismisses pending server reviews for Habits, Time Goals, settings and workouts.
+These results survive reopening, so a delayed confirmation cannot save the
+old change. Applied receipts remain available. Selecting an already-open
+conversation keeps its eligible reviews available for confirmation.
 
 Historical Tracking Proposals are read-only. History shows the saved Review later
-execution outcome when available. Android and Web restore Task, Planning, and
-Habit, Goal or Setting proposal reviews and their server results. Eligible
-server-applied proposals can still be confirmed in an open conversation. Saved
+execution outcome when available. Android, iOS and Web restore Task, Planning,
+and Habit, Goal or Setting proposal reviews and their server results. Saved
 device-setting proposals are informational because the server has no device
 execution receipt.
 
@@ -351,11 +492,12 @@ single effective time can reach back to Today. The success feedback offers
 Undo while the affected activity revision still matches. See
 [ADR 0030](adr/0030-quick-tracking-uses-the-journal-for-history-and-undo.md).
 
-Quick Tracking uses the same chat provider and retry policy as Assistant.
-The Tracking Agent returns one structured decision for the activity and timing.
-The API checks for direct navigation, then considers a phone's Quick owner
-prediction when available. It never runs the Q1 model itself. If the request needs SubQ, the Tracking Agent can run alongside
-that call. A redirect discards the tracking result. Web keeps the command bar open for clarifications and
+The API checks direct navigation and eligible phone predictions first.
+For a simple live start, switch or stop, one SubQ call can choose the action
+and Task Type without invoking the Tracking Agent. If more interpretation
+is needed, the agent uses Assistant's chat provider and retry policy. It can
+run alongside cloud routing and returns a structured activity and timing
+decision. A redirect discards the tracking result. Web keeps the command bar open for clarifications and
 directs broader requests to Assistant without recording an activity. See
 [Quick Tracking](quick-tracking.md) for the journal and recovery checks.
 
@@ -678,7 +820,7 @@ history. `read_settings` returns the Reporting Time Zone and the device-local se
 sending device reports in the message's optional `device_settings` object (Focus keep-awake,
 Inactivity Prompts, Daily Reminders, Planned Block Reminders). Web omits this object.
 
-Conversations that negotiate `domain_proposals_v1` (Android and Web) also get
+Conversations that negotiate `domain_proposals_v1` (Android, iOS and web) also get
 `propose_habit_ticks` (up to 14 ticks, unticks or quota sessions in total, with
 multiple quota sessions on a single date),
 `propose_time_goal` (create, change target from next period, replace, delete) and
@@ -687,9 +829,27 @@ Habit ticks, Time Goal changes and the Reporting Time Zone are confirmed on the 
 with `POST /assistant/domain-proposals/{id}/confirm`. Confirmation requires the
 originating response to have completed and the proposal to be pending and less than 15
 minutes old. The whole set applies in one transaction under writer admission, or the
-proposal becomes `stale` when its reviewed state changed. Repeats return the saved receipt;
-`GET` returns its status and `POST .../dismiss` dismisses it. Device-local settings are
-proposals with `applier: "device"`: Android applies `device_change` to its own preferences
+proposal becomes `stale` when its reviewed state changed. Repeats return the saved receipt.
+`GET` returns its status and `POST .../dismiss` dismisses it.
+
+Habit confirmation checks the names of the series, Task Occurrence, Checklist Item
+and its Subtask, and the Session Tasks selected for a quota. Renaming the reviewed
+work or completing and reopening the targeted Task requires a fresh review.
+Reordering a checklist keeps the same Checklist Item.
+The review identifies any Planned Blocks, Supporting Notes and Task Reminders that
+completion will remove and any recording it will stop. It keeps note text private.
+If any of those effects change, the entire proposal becomes stale. Backdated ticks
+keep plans and recordings. Checklist Item ticks only change their Subtask.
+Older pending reviews without these checks need a fresh review.
+
+Time Goal confirmation checks the identity and full path of each reviewed Task Type,
+including both the current and proposed types for a replacement. If a type was renamed,
+moved, merged away or deleted, ask the Assistant for a fresh review. Reusing a path
+for another type cannot redirect an approval. Confirmation still works after a merge
+into a reviewed type if its identity and path stay the same. Older pending Time Goal
+proposals without these checks require a fresh review. Applied receipts remain available.
+
+Device-local settings use `applier: "device"`. Android applies `device_change` to its own preferences
 and the server never executes them. Web shows device proposals with an
 Android-only label and no action controls. See [ADR 0028](adr/0028-assistant-habit-goal-and-settings-proposals.md).
 Deploy migration `046_stream_G_domain_proposals` before the backend.
@@ -733,13 +893,16 @@ single-process: its writer admission is a process-local lock.
 - A running response attempt is leased to the worker streaming it, which renews
   the lease every 2 seconds. The one-active-response rule is checked in the
   database when the message is saved, so it holds across workers.
-- Stop and New conversation may reach any worker. A run live on another worker
-  gets a stop request in the database, which its owner honours at its next
-  heartbeat (about 2 seconds), capturing the attempt as `stopped`.
+- Stop and New conversation may reach any worker. Closing by DELETE or
+  replacing a conversation records a stop request in the same transaction.
+  The owner sees it on its next write or heartbeat (about 2 seconds).
+  Only the last saved output survives closure. A stopped reply cannot enter
+  later response context.
 - A worker that dies mid-response leaves its lease to lapse after 45 seconds, or
   15 seconds after an unhonoured Stop. The attempt is then ended with its partial
   output kept (`interrupted`, or `stopped` if Stop was requested). This happens
-  when the next message is sent, a proposal is kept, or any worker starts.
+  when a closed conversation is resumed, the next message is sent, a proposal
+  is kept, or any worker starts.
   Generation never resumes; retry is a new message.
 - Worker startup ends only runs no live worker owns. Other workers' streams continue.
 - Each response reloads its context from stored acknowledged exchanges, so an
@@ -767,9 +930,11 @@ is reported in the stream, keeping any visible answer and excluding it from late
 context. Messages that never reach the server cannot be captured. A process crash
 can lose output since the most recent successful checkpoint.
 
-There are 4,000 characters per input and one active response per conversation.
-The most recent 20 acknowledged completed exchanges enter later context
-verbatim. Older acknowledged exchanges contribute the rolling summary. Stored
+Each input can contain 4,000 characters. Legacy streams run one at a time per
+conversation. Detached commands reserve independent response slots and freeze
+the eligible context at acceptance. A bound follow-up uses its prerequisite.
+Committed outcomes can be used before notification delivery. Legacy sessions
+use the 20 most recent acknowledged exchanges and the older rolling summary. Stored
 reads and cards remain available for rendering. The
 legacy `displayed_plan` JSON column stores a dictionary for one card and an
 ordered list for multiple cards; no database migration is required. Response
@@ -855,7 +1020,7 @@ Standalone series proposals to pause or end a series preview the generated work
 the recurrence service will remove. Use the planning proposal for new series,
 resuming a series, and reviewed edits that may generate or reschedule work.
 
-The review limit remains five parent Tasks, 20 operations and 64 KiB.
+A review can include up to 20 parent Tasks and 20 operations within 64 KiB.
 Proposed Task Descriptions remain limited to 8,000 characters and 16 KiB.
 The dedicated review shows the full replacement once, in the target's
 `after.description`. If the current text would exceed the review budget,
@@ -869,7 +1034,10 @@ Undo of complete-now restores eligible Task state and plans while tracking
 stays stopped. A set with permanent deletion, a Recurring Task Series
 change, overlapping complete-now steps or a changed in-flight reminder
 claim has no Undo. Later changes to affected work or an elapsed prior
-reminder can cause Undo to conflict. Confirmation and Undo require a live
+reminder can cause Undo to conflict. If you start tracking a reopened Task
+or schedule it for after its original completion, Undo reports a conflict.
+The Task stays open and the recording and plan stay intact. A stopped
+recording alone does not block Undo. Confirmation and Undo require a live
 connection. Android reconciles local writes before fetching the review and
 persists the submission identity before sending. After connection loss,
 Android checks status and offers an explicit retry when allowed.

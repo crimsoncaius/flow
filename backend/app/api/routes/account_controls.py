@@ -63,6 +63,10 @@ def include_account_controls(app: FastAPI, owner_dependency, identity_dependency
         owner: UUID = Depends(owner_dependency), identity: GoogleIdentity = Depends(identity_dependency)
     ):
         with controls(owner, identity) as (db, account):
+            from app.services.accounts import bind_planner
+            from app.services.assistant_delivery import revoke_all
+            bind_planner(db.connection(), owner)
+            revoke_all(db, owner)
             account.interactive_revoked_at = utc_now()
             audit(db, "signed_out_all", owner, owner)
         return {"status": "signed_out"}
@@ -75,6 +79,9 @@ def include_account_controls(app: FastAPI, owner_dependency, identity_dependency
         db: Session = Depends(get_db),
     ):
         require_recent(identity)
+        # Start the snapshot before planner_session binds the owner. Every
+        # exported collection must see the same committed planner state.
+        db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         bound = db.scalar(text("SELECT nullif(current_setting('timebox.account_id', true), '')::uuid"))
         if bound != owner or active_owner(db, identity) != owner:
             raise AccessDenied

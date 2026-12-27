@@ -104,7 +104,7 @@ The work or non-work activity represented by the running Actual Block, using its
 _Avoid_: Current Task, Activity catalog
 
 **Quick Tracking**:
-A spoken or typed request to record an activity immediately, without a separate confirmation. Its result can be checked and corrected in Change History. An uninterpreted request is not recorded activity.
+A spoken or typed request to record an activity immediately, without a separate confirmation. A synced start or switch shows its Task Type and offers an immediate correction. Its result can also be checked and corrected in Change History. An uninterpreted request is not recorded activity.
 _Avoid_: Tracking Proposal, scheduled activity
 
 **Failed Quick Tracking Attempt**:
@@ -144,7 +144,7 @@ The daily activity of reflecting on recorded and planned work from the Day surfa
 _Avoid_: Day Review screen, report
 
 **Daily Reminder**:
-An optional, device-local notification scheduled for a chosen local time to prompt Day Planning or Day Review. It creates no task, recurrence, work record, or overdue state; a missed prompt is skipped.
+An optional prompt for Day Planning or Day Review at a chosen time. Accounts use the reporting time zone. Single-user schedules stay on the device. Missed prompts are skipped and create no work or overdue state.
 _Avoid_: Recurring Task Series, Task Reminder, notification task, Planned Block Reminder
 
 **Task Reminder**:
@@ -152,7 +152,7 @@ An optional, one-time nudge at a user-chosen moment for an incomplete Battle Pla
 _Avoid_: Deadline reminder, notification, Daily Reminder, Planned Block Reminder
 
 **Task Reminder Delivery**:
-An account-wide presentation of a Task Reminder, whether as in-app Transient Feedback on the web or a notification accepted by Android. It does not imply that the user opened or saw the reminder.
+An account-wide presentation of a Task Reminder in the app or through a system notification. The client reports presentation separately from server dispatch. Opening the reminder is a separate action.
 _Avoid_: Notification receipt, reminder opened
 
 **Missed Task Reminder**:
@@ -160,15 +160,19 @@ A Task Reminder that passed its delivery window without Task Reminder Delivery. 
 _Avoid_: Delivered reminder, overdue Task
 
 **Planned Block Reminder**:
-An optional, device-local notification a chosen lead time before a Planned Block starts, offering to adopt that Planned Block. It creates no work record; a missed reminder is skipped, and it is not delivered, and a delivered one is withdrawn, once the Planned Block is adopted or the Current Activity already has its Task Type and Task, ends, moves, or is deleted.
+An optional prompt at a selected lead time before a Planned Block. It creates no work record. Moving, deleting, adopting or ending a block invalidates its prompt. A matching Current Activity suppresses the reminder.
 _Avoid_: Daily Reminder, Task Reminder, block alarm
+
+**Habit Reminder**:
+An optional prompt for an outstanding Habit on its intended date. Opening or dismissing the reminder leaves the Habit unchanged.
+_Avoid_: Automatic tick, Task Reminder
 
 **Recurring Task Series**:
 A recurrence rule and template that produces Task Occurrences. It represents an ongoing routine and does not belong to a Project.
 _Avoid_: Recurring template, recurring parent task
 
 **Checklist Item**:
-A Subtask title on a Recurring Task Series that each of its Task Occurrences receives as a Subtask. It keeps its identity when renamed or reordered, and a Subtask renamed on one Task Occurrence still belongs to it. A Subtask added to a single Task Occurrence is not a Checklist Item. Ticking a Checklist Item Habit may check or uncheck its Subtask even on a completed Task Occurrence; checking never completes the Task Occurrence nor reverses a Skipped Task Occurrence.
+A Subtask title on a scheduled Recurring Task Series that each of its Task Occurrences receives as a Subtask. Flexible quotas do not support Checklist Items. A Checklist Item keeps its identity when renamed or reordered, and a Subtask renamed on one Task Occurrence still belongs to it. A Subtask added to a single Task Occurrence is not a Checklist Item. Ticking a Checklist Item Habit may check or uncheck its Subtask even on a completed Task Occurrence. Checking never completes the Task Occurrence or reverses a Skipped Task Occurrence.
 _Avoid_: Checklist entry, template subtask, recurring subtask
 
 **Recurring Pre-planning**:

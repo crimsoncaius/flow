@@ -34,11 +34,18 @@ from app.core.config import Settings, get_settings
 from app.core.cors import cors_middleware_options
 from app.core.time import today_in_tz
 from app.db.base import Base
-from app.db.session import get_db, get_engine, repair_sqlite_actual_record_operation_references
+from app.db.session import (
+    ensure_sqlite_task_autoincrement,
+    ensure_sqlite_task_completion_generation,
+    get_db,
+    get_engine,
+    repair_sqlite_actual_record_operation_references,
+)
 from app.readiness import readiness_details
 from app.services.activity_service import reporting_settings
 from app.services.assistant_storage import recover_interrupted
 from app.services.assistant_tracing import setup_tracing
+from app.services.command_worker import recover as recover_commands
 from app.services.day_service import validate_timezone
 from app.services.quick_tracking_failures import retention_loop
 
@@ -53,15 +60,20 @@ async def lifespan(app: FastAPI):
     ):
         raise RuntimeError("The legacy server cannot run on an account database")
     if os.getenv("AUTO_CREATE_TABLES") == "1":
-        Base.metadata.create_all(bind=get_engine())
-    repair_sqlite_actual_record_operation_references(get_engine())
+        Base.metadata.create_all(bind=engine)
+        ensure_sqlite_task_completion_generation(engine)
+    repair_sqlite_actual_record_operation_references(engine)
+    ensure_sqlite_task_autoincrement(engine)
     recover_interrupted()
     tracing = setup_tracing()
     calendar_poller = asyncio.create_task(google_calendar.poll())
     diagnostic_retention = asyncio.create_task(retention_loop())
+    command_recovery = asyncio.create_task(recover_commands())
     try:
         yield
     finally:
+        command_recovery.cancel()
+        await asyncio.gather(command_recovery, return_exceptions=True)
         diagnostic_retention.cancel()
         with suppress(asyncio.CancelledError):
             await diagnostic_retention

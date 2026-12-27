@@ -1,5 +1,16 @@
 # Quick Tracking
 
+With [background Assistant](adr/0040-background-assistant.md), a server-hosted
+interpretation uses the Quick Tracking request ID for replay. A saved Habit tick
+retains its original Undo route. A timer that still needs confirmation or the
+device journal must finish through the existing client flow. A completed
+interpretation alone is insufficient evidence that a timer started.
+
+If the model returns an invalid interpretation, use **Retry** on the original
+phone. Each retry checks the saved failure revision and reuses the request ID
+and capture time. Reconnecting alone never resubmits the failed interpretation.
+
+
 On the single-user web app, open **Quick Tracking** in the header. Type one
 activity, a time range, or a stop command. **Apply tracking** saves the change
 immediately. Moving the same running activity's start earlier into a gap keeps
@@ -7,15 +18,73 @@ its block ID, notes and plan link. An earlier start can replace recorded time. A
 must fit in a gap. Interpretation requires a connection. Once interpreted,
 the activity journal keeps pending changes on this device until they sync.
 
-Web, Android and iOS send `ambient_v1`. The same Tracking Agent interprets older
-requests too. This flag controls whether a handoff can include a destination.
+When a live reply arrives, web checks for changes to the affected time.
+If someone stopped or switched on another device while Quick Tracking was
+checking the command, review Day and submit a fresh command if needed.
+The journal checks the original request time and revision again when saving
+and replaying delayed commands. Web keeps the local save time separately
+from the submission time. A change already saved offline can still record
+the time before a later switch or stop.
+
+Web, Android and iOS send `ambient_v1`. Older requests use the same
+interpretation policy. This flag controls whether a handoff can include a destination.
 Web keeps the submitted text available for clarification. If the request
 belongs in Assistant, the command bar tells you where to continue and leaves
 the activity journal unchanged.
 
 Use **Undo** while the confirmation is visible. If another edit changed the
-affected time, inspect it in **Day**. Undo preserves the original receipt in
+affected time, inspect it in **Day**. If the reply to **Change type** is lost,
+the app checks the running activity before it allows Undo or another type.
+A saved type change makes the original Undo unavailable. Undo preserves the original receipt in
 **Assistant → Review**.
+
+## Quick Habit Undo
+
+On Android and iOS, Quick Access can tick or untick one Habit for today when
+immediate changes are enabled. **Undo** restores the same Task, Session Task
+or Checklist Item. Undoing a completion also restores its prior status,
+blocking reason, reminder and removed Planned Blocks. If completing the Task
+stopped its recording, the recorded time stays saved and the timer stays stopped.
+
+To verify, complete only Session 3 of a weekly quota. Plan Session 1 for later
+today and start recording it. Remove a session through Quick Access, tap
+**Undo** and reload. Session 3 should have its original completion time.
+Session 1 should still be planned and running. Repeat with a scheduled Habit
+and add a plan to its reopened Task from another device before tapping **Undo**.
+The app should report a conflict and leave the Task open with the new plan.
+
+The [API tests](../backend/tests/test_quick_habit_undo.py) also cover retries
+of `POST /assistant/quick-tracking/{request_id}/undo` and a changed Reporting Day.
+
+## Task Type selection
+
+With `SUBQ_API_KEY` configured, a [single SubQ Snap 1.3 call](../backend/app/services/quick_tracking_fast.py)
+can handle an immediate start, switch or stop on web, Android and iOS. It
+receives the message, the running Task Type if present, and all active saved
+paths except `unspecified` (1–254 choices plus a no-match option). It decides
+the action, whether it can be applied immediately and which Task Type fits.
+
+The action and simple handling each need at least 80% confidence. Starts and
+switches also need a saved path at 50% or higher. A stop requires a running
+timer and ignores the type score. Accepted commands use the original command
+time and skip both the separate cloud owner call and the Tracking Agent.
+The client still applies the result through the activity journal. Retrying
+the same request ID reuses the stored interpretation.
+
+Explicit naming, Task links and edits go to the full interpreter. A missing
+or oversized catalog, low score, no match on a start, invalid reply or timeout
+(1.5 seconds) also falls back. A declined call adds its latency to that path.
+Once routing selects tracking, a separate [SubQ classification](../benchmarks/task-types/quick-tracking-cloud.md)
+runs alongside the Tracking Agent. That classification uses the raw choice
+without a cutoff. No match uses the saved `unspecified` type. If classification
+is unavailable or the neutral type is missing on a no-match, the agent's
+saved path stands. This flow never creates a Task Type.
+
+To verify, start a workout, switch to lunch and stop. Compare the confirmation
+with the saved Blocks. A direct result has `validation.interpreter=subq-snap-1.3`
+and one model call. For starts and switches, `validation.task_type_source`
+records `subq` or `specialist`. Repeat with a named block to check the full
+interpreter. Manual tracking and picker recommendations are unchanged.
 
 ## Quick routing
 
@@ -32,16 +101,15 @@ back without truncation. Android skips inference in a 32-bit process, on a
 low-RAM device or with less than 300 MiB above the low-memory threshold.
 iOS requires at least 3 GB of RAM. Both use one inference at a time.
 
-The API checks the owner before acting on a Quick request. Explicit page
-navigation takes priority over predictions. The API accepts a [phone model](../backend/quick_owner/README.md)
-suggestion (`quick_owner_v1`) only for a known owner with at least 99% calibrated confidence
-and no running timer. Web, older clients and phones without a prediction go directly to
-SubQ. The API image contains no Q1 model or inference runtime. A local
-clarification or handoff skips the tracking interpreter.
+Explicit page navigation takes priority. The API accepts a [phone model](../backend/quick_owner/README.md)
+suggestion (`quick_owner_v1`) only for a known owner with at least 99% calibrated
+confidence and no running timer. A local clarification or handoff skips the
+tracking shortcut and interpreter. A local tracking prediction can still use
+the single SubQ call. The API image contains no Q1 model or inference runtime.
 
-A running timer goes directly to SubQ Snap with the current activity label.
-SubQ also handles uncertain scores, unsupported input, a busy or unavailable
-model, inference errors and local timeouts (150 ms). If SubQ selects tracking
+When the shortcut defers, the usual owner policy applies. Without an accepted
+phone prediction, SubQ routes the request using the current activity label
+if a timer is running. If SubQ selects tracking
 below 80% confidence, Quick asks for clarification. Other valid SubQ winners
 stand. If SubQ cannot return a valid answer, the Tracking Agent handles recovery.
 The owner decision cannot save anything. Tracking interpretation, Habit decisions,
@@ -54,16 +122,17 @@ Repeat with the model loaded. On Android and iOS check the [PostHog event](posth
 for `model_was_warm=true`, the same `model_init_ms` and a fresh `inference_ms`.
 A timeout captures only the scoring time observed before fallback. The phone
 does not wait for a late result to collect metrics.
-Submit “Track café” to check that unsupported input goes to SubQ. With a running timer, submit “Stop tracking” and check that the
-[owner event](posthog.md#recorded-events) reports `active_timer` on a hosted account.
+Submit “Track café” to check that unsupported input goes to SubQ. With a running timer, submit “Stop tracking” and check the
+[owner event](posthog.md#recorded-events) on a hosted account. A direct stop
+reports `policy=quick_fast_v1`. The fallback router reports `active_timer`.
 
 ## Android account with ChatGPT
 
-[Connect on the phone](assistant.md#use-a-chatgpt-plan-on-an-android-account). Flow sends the activity context to this phone for interpretation, validates the result and saves confirmed entries through the normal journal. The ChatGPT connection does not transcribe audio.
+[Connect on the phone](assistant.md#use-a-chatgpt-plan-on-an-android-account). When the full interpreter is needed, Flow sends the activity context to this phone, validates the result and saves confirmed entries through the normal journal. The ChatGPT connection does not transcribe audio.
 
 ## Local ChatGPT plan
 
-With [local ChatGPT mode](assistant.md#use-a-chatgpt-plan-locally), both clients use the selected model to interpret the activity and timing in one structured tool call. Activity Tracking must already be enabled. For an isolated development database only, use `ACTIVITY_TRACKING_DEV=true` when launching the API. The plan does not transcribe audio. On Android use **Type activity** or Android speech recognition.
+With [local ChatGPT mode](assistant.md#use-a-chatgpt-plan-locally), the full interpreter uses the selected model to interpret the activity and timing in one structured tool call. Activity Tracking must already be enabled. For an isolated development database only, use `ACTIVITY_TRACKING_DEV=true` when launching the API. The plan does not transcribe audio. On Android use **Type activity** or Android speech recognition.
 
 ## Android capture
 
@@ -84,7 +153,7 @@ can start tracking interpretation in parallel. A redirect discards that result. 
 request ID and text before handing off to a page specialist or Internal. Explicit
 “Ask Flow” skips tracking and goes directly to a new Internal conversation.
 
-Live starts, switches and stops can save with Undo. In **Settings → Assistant confirmations**, turn off **Day & Quick Tracking** or enable **Always ask first** to review those too.
+Live starts, switches and stops can save with Undo. In [Assistant confirmations](assistant.md#assistant-confirmations), select **Always ask** or disable **Start or stop tracking** in **Custom**. Recorded time and Habit updates have separate controls. The server checks the current policy again at execution.
 Android requires confirmation for historical changes and checks the activity
 snapshot before recording. Retries reuse the journal identity. The server checks
 the operation against the stored interpretation; the journal protocol does not
@@ -97,7 +166,7 @@ Saved cloud opt-outs and older phone-only personal vocabularies stay on Android 
 Android speech recognition handles older devices and unconfigured connections.
 Android's default service may process audio and vocabulary online. With
 no network, Flow prefers an installed on-device recognizer where available.
-Transcription alone does not make command interpretation work offline.
+Submitted speech can fall back to the encrypted account store if cloud transcription was allowed and neither recognizer returned usable words. Open [Saved on this device](assistant.md#saved-on-this-device) to retry transcription or discard the recording. Ordinary dictation does not enter that queue. Quick Tracking keeps its original time when a connection fails. Check any uncertain recording against Day before retrying. Interpretation requires a connection.
 
 Cloud transcription supports English through your Flow server.
 Configure `OPENROUTER_API_KEY` on the backend only. Account builds use the
@@ -110,14 +179,9 @@ providers that deny data collection, not a guarantee of zero retention.
 
 Flow captures one in-memory recording (16 kHz mono PCM16), finishes after
 two seconds of quiet or an explicit stop, and rejects recordings that reach 30
-seconds rather than executing a truncated command. Neither app nor backend saves
-an audio file. Where supported, Android's on-device recognizer receives the same
+seconds to avoid executing a truncated command. Where supported, Android's on-device recognizer receives the same
 frames in parallel. Its final result is the backup if the cloud request fails.
-An inline notice explains when the phone supplied the transcript. If neither
-returns usable text, try a new recording or type instead. Each retry uses
-cloud transcription first when available.
-No recording is queued for later upload. Existing history rules still apply to
-submitted text.
+An inline notice explains when the phone supplied the transcript. A protected recording requires an explicit **Retry cloud transcription** on the originating device. This retry skips audio analytics. Cancel to discard it. Existing history rules still apply to submitted text.
 
 Flow suggests built-in terms such as “Flow” and “Battle Plan” on Android
 13+. **Personal voice hints** optionally adds recent activity names, Task Types,
@@ -190,7 +254,8 @@ Review corrections require connectivity and a synced local journal. Failed
 validation preserves an editable draft. A lost reply preserves the exact
 operation for explicit Retry; fields are locked until its outcome is known.
 Closing an edited draft asks before discarding it. Neither a retained draft nor
-reconnecting automatically applies a correction. Unsynced quick tracking remains
+reconnecting automatically applies a correction. On web, a pending change made in
+any tab syncs before Review saves. If it cannot sync, nothing is reviewed. Unsynced quick tracking remains
 in the existing durable activity journal and cannot be marked reviewed early.
 
 ## Setup
@@ -241,6 +306,15 @@ minutes and the same reporting date; already-journaled actions can sync later.
 
 Backend tests cover interpretation routing, time zone/DST boundaries, failed
 extraction, stable operation identities, corrections, and receipt atomicity.
+To check [delayed replies](../backend/tests/test_delayed_quick_tracking.py),
+open the same planner in two separate browser profiles. Start one
+activity and confirm both profiles show it.
+Hold the first profile's Quick switch reply. Stop tracking in the second
+profile, then release the reply and reload both. Check that the original
+recording keeps its ID and end time. Repeat with a Quick Stop in the first
+profile and with a later Quick switch in the second. The later switch should
+keep its ID and start time, with no Undo for the declined command.
+
 Android unit tests cover continuation versus start correction and durable
 offline execution/restart. The opt-in `QuickTrackingEntryTest` uses a final speech
 recognition callback against an isolated live backend; it verifies automatic

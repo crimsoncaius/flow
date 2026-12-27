@@ -29,6 +29,19 @@ final class VoiceCapture {
     private var refreshing = false
     private(set) var preview: QuickPreview?
     private(set) var steps = [String]()
+    struct TypeOffer {
+        let requestID: String
+        let selected: JSON
+        var label: String { selected["name"] == "unspecified" ? "Add type" : "Change type" }
+    }
+    private struct TypeAttempt {
+        let requestID: String
+        let type: Int?
+        let operationID: String
+        var unconfirmed = false
+    }
+    private var typeAttempt: TypeAttempt?
+    private(set) var typeOffer: TypeOffer?
     private(set) var undoID: String?
     private(set) var habitUndoID: String?
     private(set) var status: String?
@@ -79,12 +92,17 @@ final class VoiceCapture {
         let hints = VoicePolicy.hints(personal: personalHints, records: tracking.records,
                                      types: planner.types, tasks: visible)
         let checkCommand = VoicePolicy.checksCommand(automatic: automatic, screen: screen)
-        recorder.start(account: planner.account, cloud: cloud, hints: hints, checkCommand: checkCommand) { [weak self] result in
+        let retain: ((Data) -> Bool)? = automatic && cloud ? { [weak self] pcm in
+            guard let self, self.cloud, self.planner.account.canCapture else { return false }
+            return self.planner.localCommands.audio(pcm)
+        } : nil
+        recorder.start(account: planner.account, cloud: cloud, hints: hints, checkCommand: checkCommand, retainAudio: retain) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let text): onText(text)
             case .failure(let error):
-                if automatic { self.captureFailed(error) }
+                if error.localizedDescription == LocalCommands.recording { status = LocalCommands.recording }
+                else if automatic { self.captureFailed(error) }
             }
         }
     }
@@ -148,6 +166,7 @@ final class VoiceCapture {
         progress = nil
         preview = nil
         showingRetry = false
+        typeOffer = nil
         undoID = nil
         habitUndoID = nil
         steps = []
@@ -347,6 +366,7 @@ final class VoiceCapture {
         activeID = initial.id
         status = nil
         currentFailure = nil
+        typeOffer = nil
         undoID = nil
         habitUndoID = nil
         progress = retry ? "Checking the previous attempt…" : "Checking activity…"
@@ -371,7 +391,11 @@ final class VoiceCapture {
                 let reason = (error as? HTTPFailure)?.detail ?? (error as? TrackingError)?.localizedDescription
                     ?? (error as? PhonePlanError)?.localizedDescription ?? "Couldn’t finish this request. Check your connection."
                 if let id = record.requestIDs.first(where: tracking.hasOperation) { reconcile(&record, operation: id) }
-                else {
+                else if !retry, confirming == nil, record.result == nil, planner.account.phonePlan.selected == nil,
+                        record.request == nil || (error as? URLError).map({ [.notConnectedToInternet, .cannotConnectToHost, .cannotFindHost].contains($0.code) }) == true,
+                        planner.localCommands.quick(record.requestIDs.last ?? record.id, text: record.report["command"], at: record.report["occurred_at"]) {
+                    record.mark("information", reason: LocalCommands.waiting, stage: "interpretation")
+                } else {
                     record.mark("failed", reason: reason, stage: record.report["stage"].string ?? "interpretation",
                                 retryable: record.request != nil, history: true)
                 }
@@ -445,7 +469,9 @@ final class VoiceCapture {
             }) {
                 local.result = try await reply.result()
             } else {
-                local.result = try await api(.post, "quick-tracking", body: request)
+                var body = request.merging(["background_v1": true])
+                if retry { body["retry_revision"] = .int(initial.revision) }
+                local.result = try await api(.post, "quick-tracking", body: body)
             }
         }
         try Task.checkCancellation()
@@ -529,6 +555,82 @@ final class VoiceCapture {
         status = local.report["reason"].string
         if local.report["status"] == "recorded" { steps.append("Synced activity") }
         if tracking.undoID == operation { undoID = operation }
+        if (kind == .start || kind == .switch), local.report["status"] == "recorded",
+           let selected = tracking.snapshot["task_types"].array.first(where: { $0["id"] == fields["task_type_id"] }) {
+            status = Self.typeStatus(selected)
+            typeOffer = TypeOffer(requestID: operation, selected: selected)
+        }
+    }
+
+    static func typeStatus(_ type: JSON) -> String {
+        let path = type["name"].string ?? "unspecified"
+        return "Tracking · " + (path == "unspecified" ? "No Task Type" : path)
+    }
+
+    private func quickTypeSaved(_ request: String, type: Int?) -> Bool {
+        guard let type, let current = tracking.current else { return false }
+        return tracking.snapshot["provenance"]["\(current.id)"].string == request && current["task_type_id"].int == type
+    }
+
+    /// Reads the server's recording after a type change with no reply.
+    private func checkType() async {
+        await tracking.refresh()
+        typeAttempt?.unconfirmed = tracking.issue != nil
+    }
+
+    private func finishType(_ choice: JSON) {
+        typeAttempt = nil
+        typeOffer = nil
+        undoID = nil
+        status = Self.typeStatus(choice)
+    }
+
+    func changeType(_ choice: JSON, offer: TypeOffer) async throws {
+        guard !busy, typeOffer?.requestID == offer.requestID else {
+            throw TrackingError("Sync and check this activity in Day.")
+        }
+        let run = generation
+        if typeAttempt?.requestID != offer.requestID { typeAttempt = nil }
+        if let earlier = typeAttempt, earlier.unconfirmed {
+            await checkType()
+            guard run == generation, typeOffer?.requestID == offer.requestID else { throw CancellationError() }
+            if earlier.type == choice.id, quickTypeSaved(offer.requestID, type: choice.id) { return finishType(choice) }
+            if typeAttempt?.unconfirmed == true, earlier.type != choice.id {
+                throw TrackingError("Reconnect to check the earlier type change first.")
+            }
+        }
+        guard !tracking.hasPendingChanges, !tracking.needsReview else {
+            throw TrackingError("Sync and check this activity in Day.")
+        }
+        // A repeated choice reuses its operation. A different one is a new change.
+        if typeAttempt?.type != choice.id {
+            typeAttempt = TypeAttempt(requestID: offer.requestID, type: choice.id,
+                                      operationID: UUID().uuidString.lowercased())
+        }
+        guard let attempt = typeAttempt else { return }
+        let response: JSON
+        do {
+            response = try await api(.post, "quick-tracking/\(offer.requestID)/type", body: [
+                "operation_id": .string(attempt.operationID),
+                "task_type_id": choice["id"], "task_type_name": choice["name"]
+            ])
+        } catch {
+            let rejected = (error as? HTTPFailure).map { [400, 404, 409, 422].contains($0.status) } ?? false
+            await checkType()
+            guard run == generation, typeOffer?.requestID == offer.requestID else { throw CancellationError() }
+            if rejected { typeAttempt?.unconfirmed = false }
+            else if quickTypeSaved(offer.requestID, type: choice.id) { return finishType(choice) }
+            if typeAttempt?.unconfirmed == true {
+                throw TrackingError("Could not confirm the type change. Reconnect and choose the same type to check it.")
+            }
+            throw error
+        }
+        await tracking.refresh()
+        guard run == generation, typeOffer?.requestID == offer.requestID else { throw CancellationError() }
+        guard response["record"]["task_type_id"] == choice["id"], response["record"]["end_at"].isNull else {
+            throw TrackingError("This recording changed. Check the activity in Day.")
+        }
+        finishType(choice)
     }
 
     func undo() async {
@@ -546,8 +648,28 @@ final class VoiceCapture {
             }
             return
         }
+        progress = "Undoing activity change…"
+        defer { progress = nil }
+        if let attempt = typeAttempt, attempt.unconfirmed, attempt.requestID == undoID {
+            await checkType()
+            if typeAttempt?.unconfirmed == true {
+                status = "Reconnect to check whether the type change saved, then try Undo again."
+                return
+            }
+        }
+        let available = canUndo
+        typeAttempt = nil
+        typeOffer = nil
         undoID = nil
+        guard available else {
+            let current = tracking.current
+            let type = tracking.snapshot["task_types"].array.first { $0.id == current?["task_type_id"].int }
+            let running = (current?["name"].string ?? type?["name"].string).map { " \($0) is running." } ?? ""
+            status = "The affected activity changed. Undo is no longer available.\(running)"
+            return
+        }
         await tracking.undo()
+        try? await tracking.flush()
         status = tracking.feedback ?? tracking.issue ?? "Check the updated activity in Day."
     }
 

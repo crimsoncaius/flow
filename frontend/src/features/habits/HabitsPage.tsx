@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { scheduledChecklistItems } from '../battle-plan/battlePlanState'
 import { TemplateForm } from '../battle-plan/RecurringPage'
 import { Layout } from '../../components/Layout'
 import { useModalFocus } from '../../components/useModalFocus'
@@ -64,6 +65,8 @@ function readCollapsedGroups() {
 export function HabitsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const weekParam = searchParams.get('week')
+  const habitParam = searchParams.get('habit')
+  const focus = habitParam && /^\d+(:\d+)?$/.test(habitParam) ? habitParam : undefined
   const requestedWeek = weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekParam : undefined
   const [week, setWeek] = useState<HabitsWeek | null>(null)
   const [loading, setLoading] = useState(true)
@@ -86,6 +89,15 @@ export function HabitsPage() {
     }
   }
   const [collapsed, setCollapsed] = useState(readCollapsedGroups)
+  useEffect(() => {
+    if (!week || !requestedWeek || !focus || loading) return
+    const cell = document.querySelector<HTMLElement>('[data-habit-id="' + focus + '"] [data-date="' + requestedWeek + '"]')
+    if (!cell) return
+    cell.scrollIntoView?.({ block: 'center' })
+    cell.classList.add('ring-2', 'ring-accent', 'rounded-lg')
+    return () => cell.classList.remove('ring-2', 'ring-accent', 'rounded-lg')
+  }, [week, requestedWeek, focus, loading])
+
   const latestLoad = useRef(0)
   const savingRef = useRef(false)
 
@@ -211,7 +223,7 @@ export function HabitsPage() {
                     </tr>
                   </thead>
                   {rows.map(({ habit, checklist }) => (
-                    <HabitRows key={habit.template_id} habit={habit} onEdit={() => void editHabit(habit.template_id)} checklist={checklist} dates={dates} today={week.today} busy={busy} expanded={!collapsed.has(habit.template_id)}
+                    <HabitRows key={habit.template_id} habit={habit} onEdit={() => void editHabit(habit.template_id)} checklist={checklist} dates={dates} today={week.today} busy={busy} expanded={!collapsed.has(habit.template_id) || !!focus?.startsWith(habit.template_id + ':')}
                       onToggle={() => setCollapsed((previous) => {
                         const next = new Set(previous)
                         if (next.has(habit.template_id)) next.delete(habit.template_id)
@@ -316,7 +328,7 @@ function HabitRows({ habit, onEdit, checklist, dates, today, busy, expanded, onT
     const progress = parent ? checklist[index] : null
     const groupState = progress?.due ? 'upcoming' : day?.state === 'not_due' ? 'not_due' : 'excused'
     return (
-      <td key={date} className="py-1 text-center">
+      <td key={date} data-date={date} className="py-1 text-center">
         {recordedDay && <DayCell day={recordedDay} title={title} busy={busy} quota={quota}
           onClick={() => quota ? onQuota(target) : void onRecord(target, recordedDay.state !== 'met')} />}
         {progress && progress.due > 0 && date <= today ? (
@@ -462,7 +474,7 @@ function AddHabitDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
     try {
       await api.patchRecurringTemplate(template.id, itemId === undefined
         ? { track_as_habit: true }
-        : { habit_checklist_item_ids: [...template.checklist_items.filter((item) => item.track_as_habit).map((item) => item.id), itemId] })
+        : { track_checklist_item_id: itemId })
       onSaved()
     } catch (cause) {
       setError(errorMessage(cause, 'Could not add this habit. Try again.'))
@@ -472,7 +484,7 @@ function AddHabitDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
     }
   }
 
-  const candidates = templates?.filter((template) => !template.track_as_habit || template.checklist_items.some((item) => !item.track_as_habit))
+  const candidates = templates?.filter((template) => !template.track_as_habit || scheduledChecklistItems(template).some((item) => !item.track_as_habit))
 
   return (
     <HabitDialog title="Add habit" onClose={() => { if (!savingRef.current) onClose() }}>
@@ -490,7 +502,7 @@ function AddHabitDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
                 {template.track_as_habit
                   ? <p className="px-3 py-2 text-sm font-medium">{template.title}</p>
                   : <button type="button" disabled={saving} className={`${neutralControl} w-full justify-between gap-3 text-left`} aria-label={`Track ${template.title} as a habit`} onClick={() => void add(template)}>{template.title}<Icon name="add" /></button>}
-                {template.checklist_items.filter((item) => !item.track_as_habit).map((item) => (
+                {scheduledChecklistItems(template).filter((item) => !item.track_as_habit).map((item) => (
                   <button type="button" key={item.id} disabled={saving} className={`${control} w-full justify-between gap-3 pl-6 text-left hover:bg-surface-container-low dark:hover:bg-dark-surface-container`}
                     aria-label={`Track ${item.title} from ${template.title} as a habit`} onClick={() => void add(template, item.id)}>
                     {item.title}<Icon name="add" />

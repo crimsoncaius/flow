@@ -1,6 +1,7 @@
 package com.timebox.android.ui.battleplan
 
 import com.timebox.android.ui.components.TimeboxDialog
+import com.timebox.android.ui.day.ShownTaskType
 import com.timebox.android.ui.components.DialogTone
 import com.timebox.android.ui.components.SheetPrimary
 import com.timebox.android.ui.components.EditorFooter
@@ -113,13 +114,16 @@ internal fun TaskFieldsSheet(
     onDismiss: () -> Unit,
     onDiscard: () -> Unit,
     onRetrySave: () -> Unit,
-    onCreate: () -> Unit = {},
+    onCreate: (ShownTaskType?) -> Unit = {},
     onCreateTaskType: (String) -> Unit = {},
     onComplete: () -> Unit = {},
     savedReminder: java.time.Instant? = null,
+    reminderDelivered: Boolean = false,
+    reminderMissed: Boolean = false,
     fieldsLocked: Boolean = false,
     projectLocked: Boolean = false,
     contextLabel: String? = null,
+    choicesLoaded: Boolean = false,
     completable: Boolean = true,
     onRename: ((String, String) -> Unit)? = null,
     feedback: @Composable () -> Unit = {},
@@ -150,6 +154,12 @@ internal fun TaskFieldsSheet(
     }
     fun publish(next: TaskDetailDraft) {
         onChange(if (creating) next.copy(title = createTitle) else next)
+    }
+    var shownType by remember { mutableStateOf<ShownTaskType?>(null) }
+    fun create() {
+        focus.clearFocus()
+        publish(draft.copy(title = createTitle))
+        onCreate(shownType)
     }
     fun open(next: TaskSheetField) {
         val opened = if (creating) draft.copy(title = createTitle) else draft
@@ -211,14 +221,18 @@ internal fun TaskFieldsSheet(
                     if (draft.description.length >= 220) TextButton(onClick = { descriptionExpanded = !descriptionExpanded }) { Text(if (descriptionExpanded) "Show less" else "Read full description") }
                 }
                 SheetRowLink(if (contextLabel == null) "Project" else "Recurring task", { open(TaskSheetField.Project) },
-                    value = contextLabel ?: projects.firstOrNull { it.id == draft.projectId }?.name ?: "Admin", enabled = editable && !projectLocked)
+                    value = contextLabel ?: projects.firstOrNull { it.id == draft.projectId }?.name
+                        ?: if (choicesLoaded && draft.projectId != null) UnavailableChoice else "Admin", enabled = editable && !projectLocked)
                 SheetRowLink("Deadline", { open(TaskSheetField.Deadline) }, value = deadlineText(draft), enabled = editable)
                 SheetRowLink("Status", { open(TaskSheetField.Status) }, value = draft.status.label, enabled = editable && completable)
                 if (!creating || !editable) SheetRowLink("Task Type", { open(TaskSheetField.TaskType) }, enabled = editable,
-                    value = draft.pendingTypePath ?: taskTypes.firstOrNull { it.id == draft.taskTypeId }?.name?.takeUnless { it == "unspecified" } ?: "Unset")
+                    value = draft.pendingTypePath ?: taskTypes.firstOrNull { it.id == draft.taskTypeId }?.name?.takeUnless { it == "unspecified" }
+                        ?: if (choicesLoaded && draft.taskTypeId != null && taskTypes.none { it.id == draft.taskTypeId }) UnavailableChoice else "Unset")
                 if (creating && editable) {
                     com.timebox.android.ui.day.DraftTaskType(
                         createTitle, taskTypes, draft.taskTypeId, draft.pendingTypePath, draft.typeCleared,
+                        missing = if (choicesLoaded) UnavailableChoice else "Unset",
+                        onShown = { shownType = it },
                         choose = { onChange(draft.copy(title = createTitle, taskTypeId = it.id)) },
                         clear = { onChange(draft.copy(title = createTitle, taskTypeId = null, pendingTypePath = null, typeCleared = true)) },
                         change = { open(TaskSheetField.TaskType) },
@@ -226,14 +240,22 @@ internal fun TaskFieldsSheet(
                 }
                 var details by rememberSaveable { mutableStateOf(!creating) }
                 if (!details && !fieldsLocked) {
-                    SheetRowLink("More details", { details = true }, detail = if (BuildConfig.MULTI_USER)
-                        "Description · Priorities · Subtasks" else "Description · Priorities · Reminder · Subtasks")
+                    SheetRowLink("More details", { details = true }, detail = "Description · Priorities · Reminder · Subtasks")
                 } else {
                     if (draft.description.isEmpty()) SheetRowLink("Description", { open(TaskSheetField.Description) }, enabled = editable)
                     SheetRowLink("Importance", { open(TaskSheetField.Importance) }, value = draft.importance?.name ?: "Not set", enabled = editable)
                     SheetRowLink("Urgency", { open(TaskSheetField.Urgency) }, value = draft.urgency?.name ?: "Not set", enabled = editable)
-                    if (!BuildConfig.MULTI_USER) SheetRowLink("Reminder", { open(TaskSheetField.Reminder) },
-                        value = if (draft.reminderEnabled) "${editorDate(draft.reminderDate)} · ${draft.reminderTime}" else "None", enabled = editable)
+                    if (completable && !completed) {
+                        val status = when {
+                            reminderDelivered && draft.reminderEnabled -> "Delivered"
+                            reminderMissed -> "Missed"
+                            draft.reminderEnabled -> "Pending"
+                            else -> "Off"
+                        }
+                        SheetRowLink("Reminder", { open(TaskSheetField.Reminder) },
+                            value = if (draft.reminderEnabled) "${editorDate(draft.reminderDate)} · ${draft.reminderTime}" else status,
+                            detail = if (draft.reminderEnabled) status else null, enabled = editable)
+                    }
                     content()
                 }
                 Spacer(Modifier.height(4.dp))
@@ -250,9 +272,7 @@ internal fun TaskFieldsSheet(
                 fieldsLocked -> "Retry remaining subtasks"
                 else -> "Add task"
             }, enabled = createTitle.isNotBlank()) {
-                focus.clearFocus()
-                publish(draft.copy(title = createTitle))
-                onCreate()
+                create()
             }
         }
     }
@@ -305,16 +325,16 @@ internal fun TaskFieldsSheet(
                 extra = {
                     if (error != null) {
                         Text(error, color = colors.error)
-                        TextButton(onClick = onRetrySave, enabled = !saving) { Text("Retry save") }
+                        TextButton(onClick = if (creating) ::create else onRetrySave, enabled = !saving) { Text("Retry save") }
                     }
                 },
                 query = search,
                 onQueryChange = { search = it },
                 selectedTypeId = draft.taskTypeId.takeUnless { id -> taskTypes.find { it.id == id }?.name == "unspecified" },
-                onChoose = { commit(edited.copy(taskTypeId = it.id, pendingTypePath = null)) },
+                onChoose = { commit(edited.copy(taskTypeId = it.id, typeCleared = false, pendingTypePath = null)) },
                 onCreate = { if (creating) commit(edited.copy(taskTypeId = null, typeCleared = false, pendingTypePath = it)) else onCreateTaskType(it) },
                 allowUnset = true,
-                onUnset = { commit(edited.copy(taskTypeId = null, typeCleared = creating, pendingTypePath = null)) },
+                onUnset = { commit(edited.copy(taskTypeId = null, typeCleared = true, pendingTypePath = null)) },
             )
         } else ModalBottomSheet(onDismissRequest = ::dismissField,
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
@@ -632,7 +652,7 @@ private fun TaskScheduleEditor(draft: TaskDetailDraft, reminder: Boolean, timezo
     val date = scheduleDate(draft, reminder)
     val time = scheduleTime(draft, reminder)
     fun setDate(value: LocalDate) {
-        if (reminder && date == null && !notificationsAllowed) requestPermission()
+        if (reminder && date == null && !notificationsAllowed && !BuildConfig.MULTI_USER) requestPermission()
         onChange(withScheduleDate(draft, reminder, value, suggestedReminderStart(java.time.Instant.now(), ZoneId.of(timezone))))
     }
     var pickingTime by remember { mutableStateOf(false) }
@@ -642,6 +662,10 @@ private fun TaskScheduleEditor(draft: TaskDetailDraft, reminder: Boolean, timezo
         initial = time ?: LocalTime.of(if (reminder) 9 else 17, 0),
         subtitle = date?.format(scheduleDateFormat),
         chips = TaskTimeChips,
+        problem = { picked ->
+            if (!reminder && date != null && deadlineInstant(date.atTime(picked), ZoneId.of(timezone)) == null)
+                "Time unavailable" else null
+        },
         onConfirm = { picked -> pickingTime = false; onChange(withScheduleTime(draft, reminder, picked)) },
         onDismiss = { pickingTime = false },
     )
@@ -668,5 +692,5 @@ private fun TaskScheduleEditor(draft: TaskDetailDraft, reminder: Boolean, timezo
         Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (reminder) "Clear reminder" else "Clear deadline")
     }
     Text(timezone, color = TimeboxTheme.colors.onVariant, fontSize = 12.sp)
-    if (reminder && !notificationsAllowed) Text("Reminders are saved, but notifications are disabled on this device.", color = TimeboxTheme.colors.error)
+    if (reminder && !notificationsAllowed) Text(if (BuildConfig.MULTI_USER) "System alerts are off. In-app reminders are available in Notifications." else "Reminders are saved, but notifications are disabled on this device.", color = TimeboxTheme.colors.error)
 }

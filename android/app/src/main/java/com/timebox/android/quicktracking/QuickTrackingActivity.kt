@@ -24,7 +24,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import android.net.Uri
 import androidx.activity.SystemBarStyle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,6 +40,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.timebox.android.AccountPlanner
 import com.timebox.android.BuildConfig
+import com.timebox.android.SystemSetting
+import com.timebox.android.openSystemSetting
+import com.timebox.android.tryLaunchExternal
 import com.timebox.android.auth.AccountAuthState
 import com.timebox.android.data.AppPreferences
 import com.timebox.android.R
@@ -67,7 +69,7 @@ class QuickTrackingActivity : ComponentActivity() {
     private var source = "assistant"
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (typing || !::tracking.isInitialized || isFinishing || planner?.lease?.active == false) return@registerForActivityResult
-        if (!granted) { speech.status = "Microphone permission is off."; speech.settings = appSettingsIntent(); tracking.captureFailed(speech.status!!, source) }
+        if (!granted) microphoneUnavailable("Microphone permission is off.")
         else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) requestListen()
     }
     private val assistantRole = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { updateRole() }
@@ -150,6 +152,7 @@ class QuickTrackingActivity : ComponentActivity() {
         setContent {
             val settings by deviceSettings.collectAsState(AppSettings("", "", null))
             val capture by tracking.state.collectAsState()
+            var pickingType by remember(capture.typeOffer?.requestId) { mutableStateOf(false) }
             var inspectingSteps by remember(capture.saved) { mutableStateOf(false) }
             val preview by tracking.preview.collectAsState()
             val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -173,7 +176,11 @@ class QuickTrackingActivity : ComponentActivity() {
                             }
                             else if (tracking.replaceCurrent()) requestListen()
                         },
-                        onSettings = { speech.settings?.let { startActivity(it) } },
+                        onSettings = {
+                            speech.settings?.let { setting ->
+                                if (!openSystemSetting(setting)) speech.status = setting.unavailable
+                            }
+                        },
                         onSpeakAgain = { if (tracking.replaceCurrent()) requestListen() },
                         typing = typing,
                         onType = ::typeActivity,
@@ -183,10 +190,16 @@ class QuickTrackingActivity : ComponentActivity() {
                         },
                         onSubmitText = { tracking.submit(it, source) },
                         onUndo = tracking::undo,
+                        onChangeType = { unlockDevice { deviceLocked = false; pickingType = true } },
                         onAssistant = { capture.assistantRequest?.let(::unlockAssistant) },
                         onStop = tracking::stop,
                         onExpand = { inspectingSteps = it },
                         onReview = if (confirmation != null && deviceLocked) ({ unlockDevice { deviceLocked = false } }) else null)
+                    if (pickingType && !deviceLocked) capture.typeOffer?.let { offer ->
+                        QuickTypePicker(offer, capture.busy, capture.typeError, { pickingType = false }) { choice ->
+                            if (!getSystemService(KeyguardManager::class.java).isDeviceLocked) tracking.changeType(offer, choice)
+                        }
+                    }
                     if (confirmation != null && !deviceLocked && lifecycleState == Lifecycle.State.RESUMED) {
                         QuickConfirmationDialog(confirmation, capture.busy,
                             onConfirm = {
@@ -224,8 +237,8 @@ class QuickTrackingActivity : ComponentActivity() {
                     }
                 }
             }
-            LaunchedEffect(capture.saved, capture.undoId, capture.busy, setup, inspectingSteps) {
-                if (capture.saved && !capture.busy && !setup && !inspectingSteps) {
+            LaunchedEffect(capture.saved, capture.undoId, capture.busy, setup, inspectingSteps, pickingType) {
+                if (capture.saved && !capture.busy && !setup && !inspectingSteps && !pickingType) {
                     delay(if (speech.notice == null && capture.undoId == null && capture.steps.isEmpty()) 900 else tracking.undoTimeoutMillis)
                     finish()
                 }
@@ -294,10 +307,16 @@ class QuickTrackingActivity : ComponentActivity() {
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) speech.listen(source)
         else if (getSystemService(KeyguardManager::class.java).isDeviceLocked) {
-            speech.status = "Unlock your phone to enable microphone access."
-            speech.settings = appSettingsIntent()
-            tracking.captureFailed(speech.status!!, source)
-        } else permission.launch(Manifest.permission.RECORD_AUDIO)
+            microphoneUnavailable("Unlock your phone to enable microphone access.")
+        } else if (!tryLaunchExternal { permission.launch(Manifest.permission.RECORD_AUDIO) }) {
+            microphoneUnavailable("Allow microphone access in Flow app settings.")
+        }
+    }
+
+    private fun microphoneUnavailable(message: String) {
+        speech.status = message
+        speech.settings = SystemSetting.AppDetails
+        tracking.captureFailed(message, source)
     }
 
     private fun unlockAssistant(request: VoiceAssistantRequest) {
@@ -329,7 +348,9 @@ class QuickTrackingActivity : ComponentActivity() {
     }
     private fun chooseAssistant() {
         // ASSISTANT is available but not requestable on Android 36; Settings owns selection.
-        assistantRole.launch(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        if (!openSystemSetting(SystemSetting.Assistant) { assistantRole.launch(it) }) {
+            speech.status = SystemSetting.Assistant.unavailable
+        }
     }
     private fun addTile() {
         if (Build.VERSION.SDK_INT >= 33) getSystemService(StatusBarManager::class.java).requestAddTileService(
@@ -337,7 +358,6 @@ class QuickTrackingActivity : ComponentActivity() {
         ) { result -> speech.status = if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED || result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) "Tile is available in Quick Settings." else "Tile was not added. You can add Track activity from Quick Settings → Edit." }
         else speech.status = "Open Quick Settings → Edit, then drag Track activity into your tiles."
     }
-    private fun appSettingsIntent() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
 }
 
 @Composable

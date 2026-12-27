@@ -113,10 +113,11 @@ struct AssistantDockButton: View {
 
     var body: some View {
         Button(action: open) {
-            Image(systemName: sending ? "ellipsis" : "mic.fill")
+            Image(systemName: "mic.fill")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(Color.ink).frame(width: 60, height: 60)
                 .dockMaterial(in: Circle()).contentShape(Circle())
+                .overlay { if sending { Circle().trim(from: 0.08, to: 0.92).stroke(Color.planned, lineWidth: 2) } }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open Assistant").accessibilityIdentifier("assistant.open")
@@ -180,7 +181,7 @@ struct ShortcutEditor: View {
                     }
                 }
                 .onMove { offsets, target in draft.drop(from: offsets, to: target) }
-                Button { draft = ShortcutLayout() } label: {
+                Button { draft = ShortcutLayout().workoutsEnabled((draft.pinned + draft.more + draft.hidden).contains(.workouts)) } label: {
                     Text("Restore defaults").font(.timeboxBody(14, weight: .medium))
                         .padding(.horizontal, 12).frame(minHeight: 48).contentShape(Rectangle())
                 }
