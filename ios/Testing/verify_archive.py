@@ -33,8 +33,8 @@ def inspect_archive(archive):
     info = plistlib.loads((app / "Info.plist").read_bytes())
     extension = plistlib.loads((control / "Info.plist").read_bytes())
     report = plistlib.loads((activity / "Info.plist").read_bytes())
-    require(report["CFBundleIdentifier"] == "com.timebox.ios.activity", "App Activity identifier")
-    require(report["TimeboxActivityGroup"] == info["TimeboxActivityGroup"] == "group.com.timebox.ios.activity",
+    require(report["CFBundleIdentifier"] == "com.caiuschew.flow.activity", "App Activity identifier")
+    require(report["TimeboxActivityGroup"] == info["TimeboxActivityGroup"] == "group.com.caiuschew.flow.activity",
             "matching Beta App Activity group")
     for name in ("Timebox", "ActivityReport"):
         entitlements = plistlib.loads((ROOT / f"ios/Config/{name}.entitlements").read_bytes())
@@ -44,7 +44,7 @@ def inspect_archive(archive):
     require(report["EXAppExtensionAttributes"]["EXExtensionPointIdentifier"]
             == "com.apple.deviceactivityui.report-extension", "App Activity report")
     subprocess.run(["xcrun", "lipo", "-verify_arch", "arm64", str(activity / report["CFBundleExecutable"])], check=True)
-    for bundle, metadata, identifier in ((app, info, "com.timebox.ios"), (control, extension, "com.timebox.ios.controls")):
+    for bundle, metadata, identifier in ((app, info, "com.caiuschew.flow"), (control, extension, "com.caiuschew.flow.controls")):
         require(metadata["CFBundleIdentifier"] == identifier, identifier)
         require(metadata["MinimumOSVersion"] == "18.0" and metadata["UIDeviceFamily"] == [1], "iPhone deployment")
         require(metadata["CFBundleVersion"] == info["CFBundleVersion"], "matching build numbers")

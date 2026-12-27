@@ -121,7 +121,7 @@ class StagingTests(unittest.TestCase):
             (app / "Info.plist").write_bytes(plistlib.dumps({**info, **change}))
             self.run_cli(EXAMPLE, "--check-app", app, succeeds=False)
         (app / "Info.plist").write_bytes(plistlib.dumps(info))
-        extension["CFBundleIdentifier"] = "com.timebox.ios.controls"
+        extension["CFBundleIdentifier"] = "com.caiuschew.flow.controls"
         (control / "Info.plist").write_bytes(plistlib.dumps(extension))
         self.run_cli(EXAMPLE, "--check-app", app, succeeds=False)
 

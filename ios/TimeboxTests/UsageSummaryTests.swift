@@ -8,7 +8,7 @@ struct UsageSummaryTests {
         let start = Date(timeIntervalSince1970: 0)
         let hour = DateInterval(start: start, duration: 3600)
         var summary = UsageSummary<String>(window: hour, excludedTokens: ["known-token"])
-        for id in ["com.timebox.ios", "com.timebox.ios.dev", "com.timebox.ios.review"] {
+        for id in ["com.caiuschew.flow", "com.timebox.ios", "com.timebox.ios.dev", "com.timebox.ios.review"] {
             summary.record("token-\(id)", bundleID: id, at: start, duration: 120, pickups: 2)
             summary.record("token-\(id)", at: start, duration: 60, pickups: 1)
         }
@@ -42,7 +42,7 @@ struct UsageSummaryTests {
     }
 
     @Test(arguments: [
-        "com.timebox.ios", "com.apple.Preferences", "com.apple.springboard", "com.apple.Spotlight",
+        "com.caiuschew.flow", "com.timebox.ios", "com.apple.Preferences", "com.apple.springboard", "com.apple.Spotlight",
         "com.apple.SleepLockScreen", "com.apple.UIKit.OverlayUI"
     ])
     func excludedAppsAlsoLoseEarlierAndLaterOpaqueSegments(bundleID: String) {

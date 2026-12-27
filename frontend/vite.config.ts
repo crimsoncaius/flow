@@ -19,6 +19,17 @@ function hostedAccounts(mode: string, env: Record<string, string>): Plugin {
   return {
     name: 'timebox-app-links',
     generateBundle() {
+      if (process.env.VERCEL_ENV === 'production' && packageName === 'com.timebox.android') {
+        this.emitFile({
+          type: 'asset', fileName: '.well-known/apple-app-site-association',
+          source: JSON.stringify({
+            applinks: { details: [{
+              appIDs: ['466X24DV85.com.caiuschew.flow'],
+              components: [{ '/': '/callback/*' }],
+            }] },
+          }),
+        })
+      }
       this.emitFile({
         type: 'asset', fileName: '.well-known/assetlinks.json',
         source: JSON.stringify([{

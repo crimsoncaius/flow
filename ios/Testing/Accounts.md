@@ -12,7 +12,7 @@ The [Xcode project](../Timebox.xcodeproj/project.pbxproj) targets iPhone on iOS 
 | --- | --- | --- | --- |
 | TimeboxDev | `com.timebox.ios.dev` | `com.timebox.ios.dev.controls` | Simulator only. Alice, Bob and New User connect to `http://127.0.0.1:18056`. Set the launch environment variable `TIMEBOX_DEV_PORT` to match a different fixture port. |
 | TimeboxReview | `com.timebox.ios.review` | `com.timebox.ios.review.controls` | Isolated HTTPS staging with invited Google accounts. |
-| TimeboxBeta | `com.timebox.ios` | `com.timebox.ios.controls` | Separately configured hosted deployment. No Dev sign-in path. |
+| TimeboxBeta | `com.caiuschew.flow` | `com.caiuschew.flow.controls` | Separately configured hosted deployment. No Dev sign-in path. |
 
 Configure the following user-defined Xcode build settings for each hosted configuration. [Info.plist](../Config/Info.plist) expands these settings during the build. Changing launch environment variables will not configure a hosted binary. Unconfigured builds keep admission closed.
 
@@ -30,6 +30,8 @@ The example domains are placeholders. See [platform readiness](../../docs/ios/pl
 ## Verify each browser flow separately
 
 ### Flow sign-in and account controls
+
+For Beta, the production Vercel accounts build with the production Android package emits the association for `466X24DV85.com.caiuschew.flow`. Verify the callback host returns JSON directly with HTTP 200 before testing sign-in. Preview builds omit this association.
 
 1. Configure the [account deployment](../../docs/account-rollout.md), Google provider in Supabase, matching project and invitation. Serve the association file at `https://<callback-host>/.well-known/apple-app-site-association` for the signed app's application identifier and `/callback/*` path. Allow `https://<callback-host>/callback/*` in the corresponding Supabase redirect list. The device entitlement is `applinks:<callback-host>`.
 2. Check Google sign-in cancellation, a cold return, an incorrect nonce and a duplicate return. Leave the browser without finishing sign-in and verify expiry after ten minutes, including on return to the foreground. The app consumes the saved PKCE attempt before exchanging a code. Only a successful `POST /auth/session` may open the verified account. Reopen while offline, reconnect, rotate the refresh token and repeat with another invited account. The old user's planner must stay closed.

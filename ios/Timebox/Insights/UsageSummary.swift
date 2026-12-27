@@ -13,7 +13,7 @@ enum UsageSurface: String {
 enum UsageExclusions {
     static let bundleIDs: Set<String> = [
         // The report runs in its own .activity bundle. Match the host apps from Config/*.xcconfig.
-        "com.timebox.ios", "com.timebox.ios.review", "com.timebox.ios.dev",
+        "com.caiuschew.flow", "com.timebox.ios", "com.timebox.ios.review", "com.timebox.ios.dev",
         // Exact IDs from the iOS runtime. Other Apple apps still count.
         "com.apple.Preferences", "com.apple.springboard", "com.apple.Spotlight",
         "com.apple.SleepLockScreen", "com.apple.UIKit.OverlayUI"

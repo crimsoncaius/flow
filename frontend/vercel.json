@@ -2,6 +2,10 @@
   "buildCommand": "npm run build:accounts",
   "headers": [
     {
+      "source": "/.well-known/apple-app-site-association",
+      "headers": [{ "key": "Content-Type", "value": "application/json" }]
+    },
+    {
       "source": "/(.*)",
       "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }]
     }

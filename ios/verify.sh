@@ -18,7 +18,7 @@ swift test --package-path TimeboxCore
 for variant in Review Beta Dev; do
     case "$variant" in
         Review) identifier=com.timebox.ios.review ;;
-        Beta) identifier=com.timebox.ios ;;
+        Beta) identifier=com.caiuschew.flow ;;
         Dev) identifier=com.timebox.ios.dev ;;
     esac
     args=(-project "$project" -scheme "Timebox$variant" -derivedDataPath "$derived"
