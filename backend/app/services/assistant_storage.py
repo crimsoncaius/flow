@@ -452,8 +452,10 @@ def close(key):
 
 
 def recover_interrupted():
-    """Worker startup: interrupt runs no live worker owns, preserving captured
-    output and never resuming generation. Other workers' leased runs continue."""
+    """Settle abandoned work on startup and during account maintenance.
+
+    Preserve captured output and live leases without resuming generation.
+    """
     from app.services.assistant_task_operations import transaction
     with transaction(engine=get_engine()) as db:
         from app.models.assistant import AssistantTaskProposal
@@ -466,8 +468,11 @@ def recover_interrupted():
             transition(proposal, "invalid")
         db.execute(update(AssistantAttempt).where(
             AssistantAttempt.tracking_mode == "review_later",
+            AssistantAttempt.status == "completed",
+            # Review later applies to plain answers too. Looking up the action
+            # excludes both SQL NULL and JSON null when no write was proposed.
+            AssistantAttempt.tracking_proposal["action"].as_string().is_not(None),
             AssistantAttempt.tracking_result.is_(None),
-            AssistantAttempt.status != "running",
             or_(AssistantAttempt.lease_expires_at.is_(None), AssistantAttempt.lease_expires_at <= now),
         ).values(tracking_result={"status": "not_recorded", "message": "The backend restarted before tracking was saved. No activity was recorded by this request."}))
         db.commit()

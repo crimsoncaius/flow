@@ -73,6 +73,36 @@ def ref(row):
     return assistant.NotificationReference(id=row["id"], version=row["version"])
 
 
+def test_recovery_preserves_read_answer_without_tracking_proposal(client, chat, monkeypatch):
+    async def respond(*args, **kwargs):
+        yield "text_delta", {"text": "Saved reply"}
+
+    monkeypatch.setattr(assistant, "agent_events", respond)
+    run = str(uuid4())
+    client.post(
+        f"/assistant/conversations/{chat}/messages",
+        json={"run_id": run, "message": "Reply only", "background_v1": True, "tracking_mode": "review_later"},
+    ).raise_for_status()
+    (row,) = inbox.snapshot()["items"]
+    assert row["status"] == "completed" and row["detail"] == "Saved reply"
+    inbox.act("read", [ref(row)], None, None, None)
+    (read,) = inbox.snapshot()["items"]
+    assert read["read_at"] and not read["unread"]
+    with Session(get_engine()) as db:
+        attempt = db.scalar(select(AssistantAttempt).where(AssistantAttempt.run_id == run))
+        assert attempt.tracking_mode == "review_later" and attempt.tracking_proposal is None
+        attempt.lease_expires_at = utc_now() - dt.timedelta(seconds=1)
+        db.commit()
+
+    assistant_storage.recover_interrupted()
+
+    (after,) = inbox.snapshot()["items"]
+    assert after["section"] == "recent" and after["status"] == "completed"
+    assert after["detail"] == "Saved reply"
+    assert ref(after) == ref(read)
+    assert after["read_at"] == read["read_at"] and not after["unread"]
+
+
 def test_delivery_and_read_are_distinct_and_clear_preserves_pending_and_planner(client, chat):
     result = create(chat, "Don't notify me")
     ask = create(chat, "Plan lunch", ask={"prompt": "When?", "kind": "time"})
