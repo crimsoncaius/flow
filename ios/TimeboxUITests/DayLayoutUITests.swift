@@ -105,6 +105,7 @@ final class DayLayoutUITests: XCTestCase {
         tap("day.display")
         let reset = app.buttons["day.resetZoom"]
         XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches["Untracked time"].exists)
         XCTAssertFalse(reset.isEnabled)
         XCTAssertTrue(app.buttons["Done"].isHittable)
         XCTAssertFalse(app.switches["day.showList"].exists)
@@ -114,6 +115,7 @@ final class DayLayoutUITests: XCTestCase {
         list.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.5)).tap()
         tap("Done")
         XCTAssertTrue(app.scrollViews["day.blockList"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Log untracked time")).firstMatch.exists)
         let plan = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Draft weekly plan,")).firstMatch
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
         let before = plan.label

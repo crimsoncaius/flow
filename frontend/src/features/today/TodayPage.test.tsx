@@ -742,7 +742,7 @@ describe('TodayPage inspector rail', () => {
     ]))
   })
 
-  it('prefills a short Untracked Gap and records its exact bounds', async () => {
+  it('leaves gaps between Actual Blocks empty before and after planning', async () => {
     const fallbackFetch = globalThis.fetch
     const start = '2026-06-01T08:30:20.123Z'
     const end = '2026-06-01T08:45:52.456Z'
@@ -757,18 +757,12 @@ describe('TodayPage inspector rail', () => {
       ] }) : fallbackFetch(input, init))
     const user = userEvent.setup()
     render(<MemoryRouter initialEntries={['/day/2026-06-01']}><Routes><Route path="/day/:date" element={<TodayPage />} /></Routes></MemoryRouter>)
-    const gapName = { name: 'Log untracked time, 8:30 – 8:45am, 15m' }
-    await user.click(await screen.findByRole('button', { name: 'Plan mode' }))
-    expect(screen.queryByRole('button', gapName)).not.toBeInTheDocument()
+    const plan = await screen.findByRole('button', { name: 'Plan mode' })
+    expect(screen.queryByText(/untracked/i)).not.toBeInTheDocument()
+    await user.click(plan)
     await user.click(screen.getByRole('button', { name: 'Cancel planning' }))
-    await user.click(screen.getByRole('button', gapName))
-    const form = within(screen.getByRole('form', { name: 'Add Actual Block' }))
-    expect(form.getByLabelText('Start time')).toHaveValue('08:30')
-    expect(form.getByLabelText('End time')).toHaveValue('08:45')
+    expect(screen.queryByRole('button', { name: /Log untracked time/ })).not.toBeInTheDocument()
     expect(activityFake.correct).not.toHaveBeenCalled()
-    await user.click(form.getByRole('button', { name: 'Create block' }))
-    expect(activityFake.correct).toHaveBeenCalledWith('add', null, expect.objectContaining({ start_at: start, end_at: end }))
-    expect(screen.queryByRole('form', { name: 'Add Actual Block' })).not.toBeInTheDocument()
   })
 
   it('explains future Actual placement without creating a block and still allows Planned drafts', async () => {

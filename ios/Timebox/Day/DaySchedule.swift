@@ -9,7 +9,6 @@ struct DaySchedule: View {
     let now: Date
     let items: [DayItem]
     @Binding var scale: Double
-    let showGaps: Bool
     let showApps: Bool
     let showAppHour: (DateInterval) -> Void
     let listMode: Bool
@@ -494,47 +493,9 @@ struct DaySchedule: View {
             }
     }
 
-    private func untracked(_ gap: DateInterval) -> some View {
-        let height = gap.duration * hour / 3600
-        let short = gap.duration <= 30 * 60
-        return HStack(spacing: 3) {
-            if height >= 17 {
-                Text("\(DayAxis.length(gap.duration)) untracked")
-                    .font(.timeboxBody(11)).foregroundStyle(Color.muted)
-                    .lineLimit(showApps && height >= 32 ? 2 : 1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-                if short {
-                    Text("Log").font(.timeboxBody(12, weight: .semibold)).foregroundStyle(Color.actual)
-                }
-            } else {
-                // Keep the tap area without letting text spill onto an adjacent block.
-                Color.clear
-            }
-        }
-        .padding(.horizontal, 8).padding(.top, short ? 0 : 5)
-        .frame(height: height, alignment: short ? .center : .top)
-        .clipped().contentShape(Rectangle())
-        .onTapGesture { point in
-            guard acceptsTap else { return }
-            model.tracking.showGap(gap, at: gap.start.addingTimeInterval(point.y * 3600 / hour))
-        }
-        .offset(y: y(gap.start))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Log untracked time, \(axis.spokenRange(gap, on: selected))")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { model.tracking.showGap(gap, at: gap.start) }
-    }
-
     private func lane(_ actual: Bool) -> some View {
         ZStack(alignment: .topLeading) {
             Color.clear.allowsHitTesting(false)
-            if actual && showGaps {
-                ForEach(axis.neighbors(date), id: \.self) { day in
-                    ForEach(model.tracking.gaps(on: day), id: \.start) { gap in
-                        untracked(gap)
-                    }
-                }
-            }
             ForEach((items + [draft].compactMap { $0 }).filter { $0.actual == actual }) { item in
                 let active = item.id == drag?.item.id
                 let span = active ? drag?.interval ?? item.interval : item.interval
@@ -728,14 +689,6 @@ struct DaySchedule: View {
         }
         .frame(minHeight: 44).id(id + ".add")
         .accessibilityIdentifier("day.\(id).add")
-        if actual && showGaps {
-            ForEach(model.tracking.gaps(on: date), id: \.start) { gap in
-                Button("Log untracked time, \(axis.range(gap))") { model.tracking.showGap(gap, at: gap.start) }
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Log untracked time, \(axis.spokenRange(gap, on: date))")
-                    .id("gap.\(gap.start.timeIntervalSinceReferenceDate)")
-            }
-        }
     }
 }
 

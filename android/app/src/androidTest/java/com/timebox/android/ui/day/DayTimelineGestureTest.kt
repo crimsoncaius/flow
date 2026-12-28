@@ -149,6 +149,20 @@ class DayTimelineGestureTest {
     }
 
     @Test
+    fun actualLaneLeavesGapsEmptyBetweenBlocksAndAfterTheLastBlock() {
+        val date = LocalDate.of(2026, 8, 20)
+        val base = stateWithBlock(date, lane = Lane.Actual, serverNowMinute = 720)
+        val day = base.day!!
+        val second = day.blocks.single().copy(id = 8, startMinute = 624, endMinute = 660)
+        val page = base.page(date).copy(day = day.copy(blocks = day.blocks + second))
+        setDayContent(base.copy(pages = base.pages + (date to page)), RecordingHaptics())
+        compose.onNodeWithTag("day-block-7").assertExists()
+        compose.onNodeWithTag("day-block-8").assertExists()
+        compose.onNodeWithTag("untracked-gap-600").assertDoesNotExist()
+        compose.onNodeWithTag("untracked-gap-660").assertDoesNotExist()
+    }
+
+    @Test
     fun savedActualBlockAcceptsDistantGap() {
         val date = LocalDate.of(2026, 8, 20)
         val base = stateWithBlock(date, lane = Lane.Actual, serverNowMinute = 1200)
@@ -599,7 +613,7 @@ class DayTimelineGestureTest {
                 // A ten-minute block needs zoom before it exposes resize handles.
                 CompositionLocalProvider(LocalTimelineZoom provides TimelineZoom(3f)) {
                     DayColumn(state, landing = null, onReadingDateChange = {}, onRetry = {}, onTapSlot = { _, _, _ -> },
-                        onSelectBlock = {}, onLogGap = null,
+                        onSelectBlock = {},
                         onCommitMove = { ref, span -> committedMove = Triple(ref.id, span.start - columnMinute(ref.date, 0), span.end - columnMinute(ref.date, 0)) })
                 }
             }

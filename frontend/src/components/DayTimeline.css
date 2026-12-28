@@ -198,20 +198,3 @@
     pointer-events: auto;
   }
 }
-
-.day-untracked-gap {
-  --gap-hatch: rgb(115 125 136 / .08);
-  background: repeating-linear-gradient(135deg, var(--gap-hatch) 0 3px, transparent 3px 9px);
-}
-
-.dark .day-untracked-gap {
-  --gap-hatch: rgb(210 215 196 / .08);
-}
-
-.day-untracked-gap:hover, .day-untracked-gap:focus-visible {
-  --gap-hatch: rgb(13 107 99 / .13);
-}
-
-.dark .day-untracked-gap:hover, .dark .day-untracked-gap:focus-visible {
-  --gap-hatch: rgb(125 211 200 / .13);
-}

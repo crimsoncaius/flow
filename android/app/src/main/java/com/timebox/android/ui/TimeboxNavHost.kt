@@ -244,7 +244,6 @@ private fun NavGraphBuilder.dayRoute(dependencies: TimeboxNavigationDependencies
                     onReadingDateChange = dayViewModel::showDate,
                     onRetry = dayViewModel::retryPage,
                     onTapSlot = dayViewModel::startDraft,
-                    onLogGap = dayViewModel::startActualDraft,
                     onAppActivityOpened = dayViewModel::consumeAppActivityRequest,
                     onSelectBlock = dayViewModel::selectBlock,
                     onCommitMove = dayViewModel::moveBlock,

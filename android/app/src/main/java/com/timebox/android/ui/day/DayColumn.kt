@@ -147,7 +147,6 @@ internal fun DayColumn(
     onTapSlot: (LocalDate, Lane, Int) -> Unit,
     onSelectBlock: (BlockRef) -> Unit,
     onCommitMove: (BlockRef, ColumnSpan) -> Unit,
-    onLogGap: ((LocalDate, Int, Int) -> Unit)?,
     appLane: DayUsage? = null,
 ) {
     val density = LocalDensity.current
@@ -367,7 +366,6 @@ internal fun DayColumn(
                         onBlockDrag = { event -> if (interactive || event !is BlockDragEvent.Start) onBlockDrag(date, event) },
                         heldBlockId = held?.block?.id,
                         holdsDrag = held?.ref?.date == date,
-                        onLogGap = onLogGap?.let { log -> { start: Int, end: Int -> if (interactive) log(date, start, end) } },
                         onPlacementError = { placementFailure = it },
                     )
                 }
@@ -429,7 +427,6 @@ private fun DayColumnItem(
     onBlockDrag: (BlockDragEvent) -> Unit,
     heldBlockId: Int?,
     holdsDrag: Boolean,
-    onLogGap: ((Int, Int) -> Unit)?,
     onPlacementError: (String) -> Unit,
 ) {
     // The drag's gesture lives in this date's card, so the date stays composed while the drag carries the block away.
@@ -479,7 +476,6 @@ private fun DayColumnItem(
                     onBlockDrag = onBlockDrag,
                     heldBlockId = heldBlockId,
                     onPlacementError = onPlacementError,
-                    onLogGap = onLogGap,
                 )
             }
         }

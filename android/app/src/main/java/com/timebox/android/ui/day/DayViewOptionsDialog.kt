@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -27,13 +26,11 @@ import com.timebox.android.ui.theme.TimeboxTheme
 internal fun DayViewOptionsDialog(
     calendar: Boolean,
     tracking: Boolean,
-    untrackedGaps: Boolean,
     appActivity: Boolean,
     zoomScale: Float,
     onResetZoom: () -> Unit,
     onCalendar: (Boolean) -> Unit,
     onTracking: (Boolean) -> Unit,
-    onUntrackedGaps: (Boolean) -> Unit,
     onAppActivity: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -52,8 +49,6 @@ internal fun DayViewOptionsDialog(
                     VisibilityRow("Week strip", Icons.Outlined.CalendarToday, calendar, onCalendar)
                     HorizontalDivider(color = colors.hairline)
                     VisibilityRow("Activity Tracking", Icons.Outlined.PlayArrow, tracking, onTracking)
-                    HorizontalDivider(color = colors.hairline)
-                    VisibilityRow("Untracked time", Icons.Outlined.Schedule, untrackedGaps, onUntrackedGaps)
                     HorizontalDivider(color = colors.hairline)
                     VisibilityRow("App Activity", Icons.Outlined.PhoneAndroid, appActivity, onAppActivity)
                     HorizontalDivider(color = colors.hairline)

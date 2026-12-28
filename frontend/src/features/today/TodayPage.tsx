@@ -14,7 +14,6 @@ import {
   PLANNED_LANE_DROP_ID,
   READY_TASK_DRAG_TYPE,
 } from '../../components/DayTimeline'
-import type { UntrackedGap } from '../../components/DayTimelineGaps'
 import { Layout } from '../../components/Layout'
 import { changedTimes, sameBlockTime, type BlockTimePatch } from '../../components/BlockTimeFieldsRange'
 import { TimeBlockInspectorContent } from '../../components/TimeBlockInspectorContent'
@@ -140,7 +139,7 @@ export function TodayPage() {
   const selectedBlockId = selectedBlockRef?.id ?? null
   // A draft owns one editor through time changes, creation and local ID reconciliation.
   const nextDraftId = useRef(0)
-  const [draft, setDraft] = useState<(BlockDraftPlacement & Partial<Pick<UntrackedGap, 'start_at' | 'end_at'>> & { draftId: number }) | null>(null)
+  const [draft, setDraft] = useState<(BlockDraftPlacement & { draftId: number }) | null>(null)
   const [inspectorDirty, setInspectorDirty] = useState(false)
   const [inspectorBusy, setInspectorBusy] = useState(false)
   const [inspectorIsRail, setInspectorIsRail] = useState(() => window.matchMedia?.('(min-width: 1280px)').matches ?? true)
@@ -481,19 +480,8 @@ export function TodayPage() {
   const onDraftTimeChange = useCallback((startMin: number, endMin: number) => {
     setDraft(d => d && {
       ...d, start_minute: startMin, end_minute: endMin,
-      start_at: startMin === d.start_minute ? d.start_at : undefined,
-      end_at: endMin === d.end_minute ? d.end_at : undefined,
     })
   }, [])
-
-  const onLogGap = (gap: UntrackedGap) => {
-    if (!tryDiscardIfNeeded()) return
-    setError(null)
-    setInspectorDirty(false)
-    setSelectedBlockRef(null)
-    setDraft({ draftId: ++nextDraftId.current, lane: 'actual', ...gap })
-    requestAnimationFrame(() => inspectorRef.current?.focus({ preventScroll: true }))
-  }
 
   const selectReadyTask = useCallback((taskId: number | null) => {
     if (draft?.lane !== 'planned' && !tryDiscardIfNeeded()) return
@@ -518,7 +506,7 @@ export function TodayPage() {
       try {
         if (draft.lane === 'actual') {
           const repo = getActivityRepository()
-          if (!await repo.correct('add', null, { ...payload, task_id: draft.task_id ?? null, start_at: payload.start_at ?? draft.start_at ?? zonedLocalDateTimeToIso(localDateTimeAtMinute(date, draft.start_minute), day.meta.timezone), end_at: payload.end_at ?? draft.end_at ?? zonedLocalDateTimeToIso(localDateTimeAtMinute(date, draft.end_minute), day.meta.timezone) })) throw new Error(repo.state.error ?? 'Could not save correction')
+          if (!await repo.correct('add', null, { ...payload, task_id: draft.task_id ?? null, start_at: payload.start_at ?? zonedLocalDateTimeToIso(localDateTimeAtMinute(date, draft.start_minute), day.meta.timezone), end_at: payload.end_at ?? zonedLocalDateTimeToIso(localDateTimeAtMinute(date, draft.end_minute), day.meta.timezone) })) throw new Error(repo.state.error ?? 'Could not save correction')
           if (date !== currentDate.current || draft.draftId !== nextDraftId.current) return
           setDraft(null); setInspectorDirty(false); return
         }
@@ -1112,7 +1100,6 @@ export function TodayPage() {
                 selectedBlockLane={selectedBlockRef?.lane}
                 onLaneSlotClick={onLaneSlotClick}
                 onDraftTimeChange={onDraftTimeChange}
-                onLogGap={planMode || blockDragActive || needsElapsedDayView(day) ? undefined : onLogGap}
                 onPatchBlock={patchBlock}
                 onBlockClick={onBlockClick}
                 onBlockDragSessionChange={setBlockDragActive}

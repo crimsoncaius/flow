@@ -15,7 +15,6 @@ struct PlannerDayView: View {
     @ObservedObject private var authorization = AuthorizationCenter.shared
     @AppStorage("day.showAppActivity") private var showAppActivity = false
     @State private var previewApps: Bool
-    @AppStorage("day.showGaps") private var showGaps = true
     @AppStorage("day.listMode") private var listMode = false
     @State private var panel: Panel?
     @State private var confirmCancel = false
@@ -107,7 +106,7 @@ struct PlannerDayView: View {
             TimelineView(.periodic(from: .now, by: 30)) { _ in
                 let now = axis.clock.now
                 DaySchedule(model: model, date: $date, now: now, items: model.items(date, now: now),
-                            scale: $model.scale, showGaps: showGaps,
+                            scale: $model.scale,
                             showApps: (showAppActivity || previewApps) && authorization.authorizationStatus.allowsAppActivity,
                             showAppHour: { panel = .appHour($0) },
                             listMode: listMode, todayRequest: todayRequest,
@@ -387,7 +386,6 @@ struct PlannerDayView: View {
                 }.padding(.bottom, 18)
                 displayToggle("Week strip", icon: "calendar", value: $showWeek)
                 displayToggle("Activity Tracking", icon: "play", value: $showTracking)
-                displayToggle("Untracked time", icon: "clock", value: $showGaps)
                 AppActivityDayToggle(preview: $previewApps)
                     .frame(minHeight: 64)
                     .overlay(alignment: .bottom) { Color.hairline.frame(height: 1) }

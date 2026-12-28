@@ -478,7 +478,7 @@ class DayViewModel(
             _state.update { it.copy(message = "This time is no longer untracked.") }
             return
         }
-        startActualDraft(day.date, draft.startMinute, draft.endMinute, fromAppActivity = true)
+        startActualDraft(day.date, draft.startMinute, draft.endMinute)
     }
 
     fun goToDate(date: LocalDate, scrollToNow: Boolean = false) {
@@ -590,15 +590,11 @@ class DayViewModel(
         }
     }
 
-    /** Opens a new Actual Block prefilled with an Untracked Gap's times. */
-    fun startActualDraft(date: LocalDate, startMinute: Int, endMinute: Int) =
-        startActualDraft(date, startMinute, endMinute, fromAppActivity = false)
-
-    private fun startActualDraft(date: LocalDate, startMinute: Int, endMinute: Int, fromAppActivity: Boolean) {
+    private fun startActualDraft(date: LocalDate, startMinute: Int, endMinute: Int) {
         if (_state.value.saving || _state.value.page(date).day == null || endMinute <= startMinute) return
         _state.update { state ->
             state.copy(
-                draft = Draft(date, Lane.Actual, startMinute, endMinute, fromAppActivity = fromAppActivity),
+                draft = Draft(date, Lane.Actual, startMinute, endMinute, fromAppActivity = true),
                 selected = null,
                 nameInput = "",
                 noteInput = "",

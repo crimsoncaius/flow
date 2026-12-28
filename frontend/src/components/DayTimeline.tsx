@@ -20,7 +20,6 @@ import {
 } from '../lib/time'
 import { actualPlacementEnd, nearestBlockStart, NO_NEARBY_BLOCK_SPACE, blockRangeAvailable } from '../lib/blockPlacement'
 import { TimeBlockCard } from './TimeBlockCard'
-import { untrackedGaps, type UntrackedGap } from './DayTimelineGaps'
 
 export const READY_TASK_DRAG_TYPE = 'ready-to-plan-task'
 export const PLANNED_LANE_DROP_ID = 'day-planned-lane'
@@ -59,7 +58,6 @@ export const DayTimeline = forwardRef<
     savedBlocksReadOnly?: boolean
     planningDrafts?: TimelinePlanningDraft[]
     onPlanningDraftClick?: (id: number) => void
-    onLogGap?: (gap: UntrackedGap) => void
     onPlacementError?: (message: string) => void
   }
 >(function DayTimeline(
@@ -84,7 +82,6 @@ export const DayTimeline = forwardRef<
     savedBlocksReadOnly = false,
     planningDrafts,
     onPlanningDraftClick,
-    onLogGap,
     onPlacementError,
   },
   ref,
@@ -347,8 +344,6 @@ export const DayTimeline = forwardRef<
           visibleStartMin={visibleStartMin}
           visibleEndMin={visibleEndMin}
           placementEndMin={isTodayInTz ? Math.floor(nowMinuteOfDay) : actualPlacementEnd(day)}
-          gaps={onLogGap && !readOnly && !savedBlocksReadOnly ? untrackedGaps(day, todayInTz, currentInstant, nowMinuteOfDay) : undefined}
-          onLogGap={onLogGap}
           blocks={blocksFor('actual')}
           onPlacementError={onPlacementError}
           draft={draft?.lane === 'actual' ? draft : null}
@@ -635,8 +630,6 @@ function Lane({
   savedBlocksReadOnly = false,
   planningDrafts = [],
   onPlanningDraftClick,
-  gaps = [],
-  onLogGap,
   placementEndMin = visibleEndMin,
   onPlacementError,
 }: {
@@ -664,8 +657,6 @@ function Lane({
   savedBlocksReadOnly?: boolean
   planningDrafts?: TimelinePlanningDraft[]
   onPlanningDraftClick?: (id: number) => void
-  gaps?: UntrackedGap[]
-  onLogGap?: (gap: UntrackedGap) => void
   placementEndMin?: number
 }) {
   const { ref: dropRef, isDropTarget } = useDroppable({
@@ -748,17 +739,6 @@ function Lane({
             onDragSessionChange={onBlockDragSessionChange}
           />
         )
-      })}
-      {gaps.filter(gap => !draft || gap.start_minute >= draft.end_minute || gap.end_minute <= draft.start_minute).map(gap => {
-        const height = (gap.end_minute - gap.start_minute) / SLOT_MINUTES * slotHeightPx
-        const duration = formatBlockDuration((Date.parse(gap.end_at) - Date.parse(gap.start_at)) / 60_000)
-        return <button key={gap.start_at} type="button"
-          aria-label={`Log untracked time, ${formatTimeRangeGcal12(gap.start_minute, gap.end_minute)}, ${duration}`}
-          className="day-untracked-gap absolute inset-x-1 z-1 flex min-w-0 items-center justify-between gap-1 overflow-hidden rounded-md px-2 text-left text-[11px] leading-4 text-on-surface-variant focus-visible:outline-2 focus-visible:outline-actual"
-          style={{ top: (gap.start_minute - visibleStartMin) / SLOT_MINUTES * slotHeightPx, height }}
-          onClick={event => { event.stopPropagation(); onLogGap?.(gap) }}>
-          {height >= 18 && <><span className="truncate">{duration} untracked</span><span className="shrink-0 font-semibold text-actual dark:text-actual-dark">Log</span></>}
-        </button>
       })}
       {draft != null && (
         <DraftBlockOverlay

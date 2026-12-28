@@ -78,7 +78,6 @@ fun DayScreen(
     onRecordPlanned: () -> Unit = {},
     onCancelRecording: () -> Unit = {},
     onUndoRecording: () -> Unit = {},
-    onLogGap: (LocalDate, Int, Int) -> Unit = { _, _, _ -> },
     onAppActivityOpened: () -> Unit = {},
 ) {
     val accountReview = com.timebox.android.BuildConfig.MULTI_USER
@@ -142,7 +141,7 @@ fun DayScreen(
     }
     val zoom = rememberSaveable(saver = TimelineZoom.Saver) { TimelineZoom() }
     if (viewOpen) DayViewOptionsDialog(
-        calendar = calendarVisible, tracking = trackingVisible, untrackedGaps = visibility.untrackedGaps,
+        calendar = calendarVisible, tracking = trackingVisible,
         appActivity = appsVisible,
         onAppActivity = rememberAppLaneToggle {
             previewApps = false
@@ -150,7 +149,6 @@ fun DayScreen(
         },
         zoomScale = zoom.scale, onResetZoom = { zoom.reset() },
         onCalendar = { setVisible(com.timebox.android.data.DayViewSection.Calendar, it) }, onTracking = { setVisible(com.timebox.android.data.DayViewSection.Tracking, it) },
-        onUntrackedGaps = { setVisible(com.timebox.android.data.DayViewSection.UntrackedGaps, it) },
         onDismiss = { viewOpen = false },
     )
     BackHandler(enabled = state.isPlanningMode) {
@@ -229,7 +227,6 @@ fun DayScreen(
                         onTapSlot = onTapSlot,
                         onSelectBlock = onSelectBlock,
                         onCommitMove = onCommitMove,
-                        onLogGap = if (visibility.untrackedGaps) onLogGap else null,
                     )
                 }
             }
