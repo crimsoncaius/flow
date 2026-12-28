@@ -4,7 +4,7 @@ import asyncio
 import datetime
 import json
 import time
-from contextlib import nullcontext, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -304,9 +304,18 @@ class NotificationAction(BaseModel, extra="forbid"):
     run_id: UUID | None = None
 
 
+@contextmanager
+def notification_access():
+    try:
+        yield
+    except TimeoutError:
+        raise HTTPException(503, "Notifications are busy. Try again shortly.", headers={"Retry-After": "1"}) from None
+
+
 @router.get("/notifications")
 def notifications(request: Request):
-    return assistant_notifications.snapshot(origin(request), connected=True)
+    with notification_access():
+        return assistant_notifications.snapshot(origin(request), connected=True)
 
 
 def origin(request):
@@ -319,7 +328,8 @@ def origin(request):
 
 @router.post("/delivery")
 def delivery(body: assistant_delivery.DeviceChange):
-    return assistant_delivery.change(body)
+    with notification_access():
+        return assistant_delivery.change(body)
 
 
 @router.post("/notifications")
@@ -333,7 +343,8 @@ async def act_on_notifications(body: NotificationAction, request: Request):
 
 @router.get("/commands")
 def open_commands(request: Request):
-    return command_receipts.receipts(installation=origin(request))
+    with notification_access():
+        return command_receipts.receipts(installation=origin(request))
 
 
 @router.get("/commands/{run_id}")

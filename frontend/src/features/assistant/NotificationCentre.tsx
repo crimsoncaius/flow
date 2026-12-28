@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { fetchJson } from '../../lib/api/client'
 import { getActivityRepository } from '../activity/activityRepository'
@@ -62,6 +62,7 @@ export function NotificationCentre({ children }: { children: ReactNode }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const panel = useRef<HTMLElement>(null)
+  const refreshInbox = useRef<() => void>(undefined)
   const position = useRef(0)
   const open = !!location.state?.notifications && data?.enabled !== false
   const items = data?.items ?? []
@@ -76,27 +77,13 @@ export function NotificationCentre({ children }: { children: ReactNode }) {
     setOffline(false)
   }, [])
 
-  useEffect(
-    () =>
-      observeDelivery(async (tap) => {
-        try {
-          const latest = await fetchJson<Inbox>(path)
-          if (tap.binding !== storedDevice()?.binding) return
-          receive(latest)
-          const reminder = latest.links?.find((n) => n.id === tap.id && n.version === tap.version)
-          const pathToTarget = reminder && destination(reminder.targets[0])
-          if (pathToTarget) {
-            void navigate(pathToTarget)
-            return
-          }
-          setTap(tap)
-        } catch {
-          setOffline(true)
-          setTap({ ...tap, action: 'view' })
-        }
-      }),
-    [receive, navigate],
-  )
+  const openTap = useEffectEvent((tap: Tap, latest: Inbox) => {
+    if (tap.binding !== storedDevice()?.binding) return
+    const reminder = latest.links?.find((n) => n.id === tap.id && n.version === tap.version)
+    const target = reminder && destination(reminder.targets[0])
+    if (target) void navigate(target)
+    else setTap(tap)
+  })
   useEffect(() => {
     if (data?.enabled) reconcileSystem(data)
   }, [data])
@@ -105,29 +92,55 @@ export function NotificationCentre({ children }: { children: ReactNode }) {
     const controller = new AbortController()
     const { signal } = controller
     let timer: number
+    let pending: Tap | undefined
+    let loading = false
+    let again = false
     async function refresh() {
       clearTimeout(timer)
       if (signal.aborted || document.hidden) return
+      if (loading) {
+        again = true
+        return
+      }
+      loading = true
+      // Only a read started after the click can validate its version. Keep the
+      // click through a busy inbox, without competing with an in-flight poll.
+      const clicked = pending
       try {
         const response = await fetchJson<Inbox>(path, { signal })
-        if (!signal.aborted) receive(response)
+        if (signal.aborted) return
+        receive(response)
+        if (clicked && clicked === pending) {
+          pending = undefined
+          openTap(clicked, response)
+        }
       } catch {
         if (!signal.aborted) setOffline(true)
+        if (clicked && clicked === pending) pending = { ...clicked, action: 'view' }
+      } finally {
+        loading = false
       }
       if (!signal.aborted) {
-        clearTimeout(timer)
-        timer = window.setTimeout(refresh, 2300)
+        timer = window.setTimeout(refresh, again ? 0 : 2300)
+        again = false
       }
     }
+    refreshInbox.current = refresh
+    const stopDelivery = observeDelivery((tap) => {
+      pending = tap
+      void refresh()
+    })
     document.addEventListener('visibilitychange', refresh, { signal })
     window.addEventListener(commandsChanged, refresh, { signal })
     window.addEventListener('online', refresh, { signal })
     void refresh()
     return () => {
+      refreshInbox.current = undefined
+      stopDelivery?.()
       controller.abort()
       clearTimeout(timer)
     }
-  }, [receive, open])
+  }, [receive])
 
   const act: Act = useCallback(
     async (action, rows, message) => {
@@ -219,8 +232,11 @@ export function NotificationCentre({ children }: { children: ReactNode }) {
     setTap(undefined)
   }, [tap, data, open, act, location, navigate])
 
-  const toggle = () =>
-    open ? navigate(-1) : navigate(location, { state: { ...location.state, notifications: true } })
+  const toggle = () => {
+    if (open) return navigate(-1)
+    refreshInbox.current?.()
+    return navigate(location, { state: { ...location.state, notifications: true } })
+  }
   const bell =
     data?.enabled === false
       ? null

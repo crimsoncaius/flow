@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { fetchJson } from '../../lib/api/client'
+import { deviceFor } from '../../lib/notificationDevice'
 import { NotificationBell, NotificationCentre } from './NotificationCentre'
 import { refreshCommands } from './commands'
 import { destination, type Notice } from './notifications'
@@ -68,6 +69,49 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
   vi.clearAllMocks()
+  localStorage.removeItem('timebox:assistant:delivery')
+})
+
+it('opens a queued click once when registration stalls and the first inbox read times out', async () => {
+  vi.useFakeTimers()
+  const { binding } = deviceFor('local')
+  const serviceWorker = new EventTarget()
+  const active = {
+    scriptURL: 'https://example.org/assistant-push.js',
+    postMessage({ type }: { type: string }) {
+      if (type !== 'ready') return
+      const data = { type: 'tap', binding, id: second.id, version: second.version, action: 'view' }
+      const event = new MessageEvent('message', { data })
+      Object.defineProperty(event, 'source', { value: active })
+      serviceWorker.dispatchEvent(event)
+    },
+  }
+  const getRegistration = async () => ({ scope: 'https://example.org/assistant-delivery/', active })
+  vi.stubGlobal('navigator', { serviceWorker: Object.assign(serviceWorker, { getRegistration }) })
+  vi.stubGlobal('Notification', { permission: 'granted' })
+  vi.stubGlobal('PushManager', {})
+  const scroll = vi.mocked(HTMLElement.prototype.scrollIntoView)
+  let reads = 0
+  vi.mocked(fetchJson).mockImplementation(async path => {
+    if (path === '/assistant/delivery') return new Promise(() => {})
+    if (++reads <= 2) throw new Error('Busy')
+    return initial
+  })
+  await act(async () => {
+    render(
+      <MemoryRouter>
+        <NotificationCentre>
+          <Page />
+        </NotificationCentre>
+      </MemoryRouter>,
+    )
+  })
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+  expect(screen.getByRole('complementary', { name: 'Notifications' })).toBeVisible()
+  expect(scroll).toHaveBeenCalledOnce()
+  expect(scroll.mock.instances[0]).toHaveAttribute('data-notice', second.id)
+  expect(screen.queryByText(/notification changed/i)).not.toBeInTheDocument()
+  expect(actions().filter(a => a.action !== 'join')).toEqual([])
 })
 
 it('marks only rows visible for one second and cancels the timer on scroll', async () => {

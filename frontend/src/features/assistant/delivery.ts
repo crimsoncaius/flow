@@ -1,4 +1,4 @@
-import { fetchJson } from '../../lib/api/client'
+import { ApiHttpError, fetchJson } from '../../lib/api/client'
 import { deviceFor, pushScope, setAlertPreference, storedDevice } from '../../lib/notificationDevice'
 import { plannerSession } from '../../lib/plannerSession'
 import type { Inbox, Notice } from './notifications'
@@ -78,20 +78,39 @@ export function observeDelivery(tapped: (tap: Tap) => void) {
   const controller = new AbortController()
   const signal = controller.signal
   const active = () => !signal.aborted && binding === storedDevice()?.binding
-  async function visibility() {
-    if (!active()) return
+  let retry: number | undefined
+  let generation = 0
+  async function join(attempt: number, retryable: boolean) {
+    const current = () => active() && !document.hidden && attempt === generation
+    if (!current()) return
     try {
-      if (document.hidden) { await delivery('away'); return }
       const legacy = plannerSession() ? (await import('../settings/localReminders')).legacySchedules() : {}
-      if(!active()) return
-      const config = await delivery('join',legacy)
-      if (!active() || !supported()) return
+      if (!current()) return
+      const config = await delivery('join', legacy)
+      if (!current() || !supported()) return
       if (config.available && (config.subscribed || storedDevice()?.wantsAlerts)) {
-        await subscribePush(config, false)
+        await subscribePush(config, false).catch(() => {})
       }
-      const reg = await worker()
-      if (active()) reg?.active?.postMessage({ type: 'ready', binding })
-    } catch { /* No provider or permission never blocks the inbox. */ }
+    } catch (error) {
+      if (retryable && current() && (!(error instanceof ApiHttpError) || error.status >= 500)) {
+        retry = window.setTimeout(() => void join(attempt, false), 1000)
+      }
+    }
+  }
+  function visibility() {
+    clearTimeout(retry)
+    generation++
+    if (!active()) return
+    if (document.hidden) {
+      void delivery('away').catch(() => {})
+      return
+    }
+    // A click for this login may already be waiting in the worker. Receiving it
+    // must not depend on the network or on renewing the push subscription.
+    if (supported()) void worker().then(reg => {
+      if (active() && !document.hidden) reg?.active?.postMessage({ type: 'ready', binding })
+    }).catch(() => {})
+    void join(generation, true)
   }
   navigator.serviceWorker?.addEventListener('message', event => {
     if (!active() || event.data?.binding !== binding || !event.source || !('scriptURL' in event.source) ||
@@ -102,6 +121,9 @@ export function observeDelivery(tapped: (tap: Tap) => void) {
   document.addEventListener('visibilitychange', visibility, { signal })
   window.addEventListener('pagehide', () => { if (active()) void delivery('away').catch(() => {}) }, { signal })
   window.addEventListener('online', visibility, { signal })
-  void visibility()
-  return () => controller.abort()
+  visibility()
+  return () => {
+    clearTimeout(retry)
+    controller.abort()
+  }
 }

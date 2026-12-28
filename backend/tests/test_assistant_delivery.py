@@ -6,6 +6,8 @@ from uuid import uuid4
 
 import pytest
 
+from app.db.scoped_admission import conversation_scope, scoped_admission
+from app.db.session import get_engine
 from app.services import assistant_delivery as delivery
 from app.services import assistant_notifications as inbox
 from app.services import assistant_push as push
@@ -46,6 +48,21 @@ class Simulator:
 @pytest.fixture
 def sim(client, monkeypatch):
     return Simulator(monkeypatch)
+
+
+def test_busy_notification_scope_can_recover_on_launch(client, monkeypatch):
+    monkeypatch.setattr("app.services.assistant_task_operations.TASK_ADMISSION_SECONDS", 0.05)
+    body = dict(installation=str(uuid4()), binding=str(uuid4()), platform="web", action="join")
+    with scoped_admission(get_engine(), [conversation_scope("notifications")], timeout=1):
+        for response in (
+            client.post("/assistant/delivery", json=body),
+            client.get("/assistant/notifications"),
+            client.get("/assistant/commands", headers={"X-Timebox-Installation": body["installation"]}),
+        ):
+            assert response.status_code == 503
+            assert response.headers["Retry-After"] == "1"
+    assert client.post("/assistant/delivery", json=body).status_code == 200
+    assert client.get("/assistant/notifications").status_code == 200
 
 
 def test_gate_without_credentials_preserves_inbox(client, chat):

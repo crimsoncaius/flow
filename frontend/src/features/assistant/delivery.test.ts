@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { checkedAction, subscribePush } from './delivery'
+import { checkedAction, observeDelivery, subscribePush } from './delivery'
 import { clearDevice, deviceFor, setAlertPreference, storedDevice } from '../../lib/notificationDevice'
 import type { Notice } from './notifications'
 
@@ -17,8 +17,38 @@ it('rejects stale actions, unsupported controls and a tap from an earlier login'
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   localStorage.removeItem('timebox:assistant:delivery')
+})
+
+it.each([
+  ['busy', 503, 2],
+  ['signed out', 503, 1],
+  ['unmounted', 503, 1],
+  ['forbidden', 403, 1],
+] as const)('bounds registration retries without replaying worker readiness when %s', async (state, status, count) => {
+  vi.useFakeTimers()
+  const { binding } = deviceFor('local')
+  const postMessage = vi.fn()
+  const getRegistration = async () => ({ scope: 'https://example.org/assistant-delivery/', active: { postMessage } })
+  vi.stubGlobal('navigator', { serviceWorker: Object.assign(new EventTarget(), { getRegistration }) })
+  vi.stubGlobal('PushManager', {})
+  vi.stubGlobal('Notification', { permission: 'granted' })
+  const fetch = vi.fn(async () => new Response('Unavailable', { status }))
+  vi.stubGlobal('fetch', fetch)
+  const stop = observeDelivery(vi.fn())
+  try {
+    await vi.advanceTimersByTimeAsync(100)
+    expect(postMessage).toHaveBeenCalledWith({ type: 'ready', binding })
+    if (state === 'signed out') clearDevice('local', '')
+    if (state === 'unmounted') stop?.()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(fetch).toHaveBeenCalledTimes(count)
+    expect(postMessage.mock.calls.filter(([data]) => data.type === 'ready')).toHaveLength(1)
+  } finally {
+    stop?.()
+  }
 })
 
 it('honors browser denial without prompting again on resume', async () => {
