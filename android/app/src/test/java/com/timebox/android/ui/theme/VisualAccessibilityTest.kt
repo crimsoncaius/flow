@@ -1,7 +1,7 @@
 package com.timebox.android.ui.theme
 
 import androidx.compose.ui.graphics.Color
-import com.timebox.android.ui.chronicle.chronicleDateTextColor
+import com.timebox.android.ui.chronicle.goalTone
 import com.timebox.android.ui.day.blockFill
 import com.timebox.android.data.Lane
 import org.junit.Assert.assertEquals
@@ -22,13 +22,12 @@ class VisualAccessibilityTest {
     }
 
     @Test
-    fun interactiveAdjacentMonthDatesMeetNormalTextContrast() {
+    fun calendarGoalHoursKeepTextContrastAcrossAllTones() {
         listOf(LightTimeboxColors, DarkTimeboxColors).forEach { colors ->
-            assertContrastAtLeast(
-                chronicleDateTextColor(colors, isToday = false, inMonth = false),
-                colors.bg,
-                4.5,
-            )
+            listOf(0.0, 30.0, 60.0, 120.0, 121.0).forEach { minutes ->
+                val (background, text) = goalTone(colors, minutes)
+                assertContrastAtLeast(text, background, 4.5)
+            }
         }
     }
 

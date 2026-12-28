@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 
 const routes = [
   { path: '/day/2026-05-15', heading: 'Fri, May 15' },
-  { path: '/history', heading: 'Chronicle' },
+  { path: '/history', heading: 'Calendar' },
   { path: '/battle-plan', heading: 'All Tasks' },
   { path: '/battle-plan?view=recurring', heading: 'Recurring' },
   { path: '/task-types', heading: 'Task Types' },

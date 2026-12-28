@@ -297,9 +297,7 @@ private fun NavGraphBuilder.chronicleRoute(dependencies: TimeboxNavigationDepend
                     val chronicleState by chronicleViewModel.state.collectAsState()
                     ChronicleScreen(
                         state = chronicleState.copy(view = view),
-                        onPrevMonth = { chronicleViewModel.shiftMonth(-1) },
-                        onNextMonth = { chronicleViewModel.shiftMonth(1) },
-                        onThisMonth = chronicleViewModel::goToThisMonth,
+                        onCalendarAction = chronicleViewModel::calendarAction,
                         onSelectView = {
                             if (it == ChronicleView.Trends) {
                                 if (navController.previousBackStackEntry?.destination?.route == AppRoutes.Trends) navController.popBackStack()
@@ -744,9 +742,8 @@ private fun NavGraphBuilder.screen(
         Column(Modifier.fillMaxSize().background(TimeboxTheme.colors.bg)) {
             if (route !in listOf(AppRoutes.DayPattern, AppRoutes.Assistant, AppRoutes.RecurringNew,
                     AppRoutes.RecurringEditPattern, AppRoutes.RecurringDetailPattern, AppRoutes.Workouts,
-                    AppRoutes.AppActivity)) {
-                val chronicle by dependencies.models.chronicleViewModel.state.collectAsState()
-                TimeboxTopBar(routeTitle(route, "", formatMonthTitle(chronicle.monthStart)))
+                    AppRoutes.AppActivity, AppRoutes.Chronicle)) {
+                TimeboxTopBar(routeTitle(route, "", "Calendar"))
                 if (route in listOf(AppRoutes.BattlePlan, AppRoutes.Recurring, AppRoutes.TimeGoals)) {
                     com.timebox.android.ui.components.Hairline()
                 }

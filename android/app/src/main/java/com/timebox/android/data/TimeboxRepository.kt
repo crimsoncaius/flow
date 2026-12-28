@@ -221,8 +221,8 @@ class TimeboxRepository private constructor(
         call { cachedDay(date)?.today ?: LocalDate.parse(accountApi.plannerHealth().today) }
     } else getDaySummary(date).map { it.today }
 
-    suspend fun chronicleMonth(month: String? = null): Result<ChronicleMonth> =
-        call { api().chronicleMonth(month).toModel() }
+    suspend fun calendar(date: LocalDate?, view: CalendarView): Result<CalendarSnapshot> =
+        call { api().calendar(date?.toString(), view.query).toModel() }
 
     suspend fun trends(period: String, anchor: LocalDate?, start: LocalDate?, end: LocalDate?): Result<com.timebox.android.data.remote.TrendsDto> =
         call { api().trends(period, anchor?.toString(), start?.toString(), end?.toString()) }

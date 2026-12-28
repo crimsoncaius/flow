@@ -5,8 +5,6 @@ import android.os.SystemClock
 import com.timebox.android.data.remote.ActualBlockDayProjectionDto
 import com.timebox.android.data.remote.ActualBlockDto
 import com.timebox.android.data.remote.DayDto
-import com.timebox.android.data.remote.ChronicleDayDto
-import com.timebox.android.data.remote.ChronicleMonthDto
 import com.timebox.android.data.remote.DayPreviewDto
 import com.timebox.android.data.remote.DaySummaryDto
 import com.timebox.android.data.remote.TaskTypeDto
@@ -166,26 +164,6 @@ data class Day(
     }
 }
 
-data class ArchivedDay(
-    val date: LocalDate,
-    val plannedCount: Int,
-    val actualCount: Int,
-    val hasCompletion: Boolean,
-    val actualBlocks: List<ActualBlock> = emptyList(),
-) {
-    val summaryLabel: String
-        get() = listOfNotNull(
-            plannedCount.takeIf { it > 0 }?.let { "$it planned" },
-            actualCount.takeIf { it > 0 }?.let { "$it actual" },
-            if (hasCompletion) "Completed" else null,
-        ).joinToString(" · ")
-}
-
-data class ChronicleMonth(
-    val today: LocalDate,
-    val days: List<ArchivedDay>,
-)
-
 data class DaySummaryRow(
     val taskTypeName: String,
     val plannedMinutes: Int,
@@ -330,19 +308,6 @@ fun DayPreviewDto.toModel(elapsedRealtime: () -> Long = SystemClock::elapsedReal
     timezone = meta.timezone,
     today = LocalDate.parse(meta.today),
     serverNowMinute = parseMinuteOfDay(meta.serverNowIso),
-)
-
-fun ChronicleDayDto.toModel() = ArchivedDay(
-    date = LocalDate.parse(date),
-    plannedCount = plannedCount,
-    actualCount = actualCount,
-    hasCompletion = hasCompletion,
-    actualBlocks = actualBlocks.map { it.actualBlock.toModel() },
-)
-
-fun ChronicleMonthDto.toModel() = ChronicleMonth(
-    today = LocalDate.parse(today),
-    days = days.map { it.toModel() },
 )
 
 fun DaySummaryDto.toModel() = DaySummary(

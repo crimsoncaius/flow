@@ -17,7 +17,7 @@ const noSubscription = () => () => {}
 
 const destinations = [
   { label: 'Day', icon: 'calendar_today', to: '/' },
-  { label: 'Chronicle', icon: 'history', to: '/history' },
+  { label: 'Calendar', icon: 'calendar_month', to: '/history' },
   { label: 'Tasks', icon: 'view_kanban', to: '/battle-plan' },
   { label: 'Assistant', icon: 'auto_awesome', to: '/assistant' },
   { label: 'Trends', icon: 'monitoring', to: '/history?view=trends' },
@@ -137,9 +137,17 @@ export function Layout({ children, mainClassName }: { children: ReactNode; mainC
   }, [zone])
   // A remounted rail must link directly to the cached Day before health replies.
   const dayDate = zone ? calendarIsoDateInTimeZone(new Date(getActivityRepository().now()), zone) : today
-  const subview = `${pathname}?view=${new URLSearchParams(search).get('view')}`
+  const query = new URLSearchParams(search)
+  const subview = `${pathname}?view=${query.get('view')}`
   const selected = pathname.startsWith('/day/') ? '/' : destinations.find(item => item.to === subview)?.to ?? pathname
-  const href = (item: Destination) => item.to === '/' && dayDate ? `/day/${dayDate}` : item.to
+  function href(item: Destination) {
+    if (item.to === '/' && dayDate) return `/day/${dayDate}`
+    const date = pathname === '/history' && query.get('date')
+    if (!date) return item.to
+    if (item.to === '/history?view=trends') return item.to + '&' + new URLSearchParams({ date })
+    if (item.to === '/history' && selected !== item.to) return item.to + '?' + new URLSearchParams({ date })
+    return item.to
+  }
   function link(item: Destination, mobile = false, compact = false) {
     const active = selected === item.to
     const shape = mobile ? 'grow flex-col justify-center gap-0.5 px-3 text-[10px] whitespace-nowrap' : compact ? 'justify-center' : 'gap-3 px-3 text-sm lg:min-h-9'

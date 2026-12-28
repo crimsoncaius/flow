@@ -48,6 +48,7 @@ internal class AccountStorage(
     val workouts: ActivityStorage = encryptedFile("workouts")
     val legacyWorkoutCommand: ActivityStorage = encryptedFile("gym-command")
     val activity: ActivityStorage = encryptedFile("activity")
+    val calendarTrackers: ActivityStorage = encryptedFile("calendar-trackers")
     val composerDraft: DraftStorage = encryptedFile("task-composer")
     val taskDetailDraft: DraftStorage = encryptedFile("task-detail")
     val chatGPT: DraftStorage = encryptedFile("chatgpt-plan")

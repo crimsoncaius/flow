@@ -217,13 +217,13 @@ test('submitting an unchanged recording leaves Record Actual as planned Undo ava
   }
 })
 
-test('canceling Chronicle navigation preserves a recording draft on click, Enter and Back', async ({ page, read }) => {
+test('canceling Calendar navigation preserves a recording draft on click, Enter and Back', async ({ page, read }) => {
   await page.goto('/day/2025-06-17')
   await page.getByRole('button', { name: 'Next day' }).click()
   const editor = await open(page, false)
   const note = 'First line\nSecond line'
   await editor.note.fill(note)
-  const chronicle = page.getByRole('link', { name: 'Chronicle', exact: true })
+  const chronicle = page.getByRole('link', { name: 'Calendar', exact: true })
   const prompts: string[] = []
   page.on('dialog', async dialog => {
     prompts.push(dialog.message())
@@ -259,7 +259,7 @@ test('canceling navigation keeps a failed plan save available for Retry', async 
     const retry = page.getByRole('button', { name: 'Retry save' })
     await expect(retry).toBeVisible()
     page.once('dialog', dialog => dialog.dismiss())
-    await page.getByRole('link', { name: 'Chronicle', exact: true }).click()
+    await page.getByRole('link', { name: 'Calendar', exact: true }).click()
     await expect(note).toHaveValue('Retry the plan')
     await retry.click()
     await expect.poll(async () => {

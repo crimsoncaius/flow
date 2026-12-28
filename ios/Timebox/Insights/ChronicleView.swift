@@ -1,35 +1,27 @@
 import SwiftUI
 import TimeboxCore
 
-struct ChronicleView: View {
+struct ContributingDaysView: View {
     let planner: PlannerStore
-    private let highlight: JSON?
-    private let range: (label: String, days: String)?
-    @Environment(\.assistantAnchor) private var assistantAnchor
-    @Environment(PlannerPages.self) private var pages
-    @State private var localMonth: Date
+    private let highlight: JSON
+    private let range: (label: String, days: String)
+    @State private var month: Date
     @State private var selectedDay: Date?
-    private var month: Date {
-        get { highlight == nil ? pages.calendarMonth ?? localMonth : localMonth }
-        nonmutating set {
-            if highlight == nil { pages.calendarMonth = newValue } else { localMonth = newValue }
-        }
-    }
     @State private var report = InsightReport()
 
-    init(planner: PlannerStore, highlight: JSON? = nil, range: (label: String, days: String)? = nil) {
+    init(planner: PlannerStore, highlight: JSON, range: (label: String, days: String)) {
         self.planner = planner
         self.highlight = highlight
         self.range = range
         let dates = planner.insightDates
-        let latest = highlight?["days"].object.keys.max()
-        _localMonth = State(initialValue: dates.start(dates.date(latest) ?? dates.today, unit: "month"))
+        let latest = highlight["days"].object.keys.max()
+        _month = State(initialValue: dates.start(dates.date(latest) ?? dates.today, unit: "month"))
     }
 
     private var dates: InsightDates { planner.insightDates }
     private var key: String { String(dates.key(month).prefix(7)) }
     private var days: [JSON] { report.value["days"].array }
-    private var contributing: [String: JSON] { clearedHighlight ? [:] : highlight?["days"].object ?? [:] }
+    private var contributing: [String: JSON] { clearedHighlight ? [:] : highlight["days"].object }
     private var context: [JSON] {
         days.sorted { $0.insightDate < $1.insightDate }.map { row in
             let planned = row["planned_count"].int ?? 0
@@ -48,7 +40,7 @@ struct ChronicleView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let highlight, !clearedHighlight { highlightedSummary(highlight) }
+            if !clearedHighlight { highlightedSummary(highlight) }
             InsightPager(title: "This month", previous: true, next: canAdvance,
                          unit: "month", filled: true, shift: move) {
                 month = dates.start(dates.today, unit: "month")
@@ -63,11 +55,11 @@ struct ChronicleView: View {
                             .font(.system(size: 21)).foregroundStyle(Color.muted)
                             .frame(width: 48, height: 48).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityLabel("Help: Calendar")
+                    .buttonStyle(.plain).accessibilityLabel("Help: Contributing days")
                     .padding(.top, 20)
                     .popover(isPresented: $showingHelp) {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Calendar").font(.timeboxBody(13.5, weight: .medium)).foregroundStyle(Color.ink)
+                            Text("Contributing days").font(.timeboxBody(13.5, weight: .medium)).foregroundStyle(Color.ink)
                             Text("A dot means time was recorded. Tap any date to open Day.")
                                 .font(.timeboxBody(13.5)).foregroundStyle(Color.muted)
                             Button(listTitle) { showingHelp = false; showingSaved = true }
@@ -81,8 +73,7 @@ struct ChronicleView: View {
             }
             .refreshable { await load() }
         }
-        .insightTitle(highlight == nil ? "Chronicle" : "Contributing days",
-                      showing: dates.label(month, "MMMM yyyy"), nested: highlight != nil)
+        .insightTitle("Contributing days", showing: dates.label(month, "MMMM yyyy"), nested: true)
         .navigationDestination(item: $selectedDay) { ReportDay($0) }
         .sheet(isPresented: $showingSaved) {
             NavigationStack {
@@ -113,13 +104,10 @@ struct ChronicleView: View {
             }
         }
         .assistantContext(rows: context, selected: contributing.keys.sorted(), date: dates.key(month))
-        .onChange(of: assistantAnchor, initial: true) { _, anchor in
-            if let anchor, highlight == nil { month = dates.start(anchor, unit: "month") }
-        }
         .task(id: key + planner.insightRevision) { await load() }
     }
 
-    private var listingAll: Bool { highlight == nil || clearedHighlight }
+    private var listingAll: Bool { clearedHighlight }
     private var listTitle: String { listingAll ? "Saved days" : "Contributing days" }
     private var listedDays: [JSON] {
         days.reversed().filter { listingAll || contributing[$0.insightDate] != nil }
@@ -133,13 +121,13 @@ struct ChronicleView: View {
         let leaf = String(segments.last ?? "")
         let count = contributing.count
         let duration = InsightLabel.trendDuration(highlight["duration_seconds"].double ?? 0)
-        let frequency = range.map { "\(count) of " + $0.days } ?? "\(count) \(count == 1 ? "day" : "days")"
+        let frequency = "\(count) of " + range.days
         return HStack(spacing: 12) {
             Color.actual.frame(width: 2)
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Button { dismiss() } label: { Text("Trends").underline() }.frame(minHeight: 44)
-                    if let range { Text("›  " + range.label) }
+                    Text("›  " + range.label)
                     Spacer()
                     Button("Clear") { clearedHighlight = true }.frame(minHeight: 44)
                 }.font(.timeboxBody(12)).foregroundStyle(Color.muted)
@@ -287,7 +275,7 @@ struct TrendsView: View {
             if let row = trendRows.first(where: { $0.id == path }) {
                 let kind = period == "custom" ? "Custom range" : period.capitalized
                 let label = dates.rangeTitle(first, last, period: period, full: true)
-                ChronicleView(planner: planner, highlight: row.item,
+                ContributingDaysView(planner: planner, highlight: row.item,
                               range: (kind + " · " + label, dates.dayCount(first, last)))
             } else {
                 ContentUnavailableView("No recorded time in this period", systemImage: "clock")

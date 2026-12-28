@@ -48,7 +48,11 @@ export function captureAssistantScreen({ pathname: path, search }: Pick<Location
     case '/settings': return { page: 'settings' }
     case '/task-types': return { page: 'task_types' }
     case '/time-goals': return { page: 'goals', date: isoDate(params.get('week')) }
-    case '/history': return { page: 'chronicle', date: isoDate(params.get('view') === 'trends' ? params.get('end') : params.get('date')) }
+    case '/history': {
+      const date = params.get('view') === 'trends' ? params.get('end')
+        : document.querySelector('main [data-calendar-date]')?.getAttribute('data-calendar-date') ?? params.get('date')
+      return { page: 'chronicle', date: isoDate(date) }
+    }
     case '/battle-plan': {
       if (params.get('view') === 'recurring') return { page: 'recurring' }
       const { rows } = visibleRows('data-task-id', 'h3')

@@ -32,7 +32,7 @@ describe('Layout navigation', () => {
   it('links directly to routines, goals, organization and review from the directory', () => {
     renderAt('/history')
 
-    for (const name of ['Day', 'Chronicle', 'Tasks', 'Assistant']) {
+    for (const name of ['Day', 'Calendar', 'Tasks', 'Assistant']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument()
       expect(screen.getByRole('link', { name: `${name} mobile navigation` })).toBeInTheDocument()
     }
@@ -45,7 +45,7 @@ describe('Layout navigation', () => {
   it('marks only the selected subview and remembers shortcut order after reload', () => {
     const page = renderAt('/history?view=trends&start=2026-01-01')
     expect(screen.getByRole('link', { name: 'Trends' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'Chronicle' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Calendar' })).not.toHaveAttribute('aria-current')
     fireEvent.click(screen.getByRole('button', { name: 'Edit shortcuts' }))
     const editor = within(screen.getByRole('dialog'))
     fireEvent.click(editor.getByRole('button', { name: 'Add Habits' }))
@@ -78,7 +78,7 @@ describe('Layout navigation', () => {
     saveInAnotherTab(['/', '/history', '/battle-plan', '/assistant', '/habits'])
     press('Edit shortcuts')
     expect(screen.getByRole('button', { name: 'Remove Habits' })).toBeInTheDocument()
-    press('Remove Chronicle')
+    press('Remove Calendar')
     press('Save shortcuts')
     expect(shortcutPaths()).toEqual(['/', '/battle-plan', '/assistant', '/habits'])
     expect(screen.getByRole('link', { name: 'Habits mobile navigation' })).toBeInTheDocument()
@@ -88,7 +88,7 @@ describe('Layout navigation', () => {
     renderAt('/history')
     press('Edit shortcuts')
     saveInAnotherTab(['/', '/habits', '/history', '/battle-plan'])
-    press('Remove Chronicle')
+    press('Remove Calendar')
     press('Add Trends')
     press('Save shortcuts')
     expect(shortcutPaths()).toEqual(['/', '/habits', '/battle-plan', '/history?view=trends'])
@@ -99,7 +99,7 @@ describe('Layout navigation', () => {
     renderAt('/history')
     press('Edit shortcuts')
     expect(screen.queryByRole('button', { name: 'Remove Workouts' })).toBeNull()
-    press('Remove Chronicle')
+    press('Remove Calendar')
     press('Save shortcuts')
     expect(shortcutPaths()).toEqual(['/', '/workouts', '/battle-plan'])
     expect(screen.queryByRole('link', { name: 'Workouts' })).toBeNull()

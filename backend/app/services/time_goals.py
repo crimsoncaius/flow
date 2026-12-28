@@ -90,6 +90,12 @@ def end_goal(goal: TimeGoal, today: dt.date) -> None:
     goal.end_date = today
 
 
+def credits(goal: TimeGoal, task_type: str, day: dt.date) -> bool:
+    path = goal.task_type.name
+    return (goal.start_date <= day and (goal.end_date is None or day <= goal.end_date)
+            and (task_type == path or task_type.startswith(path + "/")))
+
+
 def read_goal(db: Session, goal: TimeGoal, anchor: dt.date, week: dt.date,
               timezone: str, now: dt.datetime, *, segments=None) -> TimeGoalRead:
     today = now.astimezone(ZoneInfo(timezone)).date()
@@ -103,9 +109,7 @@ def read_goal(db: Session, goal: TimeGoal, anchor: dt.date, week: dt.date,
     if segments is None:
         segments = actual_segments(db, min(start, week), max(end, week + dt.timedelta(days=6)), timezone, now)
     for record, day, left, right in segments:
-        if record.task_type.name != path and not record.task_type.name.startswith(path + "/"):
-            continue
-        if day < goal.start_date or (goal.end_date and day > goal.end_date):
+        if not credits(goal, record.task_type.name, day):
             continue
         elapsed = right - left
         if week <= day <= week + dt.timedelta(days=6):

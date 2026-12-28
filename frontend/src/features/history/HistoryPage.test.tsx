@@ -1,299 +1,216 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ChronicleDay } from '../../lib/api'
+import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import type { CalendarPeriod, CalendarTracker, CalendarTrackerDay } from '../../lib/api'
+import { addDaysIso, addMonthsIso, firstOfMonthIso } from '../../lib/time'
+import { captureAssistantScreen } from '../assistant/assistantScreen'
 import { HistoryPage } from './HistoryPage'
+import { WorkoutProvider } from '../workouts/WorkoutProvider'
+import type { Snapshot } from '../workouts/workoutModel'
 
-function response(data: unknown) {
-  return new Response(JSON.stringify(data), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
-  })
+const today = '1980-02-27'
+const data = { state: 'met', count: 1, minutes: 0, summary: '3 / 4 sessions · Feb 25 – Mar 2', progress: .75 } satisfies CalendarTrackerDay
+const trackers: CalendarTracker[] = [
+  ...['Read', 'Run', 'Morning walk', 'Evening walk', 'Stretch'].map((name, index): CalendarTracker => ({
+    id: `habit:${index}`, kind: 'habit', name, cadence: 'Daily', days: { [today]: index === 1 ? { ...data, count: 2 } : data },
+  })),
+  {
+    id: 'goal:9', kind: 'goal', name: 'Focus', cadence: '4h per week',
+    days: { [today]: { state: 'recorded', count: 0, minutes: 90, summary: '2h / 4h · Feb 25 – Mar 2', progress: .5 } },
+  },
+]
+
+const block = { id: 1, name: 'Outline session', start_minute: 60, end_minute: 150, minutes: 90, goal_ids: ['goal:9'] }
+const record = { date: today, planned: [{ ...block, id: 2, name: 'Tomorrow notes', goal_ids: [] }],
+  actual: [block, { ...block, id: 3, start_minute: 1320, end_minute: 1380, minutes: 60, name: 'Evening reading', goal_ids: [] }],
+  completed: ['Team review'] }
+
+const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
+let requests: URLSearchParams[]
+let calendarUnavailable: boolean
+let withTrendData: boolean
+let workoutSnapshot: Snapshot | undefined
+
+beforeEach(() => {
+  localStorage.clear()
+  requests = []
+  calendarUnavailable = false
+  withTrendData = false
+  workoutSnapshot = undefined
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    const { pathname, searchParams } = new URL(input, 'http://localhost')
+    if (pathname.endsWith('/health')) return json({ status: 'ok', today, timezone: 'Pacific/Kiritimati' })
+    if (pathname.endsWith('/activity/workouts') && workoutSnapshot) return json(workoutSnapshot)
+    if (pathname.endsWith('/trends')) {
+      const days = { [today]: 5400 }
+      const types = withTrendData
+        ? [{ path: 'Focus', name: 'Focus', duration_seconds: 5400, direct_seconds: 5400, days, direct_days: days, children: [] }]
+        : []
+      return json({ start: '1980-02-25', end: '1980-03-02', today, timezone: 'UTC', captured_at: `${today}T00:00:00Z`, duration_seconds: withTrendData ? 5400 : 0, types })
+    }
+    if (pathname.endsWith('/days/calendar')) {
+      requests.push(searchParams)
+      if (calendarUnavailable) return new Response('', { status: 503 })
+      const date = searchParams.get('date') ?? today
+      const week = searchParams.get('view') === 'week'
+      const start = week ? addDaysIso(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7)) : firstOfMonthIso(date)
+      const end = week ? addDaysIso(start, 6) : addDaysIso(addMonthsIso(start, 1), -1)
+      const days: CalendarPeriod['days'] = []
+      for (let day = start; day <= end; day = addDaysIso(day, 1)) {
+        if (day === '1980-02-26') {
+          const actual = Array.from({ length: 4 }, (_, i) => ({
+            ...block, id: 10 + i, minutes: .75, start_minute: i, end_minute: i + .75,
+          }))
+          days.push({ date: day, planned: [], actual, completed: [] })
+        } else days.push(day === today ? record : { date: day, planned: [], actual: [], completed: [] })
+      }
+      return json({ today, start, end, days, trackers } satisfies CalendarPeriod)
+    }
+    throw new Error(`Unexpected request: GET ${input}`)
+  }))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+function renderHistory(path = '/history') {
+  return render(<MemoryRouter initialEntries={[path]}><HistoryPage /></MemoryRouter>)
 }
 
-describe('HistoryPage', () => {
-  const originalFetch = globalThis.fetch
-  let days: ChronicleDay[]
+it('selects reporting dates in place, previews completions and opens the corresponding Day', async () => {
+  const user = userEvent.setup()
+  renderHistory()
+  await screen.findByRole('heading', { name: 'February 1980' })
+  const preview = screen.getByRole('complementary', { name: 'Day preview' })
+  const day = screen.getByRole('button', { name: /Wed, Feb 27, planned 1h 30m, actual 2h 30m/ })
+  expect(day).toHaveAttribute('aria-current', 'date')
+  expect(day).toHaveAttribute('aria-pressed', 'true')
+  expect(within(preview).getByText('Team review')).toBeVisible()
+  await user.click(within(preview).getByText('Actual blocks · 2'))
+  expect(within(preview).getByText('Outline session')).toBeVisible()
+  expect(within(preview).getByText('Evening reading')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: /Thu, Feb 28, planned/ }))
+  expect(within(preview).getByRole('link', { name: 'Open Day' })).toHaveAttribute('href', '/day/1980-02-28')
+  expect(captureAssistantScreen({ pathname: '/history', search: '' })).toEqual({ page: 'chronicle', date: '1980-02-28' })
+  expect(requests.map(query => query.toString())).toEqual(['view=month'])
+})
 
-  beforeEach(() => {
-    localStorage.clear()
-    days = []
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      if (url.includes('/health')) {
-        return response({ status: 'ok', today: '1980-02-27', timezone: 'Pacific/Kiritimati' })
-      }
-      if (url.includes('/trends?')) return response({ start: '1980-02-25', end: '1980-03-02', today: '1980-02-27', timezone: 'Pacific/Kiritimati', captured_at: '1980-02-27T00:00:00Z', duration_seconds: 0, types: [] })
-      if (url.includes('/days/chronicle')) {
-        const month = new URL(url, 'http://localhost').searchParams.get('month') ?? '1980-02'
-        return response({ month, today: '1980-02-27', days: days.filter(day => day.date.startsWith(month)) })
-      }
-      throw new Error(`Unexpected request: GET ${url}`)
-    }) as typeof fetch
-  })
+it('adds short recordings before formatting and only announces loaded dates', async () => {
+  renderHistory()
+  const day = await screen.findByRole('button', { name: 'Tue, Feb 26, planned 0m, actual 3m' })
+  expect(screen.queryByRole('button', { name: /Sat, Mar 1/ })).not.toBeInTheDocument()
+  await userEvent.setup().click(day)
+  expect(within(screen.getByRole('complementary', { name: 'Day preview' })).getByText('3m')).toBeVisible()
+})
 
-  afterEach(() => {
-    globalThis.fetch = originalFetch
-    vi.restoreAllMocks()
-  })
+it('opens an Assistant-linked date, pages into the future and returns to Today', async () => {
+  const user = userEvent.setup()
+  renderHistory('/history?date=1980-01-17')
+  await screen.findByRole('heading', { name: 'January 1980' })
+  expect(await screen.findByRole('link', { name: 'Open Day' })).toHaveAttribute('href', '/day/1980-01-17')
+  await user.click(screen.getByRole('button', { name: 'Next month' }))
+  await screen.findByRole('heading', { name: 'February 1980' })
+  await user.click(screen.getByRole('button', { name: 'Next month' }))
+  await screen.findByRole('heading', { name: 'March 1980' })
+  expect(await screen.findByText('Upcoming')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Today' }))
+  expect(await screen.findByRole('link', { name: 'Open Day' })).toHaveAttribute('href', `/day/${today}`)
+})
 
-  it('opens optional calendar help without changing the selected month', async () => {
-    const user = userEvent.setup()
-    render(<MemoryRouter><HistoryPage /></MemoryRouter>)
-    await screen.findByTestId('chronicle-month-heading')
-    await user.click(screen.getByRole('button', { name: 'Previous month' }))
-    expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('January 1980')
-    const copy = 'Browse planned, recorded, and completed days through today. Any date opens in Day.'
-    expect(screen.queryByText(copy)).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Help: Calendar' }))
-    expect(screen.getByText(copy)).toBeVisible()
-    fireEvent(screen.getByRole('dialog', { name: 'Calendar' }), new Event('cancel', { cancelable: true }))
-    expect(screen.getByTestId('chronicle-month-heading')).toHaveTextContent('January 1980')
-  })
+it('preserves layer settings and date selection between Month and Week, and highlights credited blocks', async () => {
+  const user = userEvent.setup()
+  renderHistory()
+  await screen.findByRole('heading', { name: 'February 1980' })
+  await user.click(screen.getByRole('button', { name: 'Planned' }))
+  await user.click(screen.getByRole('button', { name: /Focus, 1h 30m/ }))
+  expect(screen.getByRole('progressbar', { name: 'Focus progress' })).toHaveValue(.5)
+  expect(within(screen.getByRole('complementary', { name: 'Day preview' })).getByText('Outline session')).toBeVisible()
+  expect(screen.queryByText('Evening reading')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Week' }))
+  await screen.findByRole('heading', { name: 'Feb 25 – Mar 2' })
+  expect(await screen.findByRole('button', { name: 'Planned' })).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByRole('button', { name: 'Wed, Feb 27, Run, Done · 2 sessions' })).toHaveTextContent('2')
+  await user.click(screen.getByRole('button', { name: 'Wed, Feb 27, Read, Done' }))
+  const preview = screen.getByRole('complementary', { name: 'Day preview' })
+  expect(within(preview).getByText('Read · Done')).toBeVisible()
+  expect(within(preview).getByRole('link', { name: 'Open Day' })).toHaveAttribute('href', `/day/${today}`)
+  expect(requests.map(query => query.toString())).toEqual(['view=month', 'view=week&date=1980-02-27'])
+})
 
-  it('switches between the Calendar and Trends views', async () => {
-    const user = userEvent.setup()
-    render(<MemoryRouter initialEntries={['/history']}><HistoryPage /></MemoryRouter>)
+it('searches, changes only matching trackers in bulk and keeps an empty choice after reloading', async () => {
+  const user = userEvent.setup()
+  const view = renderHistory()
+  const choose = await screen.findByRole('button', { name: 'Choose Habits' })
+  await user.click(choose)
+  const dialog = within(screen.getByRole('dialog', { name: 'Show on Calendar' }))
+  expect(dialog.getByRole('switch', { name: 'Read' })).toBeChecked()
+  expect(dialog.getByRole('switch', { name: 'Morning walk' })).not.toBeChecked()
+  await user.type(dialog.getByRole('searchbox'), 'walk')
+  await user.click(dialog.getByRole('button', { name: 'Select matches' }))
+  expect(dialog.getByRole('status')).toHaveTextContent('4 of 5 selected')
+  await user.click(dialog.getByRole('button', { name: 'Done' }))
+  await user.click(screen.getByRole('button', { name: 'Show 1 more' }))
+  expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true')
+  await user.click(choose)
+  const reopened = within(screen.getByRole('dialog', { name: 'Show on Calendar' }))
+  await user.click(reopened.getByRole('button', { name: 'Clear' }))
+  await user.click(reopened.getByRole('button', { name: 'Done' }))
+  view.unmount()
+  renderHistory()
+  await user.click(await screen.findByRole('button', { name: 'Choose Habits' }))
+  expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('0 of 5 selected')
+})
 
-    expect(await screen.findByTestId('chronicle-month-heading')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Calendar' })).toHaveAttribute('aria-selected', 'true')
-    await user.click(screen.getByRole('tab', { name: 'Trends' }))
-    expect(screen.getByRole('heading', { level: 1, name: 'Chronicle' })).toBeInTheDocument()
-    expect(await screen.findByText('No recorded time in this range.')).toBeInTheDocument()
-    expect(screen.queryByTestId('chronicle-month-heading')).not.toBeInTheDocument()
-  })
+it('opens a workout linked to an Actual Block from its Calendar preview', async () => {
+  workoutSnapshot = {
+    enabled: true, revision: 1, timezone: 'UTC', current: null, types: [], habits: [], plans: [], library: {},
+    settings: { task_type_ids: [], unit: 'kg', names: [], rest_seconds: 60, auto_rest: false, rest_overrides: {},
+      increment: 2.5, habit_id: null, habit_minutes: 15, habit_time_only: false },
+    workouts: { push: { id: 'push', name: 'Push', notes: '', partial: false, status: 'finished',
+      start: `${today}T01:00:00Z`, end: `${today}T02:30:00Z`, activity: block.id, activity_name: block.name,
+      task_type_id: null, intervals: [], duration_seconds: 5400, resumable: false, exercises: [] } },
+  }
+  render(<MemoryRouter initialEntries={['/history']}><WorkoutProvider><HistoryPage /></WorkoutProvider></MemoryRouter>)
+  expect(await screen.findByRole('link', { name: `Open workout Push on ${today}` })).toHaveAttribute('href', '/workouts?workout=push')
+})
 
-  it('opens Trends directly from its URL', async () => {
-    render(<MemoryRouter initialEntries={['/history?view=trends']}><HistoryPage /></MemoryRouter>)
+it('keeps the date from an Assistant link when visiting Trends and returning to Calendar', async () => {
+  const user = userEvent.setup()
+  renderHistory('/history?date=1980-01-17')
+  const pages = screen.getByRole('navigation', { name: 'Pages' })
+  await user.click(within(pages).getByRole('link', { name: 'Trends' }))
+  await screen.findByText('No recorded time in this range.')
+  await user.click(within(pages).getByRole('link', { name: 'Calendar' }))
+  expect(await screen.findByRole('link', { name: 'Open Day' })).toHaveAttribute('href', '/day/1980-01-17')
+})
 
-    expect(await screen.findByRole('tab', { name: 'Trends' })).toHaveAttribute('aria-selected', 'true')
-    expect(await screen.findByText('No recorded time in this range.')).toBeInTheDocument()
-  })
+it.each(['Retry', 'This month'])('recovers a failed Calendar read via %s', async action => {
+  calendarUnavailable = true
+  const user = userEvent.setup()
+  renderHistory()
+  const error = await screen.findByRole('alert')
+  calendarUnavailable = false
+  expect(screen.queryByRole('link', { name: 'Open Day' })).not.toBeInTheDocument()
+  await user.click(within(error).getByRole('button', { name: action }))
+  expect(await screen.findByRole('heading', { name: 'February 1980' })).toBeVisible()
+})
 
-  it('opens the Assistant card range in a custom Trends report', async () => {
-    render(<MemoryRouter initialEntries={['/history?view=trends&start=1980-02-20&end=1980-02-26']}><HistoryPage /></MemoryRouter>)
+it('opens the Assistant range directly in a custom Trends report without loading Calendar', async () => {
+  renderHistory('/history?view=trends&start=1980-02-20&end=1980-02-26')
+  expect(await screen.findByText('No recorded time in this range.')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Custom' })).toHaveAttribute('aria-pressed', 'true')
+  expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/trends?period=custom&start=1980-02-20&end=1980-02-26'), expect.anything())
+  expect(requests).toHaveLength(0)
+})
 
-    expect(await screen.findByText('No recorded time in this range.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Custom' })).toHaveAttribute('aria-pressed', 'true')
-    expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('/trends?period=custom&start=1980-02-20&end=1980-02-26'), expect.anything())
-  })
-
-  it('keeps the month requested by an Assistant link after visiting Trends', async () => {
-    const user = userEvent.setup()
-    render(<MemoryRouter initialEntries={['/history?date=1980-01-17']}><HistoryPage /></MemoryRouter>)
-    expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('January 1980')
-    await user.click(screen.getByRole('tab', { name: 'Trends' }))
-    await user.click(screen.getByRole('tab', { name: 'Calendar' }))
-    expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('January 1980')
-  })
-
-  it('refreshes the same month when Trends opens its contributing days', async () => {
-    const date = '1980-02-12'
-    const trends = { start: '1980-02-01', end: '1980-02-29', today: '1980-02-27', timezone: 'Pacific/Kiritimati', captured_at: '1980-02-27T00:00:00Z', duration_seconds: 1800,
-      types: [{ path: 'work', name: 'work', duration_seconds: 1800, direct_seconds: 1800, days: { [date]: 1800 }, direct_days: { [date]: 1800 }, children: [] }] }
-    const load = globalThis.fetch
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-      String(input).includes('/trends?') ? response(trends) : load(input, init)) as typeof fetch
-    days = [{ date, planned_count: 1, planned_minutes: 30, actual_count: 0, has_completion: false, actual_blocks: [] }]
-    const user = userEvent.setup()
-    render(<MemoryRouter initialEntries={['/history?date=1980-02-01']}><HistoryPage /></MemoryRouter>)
-    expect(await screen.findByText('recorded across 0 active days · 0h 30m planned')).toBeVisible()
-
-    // Another tab records the plan after Calendar has loaded this month.
-    days = [{ ...days[0], actual_count: 1, actual_blocks: [{
-      date, start_minute: 600, end_minute: 630, duration_minutes: 30,
-      actual_block: { id: 4, task_type_id: 3, task_type: { id: 3, name: 'work', created_at: '', updated_at: '' }, task_id: null, task: null, name: null, note: null,
-        planned_block_id: 1, start_at: `${date}T10:00:00Z`, end_at: `${date}T10:30:00Z`, created_at: '', updated_at: '' },
-    }] }]
-    await user.click(screen.getByRole('tab', { name: 'Trends' }))
-    await user.click(await screen.findByRole('button', { name: 'Show contributing days for work' }))
-    // The old month never appears beside the new highlight.
-    expect(screen.queryByText(/recorded across 0 active days/)).not.toBeInTheDocument()
-    expect(await screen.findByText('recorded across 1 active day · 0h 30m planned')).toBeVisible()
-    expect(screen.getByTestId(`chronicle-day-${date}`)).toHaveAccessibleName(/1 actual block.*work, 0h 30m/)
-    await user.click(screen.getByRole('button', { name: 'Clear' }))
-    expect(screen.getByText('recorded across 1 active day · 0h 30m planned')).toBeVisible()
-  })
-
-  it('announces adjacent dates only from the activity it knows', async () => {
-    const outside = '1980-01-31', inside = '1980-02-01'
-    const known = { [outside]: 2400, [inside]: 1800 }
-    const load = globalThis.fetch
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-      String(input).includes('/trends?') ? response({ start: outside, end: inside, today: '1980-02-27', timezone: 'Pacific/Kiritimati', captured_at: '1980-02-27T00:00:00Z', duration_seconds: 4200,
-        types: [{ path: 'reading sprint', name: 'reading sprint', duration_seconds: 4200, direct_seconds: 4200, days: known, direct_days: known, children: [] }] }) : load(input, init)) as typeof fetch
-    days = [
-      { date: '1980-01-30', planned_count: 1, planned_minutes: 45, actual_count: 0, has_completion: false, actual_blocks: [] },
-      ...Object.entries(known).map(([date, seconds]) => ({
-        date, planned_count: 0, planned_minutes: 0, actual_count: 1, has_completion: false,
-        actual_blocks: [{ date, start_minute: 0, end_minute: seconds / 60, duration_minutes: seconds / 60,
-          actual_block: { id: 4, task_type_id: 3, task_type: { id: 3, name: 'reading sprint', created_at: '', updated_at: '' }, task_id: null, task: null, name: null, note: null,
-            planned_block_id: null, start_at: '1980-01-31T23:20:00Z', end_at: '1980-02-01T00:30:00Z', created_at: '', updated_at: '' } }],
-      })),
-    ]
-    const user = userEvent.setup()
-    render(<MemoryRouter initialEntries={['/history?view=trends']}><HistoryPage /></MemoryRouter>)
-    await user.click(await screen.findByRole('button', { name: 'Show contributing days for reading sprint' }))
-    const day = (date: string) => screen.getByTestId(`chronicle-day-${date}`)
-
-    expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('February 1980')
-    expect(day(outside)).toHaveAccessibleName('1980-01-31, reading sprint, 0h 40m')
-    expect(day(inside)).toHaveAccessibleName(/1 actual block.*reading sprint, 0h 30m/)
-    expect(day('1980-01-30')).toHaveAccessibleName('1980-01-30, Chronicle activity not loaded')
-    expect(day('1980-02-02')).toHaveAccessibleName('1980-02-02, no Chronicle activity')
-
-    await user.click(screen.getByRole('button', { name: 'Previous month' }))
-    expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('January 1980')
-    expect(day(outside)).toHaveAccessibleName(/1 actual block.*reading sprint, 0h 40m/)
-    expect(day(inside)).toHaveAccessibleName('1980-02-01, reading sprint, 0h 30m')
-    expect(day('1980-01-30')).toHaveAccessibleName(/1 planned block/)
-    expect(day('1980-01-29')).toHaveAccessibleName('1980-01-29, no Chronicle activity')
-
-    await user.click(screen.getByRole('button', { name: 'Clear' }))
-    expect(day(outside)).toHaveAccessibleName(/1 actual block/)
-    expect(day(inside)).toHaveAccessibleName('1980-02-01, Chronicle activity not loaded')
-    expect(day(inside)).toHaveAttribute('href', `/day/${inside}`)
-  })
-
-  it('uses the reporting month when the Chronicle has no activity', async () => {
-    render(<MemoryRouter initialEntries={['/history']}><HistoryPage /></MemoryRouter>)
-
-    expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('February 1980')
-  })
-
-  it('marks Today from the reporting date and shows planned hours on a planned-only day', async () => {
-    days = [{ date: '1980-02-27', planned_count: 1, planned_minutes: 90, actual_count: 0, has_completion: false, actual_blocks: [] }]
-    render(<MemoryRouter><HistoryPage /></MemoryRouter>)
-
-    const today = await screen.findByRole('link', { name: /1980-02-27, .*1h 30m planned/ })
-    expect(today).toHaveAttribute('aria-current', 'date')
-    expect(today).toHaveAttribute('href', '/day/1980-02-27')
-    expect(today).toHaveTextContent('1h 30m')
-    expect(screen.getByText('recorded across 0 active days · 1h 30m planned')).toBeVisible()
-  })
-
-  it('returns to the reporting month from an older month and cannot browse ahead', async () => {
-    days = [{
-      date: '1980-01-12', planned_count: 1, actual_count: 0, has_completion: false, actual_blocks: [],
-    }]
-    const user = userEvent.setup()
-    render(<MemoryRouter initialEntries={['/history']}><HistoryPage /></MemoryRouter>)
-
-    expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('February 1980')
-    expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Previous month' }))
-    expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('January 1980')
-    await user.click(screen.getByRole('button', { name: 'This month' }))
-    expect(screen.getByTestId('chronicle-month-heading')).toHaveTextContent('February 1980')
-  })
-
-  it.each(['Retry', 'This month'])('lets %s recover a failed month without reporting zero time', async action => {
-    const user = userEvent.setup()
-    days = [{ date: '1980-02-12', planned_count: 1, planned_minutes: 45, actual_count: 0, actual_blocks: [], has_completion: false }]
-    const load = globalThis.fetch
-    let fail = action === 'Retry'
-    globalThis.fetch = vi.fn(async (url, init) => {
-      if (fail && String(url).includes('/days/chronicle')) return new Response('', { status: 503 })
-      return load(url, init)
-    })
-    render(<MemoryRouter initialEntries={['/history']}><HistoryPage /></MemoryRouter>)
-    if (!fail) {
-      await user.click(await screen.findByRole('button', { name: 'Previous month' }))
-      expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('January')
-      fail = true
-      await user.click(screen.getByRole('button', { name: 'This month' }))
-    }
-    const error = await screen.findByRole('alert')
-    expect(screen.queryByText(/No planned, recorded/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/recorded across/)).not.toBeInTheDocument()
-    fail = false
-    await user.click(screen.getByRole('button', { name: action }))
-    expect(await screen.findByTestId('chronicle-month-heading')).toHaveTextContent('February')
-    expect(screen.getByText(/0h 45m planned/)).toBeInTheDocument()
-    expect(error).not.toBeInTheDocument()
-  })
-
-  it('adds seconds before formatting the Calendar day and month', async () => {
-    const date = '1980-02-12'
-    days = [{
-      date, planned_count: 0, actual_count: 4, has_completion: false,
-      actual_blocks: Array.from({ length: 4 }, (_, index) => ({
-        date, start_minute: 600 + Math.floor(index * 0.75), end_minute: 600 + Math.floor((index + 1) * 0.75),
-        duration_minutes: 0, duration_seconds: 45,
-        actual_block: {
-          id: index + 1, task_type_id: 3, task_type: { id: 3, name: 'Writing', created_at: '', updated_at: '' },
-          task_id: null, task: null, name: null, note: null, planned_block_id: null,
-          start_at: new Date(Date.UTC(1980, 1, 12, 10, 0, index * 45)).toISOString(),
-          end_at: new Date(Date.UTC(1980, 1, 12, 10, 0, (index + 1) * 45)).toISOString(),
-          created_at: '', updated_at: '',
-        },
-      })),
-    }]
-    render(<MemoryRouter initialEntries={['/history']}><HistoryPage /></MemoryRouter>)
-    expect(await screen.findAllByText('0h 3m')).toHaveLength(2)
-  })
-
-  it('shows a standalone Actual Block Name in Chronicle without unspecified noise', async () => {
-    days = [{
-      date: '1980-02-12',
-      planned_count: 0, actual_count: 1, has_completion: false,
-      actual_blocks: [{
-        date: '1980-02-12',
-        start_minute: 600,
-        end_minute: 660,
-        duration_minutes: 60,
-        actual_block: {
-          id: 4,
-          task_type_id: 3,
-          task_type: { id: 3, name: 'unspecified', created_at: '', updated_at: '' },
-          task_id: null,
-          task: null,
-          name: 'Evening walk',
-          note: null,
-          planned_block_id: null,
-          start_at: '1980-02-12T10:00:00Z',
-          end_at: '1980-02-12T11:00:00Z',
-          created_at: '',
-          updated_at: '',
-        },
-      }],
-    }]
-    render(<MemoryRouter initialEntries={['/history']}><HistoryPage /></MemoryRouter>)
-
-    expect(await screen.findByText('Evening walk')).toBeInTheDocument()
-    expect(screen.queryByText('unspecified')).not.toBeInTheDocument()
-  })
-
-  it('shows a task-backed Actual Block Name ahead of its linked task in Chronicle', async () => {
-    days = [{
-      date: '1980-02-13',
-      planned_count: 0, actual_count: 1, has_completion: false,
-      actual_blocks: [{
-        date: '1980-02-13',
-        start_minute: 600,
-        end_minute: 660,
-        duration_minutes: 60,
-        actual_block: {
-          id: 5,
-          task_type_id: 4,
-          task_type: { id: 4, name: 'Deep work', created_at: '', updated_at: '' },
-          task_id: 9,
-          task: { id: 9, title: 'Prepare launch', status: 'in_progress', task_type_id: 4 },
-          name: 'Outline session',
-          note: null,
-          planned_block_id: null,
-          start_at: '1980-02-13T10:00:00Z',
-          end_at: '1980-02-13T11:00:00Z',
-          created_at: '',
-          updated_at: '',
-        },
-      }],
-    }]
-    render(<MemoryRouter initialEntries={['/history']}><HistoryPage /></MemoryRouter>)
-
-    expect(await screen.findByText('Outline session · Deep work')).toBeInTheDocument()
-    expect(screen.queryByText('Prepare launch')).not.toBeInTheDocument()
-    expect(screen.getByLabelText(/1980-02-13, 0 planned blocks, 1 actual block, Outline session/)).toBeInTheDocument()
-  })
+it('opens contributing days and returns to the source report', async () => {
+  withTrendData = true
+  const user = userEvent.setup()
+  renderHistory()
+  await screen.findByRole('heading', { name: 'February 1980' })
+  await user.click(screen.getByRole('link', { name: 'Trends' }))
+  await user.click(await screen.findByRole('button', { name: 'Show contributing days for Focus' }))
+  expect(await screen.findByRole('button', { name: /Wed, Feb 27, .*Focus, 1h 30m/ })).toBeVisible()
+  expect(requests).toHaveLength(2)
+  await user.click(within(screen.getByRole('navigation', { name: 'Highlight source' })).getByRole('button', { name: 'Trends' }))
+  expect(await screen.findByRole('button', { name: 'Show contributing days for Focus' })).toBeVisible()
 })

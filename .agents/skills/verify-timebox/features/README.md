@@ -6,7 +6,7 @@ Use this map to identify the affected entry points, then drive each relevant pat
 | --- | --- |
 | [Tasks](battle-plan.md) | Create and persist a project task, including its placement in the correct project and status column. |
 | [Day planning](day-planning.md) | Place a Ready to Plan task in the Planned lane and check the saved range and task link. |
-| [Chronicle](chronicle.md) | Find a day with a plan, open it from the calendar, and match the date and plan. |
+| [Calendar](chronicle.md) | Find a day with a plan, open it from the calendar, and match the date and plan. |
 | [Recurring](recurring.md) | Create a daily series, check upcoming dates, and verify pause and resume. |
 | [Task Types](task-types.md) | Create a nested category and check that its full path and parent persist. |
 

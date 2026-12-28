@@ -9,12 +9,13 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.models.battle_plan import Task
 from app.models.time_block import BlockLane, TimeBlock
 from app.schemas.trends import TrendNode, TrendsRead
 from app.services import planned_intervals
 
 
-def actual_segments(db: Session, start: dt.date, end: dt.date, timezone: str, now: dt.datetime):
+def actual_segments(db: Session, start: dt.date, end: dt.date, timezone: str, now: dt.datetime, *, with_titles: bool = False):
     """Yield each Actual Block's credited interval, split at Reporting Time Zone midnight."""
     zone = ZoneInfo(timezone)
     def midnight(date):
@@ -25,7 +26,10 @@ def actual_segments(db: Session, start: dt.date, end: dt.date, timezone: str, no
     lower = midnight(start)
     upper = min(midnight(end + dt.timedelta(days=1)), now)
     if upper > lower:
-        records = db.scalars(select(TimeBlock).options(joinedload(TimeBlock.task_type)).where(
+        options = [joinedload(TimeBlock.task_type)]
+        if with_titles:
+            options.append(joinedload(TimeBlock.task).load_only(Task.title))
+        records = db.scalars(select(TimeBlock).options(*options).where(
             TimeBlock.lane == BlockLane.actual, TimeBlock.start_at < upper,
             or_(TimeBlock.end_at.is_(None), TimeBlock.end_at > lower),
         )).all()

@@ -93,8 +93,19 @@ internal fun ChronicleUiState.trendsContext() = AssistantScreenContext(
 ).bounded()
 
 internal fun ChronicleUiState.calendarContext() = AssistantScreenContext(
-    AssistantPage.chronicle, monthStart.toString(),
-    rows = archived.values.sortedBy { it.date }.map { Row(it.date.toString(), it.summaryLabel) },
+    AssistantPage.chronicle, calendar.date?.let(calendar.view::start)?.toString(),
+    end_date = calendar.snapshot?.end?.toString(),
+    rows = calendar.snapshot?.days?.values.orEmpty()
+        .filter { it.planned.isNotEmpty() || it.actual.isNotEmpty() || it.completed.isNotEmpty() }
+        .sortedBy { it.date }
+        .map { day ->
+            val summary = listOfNotNull(
+                day.planned.size.takeIf { it > 0 }?.let { "$it planned" },
+                day.actual.size.takeIf { it > 0 }?.let { "$it actual" },
+                "Completed".takeIf { day.completed.isNotEmpty() },
+            )
+            Row(day.date.toString(), summary.joinToString(" · "))
+        },
     selected_ids = highlightedDays.keys.sorted(),
 ).bounded()
 
@@ -102,7 +113,7 @@ data class AssistantNavigation(val page: AssistantPage, val date: LocalDate?) {
     internal val anchorDate: LocalDate? get() = date?.let {
         when (page) {
             AssistantPage.habits, AssistantPage.goals -> it.minusDays((it.dayOfWeek.value - 1).toLong())
-            AssistantPage.chronicle -> it.withDayOfMonth(1)
+            AssistantPage.chronicle -> it
             AssistantPage.day, AssistantPage.trends -> it
             else -> null
         }

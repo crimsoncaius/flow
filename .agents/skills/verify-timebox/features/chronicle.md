@@ -1,26 +1,16 @@
-# Chronicle
+# Calendar
 
-Find a planned day on the Chronicle calendar and open the correct Day view.
+Open **Calendar** from the main navigation or go to `/history`. Month opens first. Weeks start on Monday.
 
-## Sub-features
+## Check dates and plans
 
-- `chronicle.planned-day` checks the calendar's planned count and the link to the saved day.
-- `chronicle.empty-day` checks that a date without activity can still open in Day.
-- `chronicle.adjacent-day` checks what dates outside the displayed month announce.
+1. For `chronicle.planned-day`, save a block on a future date using [Day planning](day-planning.md). For `chronicle.empty-day`, choose a date without activity.
+2. Open `/history?date=YYYY-MM-DD`. Compare the selected date's bars and preview with the matching entry in `GET /api/days/calendar?view=month&date=YYYY-MM-DD`. The response includes empty dates. For the future plan, expand **Planned blocks** and check its name.
+3. Select a different date by its accessible name, then return to the original one. The preview should change while Calendar stays open. Choose **Open Day** in **Day preview** and check the URL `/day/YYYY-MM-DD`, date heading and saved plan.
+4. For `chronicle.adjacent-day`, open the contributing days for a recording spanning July 31 at 23:20 through August 1 at 00:30. Check that August 1 announces 30 minutes. Select **Previous month** and check that July 31 announces 40 minutes. Month only shows dates in its loaded month. Switch to **Week** to see both dates together when they belong to the same week.
 
-## How to get to it (user POV)
+## Check shared selections
 
-- Select **Chronicle** in the main navigation or open `/history`, then choose **Calendar** if **Trends** is selected. Click a date tile.
-
-## Driving it with Playwright
-
-Preconditions: save a block on `today` using [Day planning](day-planning.md). For the empty path, use a fresh database or a second date with no activity through `today`.
-
-- **Planned date:** open `/history`, select the `Calendar` tab if needed, and look for `getByTestId('chronicle-day-' + today)`. It should show `1 planned` when the fixture has one block. Capture the tile, click it, and expect `/day/<today>` and the saved block on the resulting page.
-- **Empty date:** check that the tile's accessible name includes `no Chronicle activity`. Use a date in the displayed month. Click it and verify the URL and day heading match the date.
-- **Adjacent date:** record July 31 23:20 to August 1 00:30, open `/history?view=trends&start=2026-07-31&end=2026-08-01` and select the contributing days. In August, the July 31 tile announces the Task Type and `0h 40m`. The July 30 tile announces `Chronicle activity not loaded`, with or without saved activity. Select **Previous month** and check July 31's Actual Block count and August 1's `0h 30m`. Select **Clear** and check that August 1 announces `Chronicle activity not loaded`.
-- **Proof:** compare the tile with `GET /api/days/chronicle?month=YYYY-MM` for that date's month. The planned date has the expected `planned_count`. The empty date is absent from that response.
-
-## Gotchas
-
-- The calendar only marks qualifying dates through the application's `today`. A future plan is not a fixture for this path.
+1. With at least four tracked Habits and two Time Goals, use **Choose Habits** to select all. Search for one name and clear the matches. Check that unrelated selections remain. Repeat with **Choose Time Goals**.
+2. Hide **Actual**, switch to **Week** and check the same date, selections and hidden layer. Re-enable **Actual** and select a goal to check its credited blocks. Compare the weekly cells with `GET /api/days/calendar?view=week&date=YYYY-MM-DD`.
+3. Return to **Month**. Check that a selected Habit shows its daily status and a selected Time Goal shows credited time. Reload and confirm the individual selections persist.

@@ -378,40 +378,49 @@ final class AccountUITests: XCTestCase {
         app.launchEnvironment["TIMEBOX_TEST_RUN"] = UUID().uuidString
         app.launchArguments = ["-account-ui-tests"]
         app.launch()
-        func tap(_ id: String) {
+        func tap(_ id: String, reveal: Bool = false) {
             let button = app.buttons[id].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 8), id)
+            if reveal {
+                for _ in 0..<4 {
+                    if button.isHittable && button.frame.maxY < app.frame.maxY - 100 { break }
+                    app.swipeUp()
+                }
+            }
+            XCTAssertTrue(button.isHittable, id)
             button.tap()
         }
         tap("signin.bob")
         XCTAssertTrue(app.scrollViews["day.timeline"].waitForExistence(timeout: 10))
         app.scrollViews["day.timeline"].pinch(withScale: 1.5, velocity: 1)
         XCTAssertFalse(app.buttons["day.saveBlock"].waitForExistence(timeout: 1))
-        XCTAssertTrue(app.buttons["shortcut.calendar"].isHittable)
         tap("shortcut.calendar")
-        XCTAssertTrue(app.buttons["calendar.thisMonth"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["calendar.today"].waitForExistence(timeout: 6))
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
-        let start = try XCTUnwrap(calendar.dateInterval(of: .month, for: .now)?.start)
-        let first = start.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day())
-        tap(first)
-        let date = app.buttons["day.pickDate"]
-        XCTAssertTrue(date.waitForExistence(timeout: 6))
-        let label = try XCTUnwrap(date.value as? String)
+        calendar.firstWeekday = 2
+        let monthStart = try XCTUnwrap(calendar.dateInterval(of: .month, for: .now)?.start)
+        let format = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
+        tap(monthStart.formatted(format))
+        let dayDate = app.buttons["day.pickDate"]
+        XCTAssertFalse(dayDate.exists)
+        tap("calendar.openDay", reveal: true)
+        XCTAssertTrue(dayDate.waitForExistence(timeout: 6))
+        let label = try XCTUnwrap(dayDate.value as? String)
         XCTAssertNotNil(label.range(of: #"\b1\b"#, options: .regularExpression), "Unexpected date \(label)")
-        tap("Chronicle")
-        XCTAssertTrue(app.buttons[first].waitForExistence(timeout: 6))
-        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: .now))
-        let key = tomorrow.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day())
-        let future = app.buttons[key].firstMatch
-        XCTAssertTrue(future.waitForExistence(timeout: 6))
-        XCTAssertTrue(future.isEnabled)
-        future.tap()
-        XCTAssertTrue(date.waitForExistence(timeout: 6))
-        let nextLabel = try XCTUnwrap(date.value as? String)
-        let dayNumber = calendar.component(.day, from: tomorrow)
+        tap("Calendar")
+        tap("calendar.week")
+        tap("calendar.today")
+        tap("Next week")
+        let thisWeek = try XCTUnwrap(calendar.dateInterval(of: .weekOfYear, for: .now))
+        let future = thisWeek.end
+        tap(future.formatted(format))
+        tap("calendar.openDay", reveal: true)
+        XCTAssertTrue(dayDate.waitForExistence(timeout: 6))
+        let nextLabel = try XCTUnwrap(dayDate.value as? String)
+        let dayNumber = calendar.component(.day, from: future)
         XCTAssertNotNil(nextLabel.range(of: "\\b\(dayNumber)\\b", options: .regularExpression), nextLabel)
-        tap("Chronicle")
+        tap("Calendar")
         tap("shortcut.more")
         tap("more.settings")
         tap("settings.account")
@@ -617,7 +626,7 @@ final class AccountUITests: XCTestCase {
         tap("Task")
         tap("task.close")
         tap("shortcut.calendar")
-        XCTAssertTrue(app.buttons["calendar.thisMonth"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["calendar.today"].waitForExistence(timeout: 6))
         for (key, label) in [("habits", "Habits"), ("recurring", "Recurring Tasks"), ("trends", "Trends"),
                              ("goals", "Time Goals"), ("history", "Change History"), ("types", "Task Types"),
                              ("conversation", "Conversation")] {

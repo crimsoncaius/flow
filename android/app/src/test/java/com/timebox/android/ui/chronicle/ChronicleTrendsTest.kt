@@ -1,9 +1,11 @@
 package com.timebox.android.ui.chronicle
 
-import com.timebox.android.data.ArchivedDay
+import com.timebox.android.data.CalendarBlock
+import com.timebox.android.data.CalendarDay
+import com.timebox.android.data.CalendarSnapshot
+import com.timebox.android.data.remote.CalendarDayDto
+import com.timebox.android.data.remote.CalendarDto
 import com.timebox.android.data.TimeboxRepository
-import com.timebox.android.data.remote.ChronicleDayDto
-import com.timebox.android.data.remote.ChronicleMonthDto
 import com.timebox.android.data.remote.TimeboxApi
 import com.timebox.android.data.remote.TrendsDto
 import java.lang.reflect.Proxy
@@ -38,44 +40,6 @@ class ChronicleTrendsTest {
     @Before fun before() = Dispatchers.setMain(dispatcher)
     @After fun after() = Dispatchers.resetMain()
 
-    @Test fun `calendar keeps loaded and empty months during refresh and clears on navigation`() = runTest(dispatcher) {
-        val date = LocalDate.parse("2026-10-02")
-        var fail = false
-        val api = Proxy.newProxyInstance(TimeboxApi::class.java.classLoader, arrayOf(TimeboxApi::class.java)) { _, method, args ->
-            check(method.name == "chronicleMonth")
-            if (fail) throw java.io.IOException("Offline")
-            val month = args!![0] as String? ?: "2026-10"
-            val rows = if (month == "2026-10") listOf(ChronicleDayDto(date.toString(), 1, 0, false)) else emptyList()
-            ChronicleMonthDto(month, date.toString(), rows)
-        } as TimeboxApi
-        val vm = ChronicleViewModel(TimeboxRepository(api, dispatcher))
-        vm.open()
-        assertTrue(vm.state.value.loading)
-        advanceUntilIdle()
-        fail = true
-        vm.open(date)
-        assertFalse(vm.state.value.loading)
-        assertTrue(date in vm.state.value.archived)
-        advanceUntilIdle()
-        assertNotNull(vm.state.value.error)
-        fail = false
-        vm.load()
-        assertTrue(vm.state.value.loading)
-        assertTrue(date in vm.state.value.archived)
-        advanceUntilIdle()
-        vm.shiftMonth(-1)
-        assertTrue(vm.state.value.loading)
-        assertTrue(vm.state.value.archived.isEmpty())
-        advanceUntilIdle()
-        vm.load()
-        assertFalse(vm.state.value.loading)
-        advanceUntilIdle()
-        vm.goToThisMonth()
-        assertTrue(vm.state.value.loading)
-        advanceUntilIdle()
-        assertTrue(date in vm.state.value.archived)
-    }
-
     @Test fun `uses report dates for navigation and preserves Trends while drilling across months`() = runTest(dispatcher) {
         val calls = mutableListOf<List<Any?>>()
         val api = Proxy.newProxyInstance(TimeboxApi::class.java.classLoader, arrayOf(TimeboxApi::class.java)) { _, method, args ->
@@ -101,7 +65,7 @@ class ChronicleTrendsTest {
         advanceUntilIdle()
         assertEquals("2026-09-21", calls.last()[1])
         vm.showContributingDays("work", mapOf("2026-09-30" to 600.0, "2026-10-01" to 900.0))
-        assertEquals(LocalDate.of(2026, 10, 1), vm.state.value.monthStart)
+        assertEquals(LocalDate.of(2026, 10, 1), vm.state.value.calendar.date)
         assertEquals(2, vm.state.value.highlightedDays.size)
         assertEquals("week", vm.state.value.period)
         assertEquals(LocalDate.of(2026, 9, 21), vm.state.value.anchor)
@@ -167,22 +131,17 @@ class ChronicleTrendsTest {
         assertEquals(" on 2 days, 0h 30m in total.", chronicleHighlightSummary(mapOf("2026-09-22" to 600.0, "2026-09-23" to 1200.0), null))
     }
 
-    @Test fun `calendar calls a day empty only in the loaded month`() {
-        val recorded = LocalDate.of(2026, 8, 1)
-        val august = ChronicleUiState(
-            monthStart = recorded, today = LocalDate.of(2026, 8, 25), loading = false, hasCalendar = true,
-            archived = mapOf(recorded to ArchivedDay(recorded, plannedCount = 0, actualCount = 1, hasCompletion = false)),
-        )
-        val highlighted = august.copy(highlightedDays = mapOf("2026-07-31" to 2400.0, "2026-08-01" to 1800.0))
-        assertEquals("2026-07-31, time recorded", chronicleDayDescription(highlighted, LocalDate.of(2026, 7, 31)))
-        assertEquals("2026-07-30, recorded time not loaded", chronicleDayDescription(highlighted, LocalDate.of(2026, 7, 30)))
-        assertEquals("2026-07-31, recorded time not loaded", chronicleDayDescription(august, LocalDate.of(2026, 7, 31)))
-        assertEquals("2026-08-01, time recorded", chronicleDayDescription(august, recorded))
-        assertEquals("2026-08-02, no time recorded", chronicleDayDescription(august, LocalDate.of(2026, 8, 2)))
-        assertEquals("2026-08-25, today, no time recorded", chronicleDayDescription(august, august.today))
-        // A failed or pending read says nothing about the displayed month either.
-        val unread = highlighted.copy(archived = emptyMap(), hasCalendar = false)
-        assertEquals("2026-08-02, recorded time not loaded", chronicleDayDescription(unread, LocalDate.of(2026, 8, 2)))
+    @Test fun `calendar calls a day empty only when its data has loaded`() {
+        val date = LocalDate.of(2026, 8, 1)
+        val snapshot = CalendarSnapshot(date, date, date.plusDays(30),
+            mapOf(date to CalendarDay(date, emptyList(), emptyList(), emptyList())), emptyList())
+        val august = ChronicleUiState(today = date, calendar = CalendarUiState(snapshot = snapshot),
+            highlightedDays = mapOf("2026-07-31" to 2400.0))
+        assertEquals("2026-07-31, Trends, 40m", calendarDayDescription(august, date.minusDays(1)))
+        assertEquals("2026-07-30, Activity not loaded", calendarDayDescription(august, date.minusDays(2)))
+        assertEquals("2026-08-01, Today, Planned 0h, Actual 0h", calendarDayDescription(august, date))
+        val unread = august.copy(calendar = CalendarUiState())
+        assertEquals("2026-08-01, Today, Activity not loaded", calendarDayDescription(unread, date))
     }
 
     @Test fun `custom range stops at server Today and rejects future dates before requesting`() = runTest(dispatcher) {
@@ -244,19 +203,21 @@ class ChronicleTrendsTest {
 
     @Test fun `contributing days refresh a month Calendar already loaded`() = runTest(dispatcher) {
         val date = LocalDate.of(2026, 10, 1)
-        var actual = 0
+        var actual = emptyList<CalendarBlock>()
         val api = Proxy.newProxyInstance(TimeboxApi::class.java.classLoader, arrayOf(TimeboxApi::class.java)) { _, method, _ ->
-            check(method.name == "chronicleMonth")
-            ChronicleMonthDto("2026-10", "2026-10-02", listOf(ChronicleDayDto(date.toString(), 1, actual, false)))
+            check(method.name == "calendar")
+            val day = CalendarDayDto(date.toString(), emptyList(), actual, emptyList())
+            CalendarDto("2026-10-02", "2026-10-01", "2026-10-31", listOf(day), emptyList())
         } as TimeboxApi
         val vm = ChronicleViewModel(TimeboxRepository(api, dispatcher))
         vm.open(date)
         advanceUntilIdle()
-        assertEquals(0, vm.state.value.archived.getValue(date).actualCount)
-        actual = 1
+        assertEquals(0, vm.state.value.calendar.snapshot!!.days.getValue(date).actual.size)
+        actual = listOf(CalendarBlock(1, "work", 480.0, 510.0, 30.0, emptySet()))
         vm.showContributingDays("work", mapOf(date.toString() to 1800.0))
+        vm.open()
         advanceUntilIdle()
-        assertEquals(1, vm.state.value.archived.getValue(date).actualCount)
+        assertEquals(1, vm.state.value.calendar.snapshot!!.days.getValue(date).actual.size)
     }
 
     @Test fun `choosing days stops a saved range at Today`() {

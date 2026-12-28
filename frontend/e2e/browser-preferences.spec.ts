@@ -103,7 +103,7 @@ for (const width of [1440, 390]) {
     await other.goto('/habits')
     await edit(other, 'Add Habits')
     await other.reload()
-    await edit(page, 'Remove Chronicle')
+    await edit(page, 'Remove Calendar')
     await page.reload()
     await expect(page.getByRole('button', { name: 'Ask Assistant' })).toBeVisible()
     expect(await saved(page)).toEqual(['/', '/battle-plan', '/assistant', '/habits'])

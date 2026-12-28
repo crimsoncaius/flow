@@ -279,19 +279,48 @@ export interface DayListItem {
   actual_blocks?: ActualBlockDayProjection[]
 }
 
-export interface ChronicleDay {
-  date: string
-  planned_count: number
-  planned_minutes?: number
-  actual_count: number
-  has_completion: boolean
-  actual_blocks: ActualBlockDayProjection[]
+export type CalendarView = 'month' | 'week'
+
+export interface CalendarBlock {
+  id: number
+  name: string
+  start_minute: number
+  end_minute: number
+  minutes: number
+  goal_ids: string[]
 }
 
-export interface ChronicleMonth {
-  month: string
+export interface CalendarDay {
+  date: string
+  planned: CalendarBlock[]
+  actual: CalendarBlock[]
+  completed: string[]
+}
+
+export type CalendarTrackerKind = 'habit' | 'goal'
+
+export interface CalendarTrackerDay {
+  state: 'met' | 'missed' | 'open' | 'excused' | 'upcoming' | 'none' | 'recorded'
+  count: number
+  minutes: number
+  summary: string
+  progress: number | null
+}
+
+export interface CalendarTracker {
+  id: string
+  kind: CalendarTrackerKind
+  name: string
+  cadence: string
+  days: Record<string, CalendarTrackerDay | undefined>
+}
+
+export interface CalendarPeriod {
   today: string
-  days: ChronicleDay[]
+  start: string
+  end: string
+  days: CalendarDay[]
+  trackers: CalendarTracker[]
 }
 
 export interface HealthResponse {
