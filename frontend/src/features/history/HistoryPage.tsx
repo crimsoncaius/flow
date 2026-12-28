@@ -1,153 +1,55 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ContextualHelp } from '../../components/ContextualHelp'
 import { Layout } from '../../components/Layout'
-import { api, type ChronicleDay } from '../../lib/api'
-import { ChronicleMonthGrid } from './ChronicleMonthGrid'
+import { Calendar } from './Calendar'
 import { TrendsPanel } from './TrendsPanel'
-import { ChronicleHighlight, type Highlight } from './ChronicleHighlight'
-import { daysByDate, shiftMonth } from './historyCalendar'
-import { errorMessage } from '../../lib/errors'
+import type { Highlight } from './ChronicleHighlight'
+import './calendar.css'
 
-type CalendarMonth = { y: number; m: number }
-
-function calendarMonthFromIso(value: string): CalendarMonth {
-  const [y, m] = value.split('-').map(Number)
-  return { y, m }
+function validDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
 }
 
-type ChronicleView = 'calendar' | 'trends'
-
 export function HistoryPage() {
-  const [searchParams, setSearchParams] = useSearchParams()
-  const view: ChronicleView = searchParams.get('view') === 'trends' ? 'trends' : 'calendar'
-  const start = searchParams.get('start') ?? '', end = searchParams.get('end') ?? ''
-  const isoDay = /^\d{4}-\d{2}-\d{2}$/
-  const initialTrendRange = view === 'trends' && isoDay.test(start) && isoDay.test(end) && start <= end ? { start, end } : undefined
-  const date = searchParams.get('date') ?? ''
-  const month = isoDay.test(date) ? date.slice(0, 7) : undefined
-  const selectView = (next: ChronicleView) =>
-    setSearchParams(current => {
-      const params = new URLSearchParams(current)
-      if (next === 'trends') params.set('view', next)
-      else params.delete('view')
-      params.delete('start')
-      params.delete('end')
-      return params
-    }, { replace: true })
-  const [highlight, setHighlight] = useState<Highlight | null>(null)
-  const [rows, setRows] = useState<ChronicleDay[]>([])
-  const [today, setToday] = useState('')
-  const applicationMonth = today ? calendarMonthFromIso(today) : null
-  const viewMonth = useMemo(() => month ? calendarMonthFromIso(month) : null, [month])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [params, setParams] = useSearchParams()
+  const trends = params.get('view') === 'trends'
+  const start = params.get('start') ?? ''
+  const end = params.get('end') ?? ''
+  const date = params.get('date') ?? ''
+  const initialRange = trends && validDate(start) && validDate(end) && start <= end ? { start, end } : undefined
+  const [drill, setDrill] = useState<{ highlight: Highlight; origin?: { start: string; end: string }; revision: number; cleared?: boolean } | null>(null)
 
-  useEffect(() => {
-    let active = true
-    void api.chronicleMonth(month).then((data) => {
-      if (!active) return
-      setRows(data.days)
-      setToday(data.today)
-      setError(null)
-      setLoading(false)
-    }).catch((cause) => {
-      if (!active) return
-      setError(errorMessage(cause, 'Failed to load Chronicle'))
-      setLoading(false)
-    })
-    return () => { active = false }
-  }, [month])
-
-  const visibleMonth = viewMonth ?? applicationMonth
-
-  const byDate = useMemo(() => daysByDate(rows), [rows])
-
-  const showMonth = useCallback((next: CalendarMonth | null) => {
-    const target = next ? `${next.y}-${String(next.m).padStart(2, '0')}` : undefined
-    if (target !== month) setLoading(true)
-    setError(null)
-    setSearchParams(target ? { date: `${target}-01` } : {}, { replace: true })
-  }, [month, setSearchParams])
-
-  const onPrevMonth = useCallback(() => {
-    if (!visibleMonth) return
-    const n = shiftMonth(visibleMonth.y, visibleMonth.m, -1)
-    showMonth({ y: n.year, m: n.month })
-  }, [visibleMonth, showMonth])
-
-  const onNextMonth = useCallback(() => {
-    if (!visibleMonth || !applicationMonth || visibleMonth.y > applicationMonth.y || (visibleMonth.y === applicationMonth.y && visibleMonth.m >= applicationMonth.m)) return
-    const n = shiftMonth(visibleMonth.y, visibleMonth.m, 1)
-    showMonth({ y: n.year, m: n.month })
-  }, [visibleMonth, applicationMonth, showMonth])
-
-  const onThisMonth = useCallback(() => {
-    if (viewMonth) showMonth(null)
-  }, [viewMonth, showMonth])
+  const trendRange = initialRange ?? drill?.origin
 
   return (
     <Layout mainClassName="w-full px-3 py-5 sm:px-8 lg:px-10">
-      <section data-chronicle-toolbar className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-outline-variant/40 pb-3 dark:border-dark-outline-variant">
-        <div className="flex items-center gap-1.5">
-          <h1 className="font-headline text-2xl font-medium tracking-tight text-on-surface">Chronicle</h1>
-          {view === 'calendar' && <ContextualHelp title="Calendar">
-            Browse planned, recorded, and completed days through today. Any date opens in Day.
-          </ContextualHelp>}
-        </div>
-        <div role="tablist" aria-label="Chronicle view" className="flex rounded-lg bg-surface-container-low p-0.5 dark:bg-dark-surface-container">
-          {(['calendar', 'trends'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="tab"
-              aria-selected={view === option}
-              onClick={() => selectView(option)}
-              className={`rounded-md px-3 py-1.5 text-sm ${view === option ? 'bg-surface-container-lowest font-medium text-on-surface shadow-sm dark:bg-dark-surface-container-highest' : 'text-on-surface-variant dark:text-dark-on-surface-variant'}`}
-            >
-              {option === 'calendar' ? 'Calendar' : 'Trends'}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <div hidden={view !== 'trends'}>
-        <TrendsPanel active={view === 'trends'} initialRange={initialTrendRange} onDrill={(name, days, range) => {
-          const latest = Object.keys(days).sort().at(-1)
-          if (!latest) return
-          setHighlight({ name, days, range })
-          setSearchParams({ date: latest }, { replace: true })
-        }} />
+      <div hidden={!trends}>
+        <h1 className="mb-4 font-headline text-2xl font-medium tracking-tight">Trends</h1>
+        <TrendsPanel key={trendRange ? `${trendRange.start}/${trendRange.end}` : 'default'}
+          active={trends} initialRange={trendRange} onDrill={(name, days, range) => {
+            const latest = Object.keys(days).sort().at(-1)
+            if (!latest) return
+            setDrill(previous => ({ highlight: { name, days, range }, origin: trendRange, revision: (previous?.revision ?? 0) + 1 }))
+            setParams({ date: latest }, { replace: true })
+          }} />
       </div>
-      {view === 'calendar' && <>
-      {highlight && <ChronicleHighlight highlight={highlight} onBack={() => selectView('trends')} onClear={() => setHighlight(null)} />}
-      {error && (
-        <div className="mb-6 rounded-xl border border-error-container bg-error-container/20 px-4 py-3 text-sm text-on-error-container">
-          {error}
-        </div>
-      )}
-
-      {loading && <p className="text-on-surface-variant">Loading…</p>}
-
-      {!loading && rows.length === 0 && !highlight && (
-        <p className="mb-10 text-on-surface-variant">No planned, recorded, or completed days this month.</p>
-      )}
-
-      {!loading && visibleMonth && (
-        <ChronicleMonthGrid
-          year={visibleMonth.y}
-          month={visibleMonth.m}
-          today={today}
-          byDate={byDate}
-          highlightedDays={highlight?.days}
-          highlightedType={highlight?.name}
-          onPrevMonth={onPrevMonth}
-          onNextMonth={onNextMonth}
-          canNextMonth={applicationMonth != null && (visibleMonth.y < applicationMonth.y || (visibleMonth.y === applicationMonth.y && visibleMonth.m < applicationMonth.m))}
-          onThisMonth={onThisMonth}
-        />
-      )}
-      </>}
+      <div hidden={trends}><Calendar active={!trends}
+        key={`${date}/${drill?.revision ?? 0}`}
+        initialDate={validDate(date) ? date : undefined}
+        highlight={drill?.cleared ? undefined : drill?.highlight}
+        onBackToTrends={() => {
+          const range = drill?.highlight.range
+          setParams(current => {
+            const query = new URLSearchParams(current)
+            query.set('view', 'trends')
+            if (range?.period === 'custom') { query.set('start', range.start); query.set('end', range.end) }
+            return query
+          }, { replace: true })
+        }}
+        onClearHighlight={() => setDrill(current => current && { ...current, cleared: true })}
+      /></div>
     </Layout>
   )
 }

@@ -8,7 +8,8 @@ import type {
   PlannedRecordingResult,
   DayListItem,
   DayRead,
-  ChronicleMonth,
+  CalendarPeriod,
+  CalendarView,
   DueReminder,
   HealthResponse,
   Project,
@@ -39,7 +40,11 @@ export const api = {
   health: () => fetchJson<HealthResponse>(multiUser ? '/planner/health' : '/health'),
 
   getDay: (date: string) => fetchJson<DayRead>(`/days/${date}`),
-  chronicleMonth: (month?: string) => fetchJson<ChronicleMonth>(`/days/chronicle${month ? `?month=${month}` : ''}`),
+  calendar: (view: CalendarView, date?: string, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ view })
+    if (date) query.set('date', date)
+    return fetchJson<CalendarPeriod>(`/days/calendar?${query}`, { signal })
+  },
 
   listTimeGoals: (week?: string, signal?: AbortSignal) =>
     fetchJson<TimeGoalsWeek>(`/time-goals${week ? `?${new URLSearchParams({ week })}` : ''}`, { signal }),
