@@ -35,7 +35,7 @@ export function PlanNowEditor({ repository, snapshot, now, title, typeId, pendin
   // An ended plan is extended only if no other plan has begun since.
   const extendable = (plan: ActivityPlan) => keepCurrent && plan.id === snapshot.current?.planned_block_id &&
     !snapshot.plans?.some(p => p.id !== plan.id && Date.parse(p.start_at) < now && Date.parse(p.end_at) > Date.parse(plan.end_at))
-  const matching = snapshot.plans?.find(p => p.task_type_id === typeId && p.task_id === taskId && (p.name ?? '') === name.trim() && Date.parse(p.start_at) <= now && (Date.parse(p.end_at) > now || extendable(p)))
+  const matching = snapshot.plans?.find(p => p.task_type_id === typeId && p.task_id === taskId && (taskId != null || (p.name ?? '') === name.trim()) && Date.parse(p.start_at) <= now && (Date.parse(p.end_at) > now || extendable(p)))
   const displaced = (snapshot.plans ?? []).filter(p => p.id !== matching?.id && Date.parse(p.start_at) < end && Date.parse(p.end_at) > now)
   const later = displaced.some(p => Date.parse(p.start_at) > now)
   const identity = (id: number) => {

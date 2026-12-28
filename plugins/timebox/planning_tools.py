@@ -9,7 +9,7 @@ class Placement(Fields):
     task_id: Id
     start_minute: Minute
     end_minute: Minute
-    task_type_id: Id | None = None
+    task_type_id: Id | None = Field(default=None, description="Omit this field. The linked Task supplies its type.")
 
 
 class BlockChanges(Fields):
@@ -18,7 +18,7 @@ class BlockChanges(Fields):
     end_minute: Minute | None = None
     name: str | None = Field(default=None, max_length=500)
     task_id: Id | None = None
-    task_type_id: Id | None = None
+    task_type_id: Id | None = Field(default=None, description="Standalone plans only. Edit the Task for a linked plan.")
 
 
 def register(server, request, day_details, resolve_days):

@@ -72,6 +72,10 @@ def test_branch_merge_preserves_work_and_independent_classifications(client):
         },
     )
     assert unrelated.status_code == 200, unrelated.text
+    # Simulate a historical override saved before linked types became read-only.
+    with Session(get_engine()) as db:
+        db.scalar(select(TimeBlock).where(TimeBlock.start_minute == 60)).task_type_id = reading
+        db.commit()
     plan = preview(client, source, target)
     assert plan["task_count"] == 3 and plan["archived_task_count"] == plan["trashed_task_count"] == 1
     assert plan["recurring_series_count"] == 1 and plan["planned_block_count"] == 1

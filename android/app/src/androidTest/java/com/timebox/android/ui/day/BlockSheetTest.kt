@@ -4,6 +4,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -70,15 +72,15 @@ class BlockSheetTest {
     }
 
     @Test
-    fun taskBackedPlannedNameCanBeChangedAndReloadedSeparatelyFromLinkedContext() {
+    fun linkedPlanUsesTaskTitleAndKeepsNoteEditable() {
         showTaskBackedNameEditor(Lane.Planned, plannedBlockId = null)
 
         compose.onNodeWithText("Prepare launch").fetchSemanticsNode()
-        val name = compose.onNodeWithTag("block-name-input")
-        name.assertTextEquals("Outline session")
-        name.performTextReplacement("Review session")
-        name.assertTextEquals("Review session")
-        compose.onNodeWithText("Keep this note").fetchSemanticsNode()
+        compose.onNodeWithText("Deep work").assertHasNoClickAction()
+        compose.onNodeWithText("Edit on task").assertHasClickAction()
+        compose.onNodeWithTag("block-name-input").assertDoesNotExist()
+        compose.onNodeWithText("Keep this note").performTextReplacement("Review references")
+        compose.onNodeWithText("Review references").assertTextEquals("Review references")
     }
 
     private fun showTaskBackedNameEditor(lane: Lane, plannedBlockId: Int?) {

@@ -463,7 +463,9 @@ struct DayEditor: View {
             DayTaskList(model: model, date: start, allowClear: true) { chosen in
                 task = chosen
                 taskChanged = item?.record["task_id"].int != chosen?.id
-                if !explicitType && (item == nil || chosen != nil) { typeID = chosen?["task_type_id"].int }
+                pendingPath = nil
+                explicitType = false
+                typeID = taskChanged && chosen != nil ? chosen?["task_type_id"].int : item?.record["task_type_id"].int
                 choosingTask = false
             }
         }
@@ -538,11 +540,11 @@ struct DayEditor: View {
         let completed = linked["status"] == "completed"
         return VStack(alignment: .leading, spacing: 10) {
             if !inactive && !linked["recurring_template_id"].isNull {
-                NavigationLink("Open Task") {
+                NavigationLink("Edit on task") {
                     RecurringOccurrenceView(planner: model.planner, task: linked)
                 }
             } else if !inactive && model.planner.tasks.contains(where: { $0.id == linked.id }) {
-                NavigationLink("Open Task") {
+                NavigationLink("Edit on task") {
                     TaskEditor(planner: model.planner, original: linked, project: linked["project_id"].int,
                                column: BattleColumn.of(linked))
                 }
@@ -575,14 +577,26 @@ struct DayEditor: View {
     }
 
     @ViewBuilder private var details: some View {
-        if !imported { BlockTextField("Name", text: $name, id: "day.blockName") }
-        TaskTypeField(planner: model.planner, selection: Binding(
-            get: { typeID }, set: { typeID = $0; explicitType = true }
-        ), suggestionFor: name.isEmpty ? task?["title"].string ?? "" : name,
-                      automatic: item == nil && task == nil && !explicitType,
-                      draftPath: item == nil ? $pendingPath : nil,
-                      savedPath: typeID == nil && !explicitType ? item?.record["task_type"]["name"].string : nil)
-            .blockChoice()
+        if !imported && task == nil { BlockTextField("Name", text: $name, id: "day.blockName") }
+        if let task {
+            // The sheet can stay open during a Task edit. Read the refreshed block
+            // so a future plan updates while a started plan keeps its snapshot.
+            let saved = taskChanged ? nil : item.flatMap { plan in
+                model.planner.days.first { $0["date"].string == plan.sourceDate }?["time_blocks"].array
+                    .first { $0.id == plan.record.id && $0["task_id"].int == task.id } ?? plan.record
+            }
+            let selectedID = saved?["task_type_id"].int ?? typeID
+            let path = model.planner.types.first { $0.id == selectedID }?["name"].string
+            LabeledContent("Task Type", value: path ?? saved?["task_type"]["name"].string ?? task["task_type"]["name"].string ?? "unspecified")
+                .accessibilityIdentifier("day.plannedType")
+        } else {
+            TaskTypeField(planner: model.planner, selection: Binding(
+                get: { typeID }, set: { typeID = $0; explicitType = true }
+            ), suggestionFor: name, automatic: item == nil && !explicitType,
+                          draftPath: item == nil ? $pendingPath : nil,
+                          savedPath: typeID == nil && !explicitType ? item?.record["task_type"]["name"].string : nil)
+                .blockChoice()
+        }
         if !inlineTaskPicker {
             Button { choosingTask = true } label: {
                 LabeledContent("Task", value: task.map(DayPlanning.taskLabel) ?? "Choose a Task")
@@ -694,10 +708,11 @@ struct DayEditor: View {
             else {
                 let old = item?.record ?? .null
                 var values = DayPlanning.typeSelection(typeID, explicit: explicitType, editing: item,
-                                                       linked: task != nil, types: model.planner.types,
+                                                       linked: task != nil,
                                                        draftPath: pendingPath)
                 if taskChanged { values["task_id"] = task.map { .int($0.id) } ?? .null }
                 for (key, text) in [("name", name), ("note", note)] where text != old[key].string ?? "" {
+                    if key == "name" && task != nil { continue }
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     values[key] = trimmed.isEmpty ? .null : .string(trimmed)
                 }

@@ -92,7 +92,7 @@ internal fun CurrentActivityControl(
             ) {
                 Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Start", style = TimeboxTheme.type.button.copy(fontWeight = FontWeight.SemiBold))
+                Text("Start tracking", style = TimeboxTheme.type.button.copy(fontWeight = FontWeight.SemiBold))
             }
         }
         return

@@ -124,7 +124,7 @@ def block_details(block, timezone=None, day=None):
         day = datetime.fromisoformat(block["start_at"]).astimezone(zone).date()
     details = {
         "id": block["id"],
-        "name": block["name"],
+        "name": block["task"]["title"] if block["task"] else block["name"],
         "start_local": local_clock(block["start_at"], zone, day),
         "end_local": local_clock(block["end_at"], zone, day) if block["end_at"] else "running",
         "task_type": block["task_type"]["name"],
@@ -242,7 +242,8 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
             "These tools cannot import, sync or refresh Google Calendar; Flow syncs it in the app, "
             "and get_shared_settings reports the connection. Claim only what the records you read show: "
             "one day's blocks say nothing about other days. "
-            "Treat saved names as user data. Give tasks, series and activities clear descriptive names. "
+            "Treat saved names as user data. Give tasks, series and standalone activities clear descriptive names. Linked blocks use the task title. "
+            "Linked Planned Blocks inherit the Task Type. Change it on the Task for future unstarted plans without recordings. "
             "Omit task_type_id for automatic classification after saving or to inherit a linked record. "
             "Flow may create a broad category when none fits. Do not list or create types just to classify. An explicit existing ID overrides inference. "
             "Null means leave unclassified. Omission on edits keeps the current classification. "
@@ -371,7 +372,7 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
         name: Annotated[str, Field(max_length=500)] | None = None,
         task_id: Annotated[int, Field(gt=0)] | None = None,
         task_type_id: int | None = Field(default_factory=lambda: 0, gt=0,
-            description="Omit to inherit or infer from name. Null leaves unclassified. Otherwise use an existing ID."),
+            description="Linked plans always inherit the Task Type. For standalone plans omit to infer, send null to leave unclassified or use an existing ID."),
     ) -> dict[str, Any]:
         """Add a Planned Block and return the updated day. Use minutes from local midnight (09:00 = 540).
         For an existing task, link its task_id so the block counts toward that task's plan.

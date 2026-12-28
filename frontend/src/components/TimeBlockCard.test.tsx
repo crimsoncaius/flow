@@ -227,7 +227,7 @@ describe('TimeBlockCard', () => {
     expect(body).toHaveTextContent('Jun 1 00:45')
   })
 
-  it('shows linked Block Name as Day identity and the Task Type as context', () => {
+  it('shows the linked task title as Day identity and the Task Type as context', () => {
     const linked = {
       ...block,
       name: 'Outline session',
@@ -236,7 +236,8 @@ describe('TimeBlockCard', () => {
       end_minute: 600,
     }
     const view = renderIdentityCard(linked)
-    expect(screen.getByText('Outline session')).toBeInTheDocument()
+    expect(screen.getByText('Prepare launch')).toBeInTheDocument()
+    expect(screen.queryByText('Outline session')).toBeNull()
     expect(screen.getByText('alpha')).toHaveAttribute('data-block-context')
 
     const unnamed: TimeBlock = { ...linked, name: null }

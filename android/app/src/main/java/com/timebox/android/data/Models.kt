@@ -75,8 +75,8 @@ fun meaningfulActivityType(type: String?): String? =
     type?.trim()?.takeIf { it.isNotEmpty() && !it.equals("unspecified", ignoreCase = true) }
 
 fun activityPrimaryIdentity(name: String?, taskTitle: String?, type: String?): String =
-    name?.trim()?.takeIf(String::isNotEmpty)
-        ?: taskTitle?.trim()?.takeIf(String::isNotEmpty)
+    taskTitle?.trim()?.takeIf(String::isNotEmpty)
+        ?: name?.trim()?.takeIf(String::isNotEmpty)
         ?: meaningfulActivityType(type)
         ?: "Unnamed activity"
 
@@ -93,9 +93,9 @@ fun ActualBlock.meaningfulTaskTypeName(): String? = meaningfulActivityType(taskT
 fun ActualBlock.primaryIdentity(): String = activityPrimaryIdentity(name, task?.title, taskTypeName)
 fun ActualBlock.secondaryIdentity(): String? = activitySecondaryIdentity(name, task?.title, taskTypeName)
 fun ActualBlock.identityText(): String = activityIdentityText(name, task?.title, taskTypeName)
-fun ActualBlockDto.primaryIdentity(): String = activityPrimaryIdentity(name, task?.title, taskType.name)
-fun ActualBlockDto.secondaryIdentity(): String? = activitySecondaryIdentity(name, task?.title, taskType.name)
-fun ActualBlockDto.identityText(): String = activityIdentityText(name, task?.title, taskType.name)
+fun ActualBlockDto.primaryIdentity(): String = activityPrimaryIdentity(name, task?.title ?: pendingTaskTitle, taskType.name)
+fun ActualBlockDto.secondaryIdentity(): String? = activitySecondaryIdentity(name, task?.title ?: pendingTaskTitle, taskType.name)
+fun ActualBlockDto.identityText(): String = activityIdentityText(name, task?.title ?: pendingTaskTitle, taskType.name)
 
 data class ActualBlock(
     val id: Int,

@@ -214,6 +214,8 @@ export type TimeBlockPatch = Partial<Pick<TimeBlock,
   'task_type_id' | 'task_id' | 'name' | 'note' | 'start_minute' | 'end_minute' | 'start_at' | 'end_at'>>
 
 export interface ActualBlock {
+  /** Title available while a planned start waits for the full task from sync. */
+  task_title?: string | null
   id: number
   task_type_id: number
   task_type: TaskType

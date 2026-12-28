@@ -58,6 +58,20 @@ def test_start_retry_adjust_and_atomic_undo(tracking):
     assert tracking.post(f'/activity/plan-now/{adjustment["operation_id"]}/undo').json()["plans"] == first["plans"]
 
 
+def test_adjust_linked_plan_ignores_legacy_block_name(tracking):
+    task = tracking.post("/tasks", json={"title": "Write paper"}).json()
+    body = request(tracking, name="Legacy title", task_id=task["id"])
+    first = save(tracking, body)
+    assert first["current"]["task_type_id"] == first["plans"][0]["task_type_id"] != body["task_type_id"]
+    tracking.patch(f"/tasks/{task['id']}", json={"task_type_id": body["task_type_id"]}).raise_for_status()
+    adjustment = request(tracking, minutes=30, task_type_id=first["current"]["task_type_id"], task_id=task["id"], name=None)
+    adjustment["replace_plan_ids"] = []
+    adjusted = save(tracking, adjustment)
+    assert adjusted["current"]["id"] == first["current"]["id"]
+    assert adjusted["plans"][0]["id"] == first["plans"][0]["id"]
+    assert adjusted["plans"][0]["name"] == "Legacy title"
+
+
 def test_interruption_resumes_plan_and_undo_restores_both(tracking):
     first_body = request(tracking, minutes=60)
     first = save(tracking, first_body)

@@ -105,7 +105,7 @@ fun plannedBlockRemindersToWithdraw(
 }
 
 fun plannedBlockReminderTitle(name: String?, taskTitle: String?, taskTypeName: String?): String =
-    listOf(name, taskTitle, taskTypeName?.takeUnless { it == "unspecified" })
+    listOf(taskTitle, name, taskTypeName?.takeUnless { it == "unspecified" })
         .firstOrNull { !it.isNullOrBlank() }?.trim() ?: "Planned Block"
 
 fun plannedBlockReminderText(

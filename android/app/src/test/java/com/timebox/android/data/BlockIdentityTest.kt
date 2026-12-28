@@ -30,8 +30,9 @@ class BlockIdentityTest {
     )
 
     @Test
-    fun `linked name is primary and Task Type is secondary`() {
-        assertEquals("Outline session", linked.primaryIdentity())
+    fun `linked task title is primary and Task Type is secondary`() {
+        assertEquals("Prepare launch", linked.primaryIdentity())
+        assertEquals("New title", linked.primaryIdentity("New title"))
         assertEquals("Deep work", linked.secondaryIdentity())
 
         val unnamed = linked.copy(name = null)
@@ -64,7 +65,7 @@ class BlockIdentityTest {
             endAt = Instant.EPOCH.plusSeconds(1800),
             name = "Review session",
         )
-        assertEquals("Review session", actual.primaryIdentity())
+        assertEquals("Prepare launch", actual.primaryIdentity())
         assertEquals("Deep work", actual.secondaryIdentity())
         assertEquals("Prepare launch", actual.copy(name = null).primaryIdentity())
     }

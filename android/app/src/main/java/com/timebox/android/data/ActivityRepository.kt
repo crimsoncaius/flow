@@ -292,11 +292,15 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
             }
             val type = snapshot.taskTypes.find { it.id == command.taskTypeId } ?: TaskTypeDto(command.taskTypeId ?: UnresolvedTaskType, "unspecified")
             val quick = journal.quickReviews[command.operationId]
-            val linkedTask = if (quick == null) target?.task else target?.task?.takeIf { it.id == command.taskId } ?: quick.task
+            val linkedTask = target?.task?.takeIf { it.id == command.taskId } ?: quick?.task
+            val pendingTitle = command.taskId?.let { id ->
+                snapshot.plans.firstOrNull { it.taskId == id && it.taskTitle != null }?.taskTitle
+                    ?: snapshot.records.firstOrNull { it.taskId == id }?.task?.title
+            }
             val row = if (command.kind == ActivityKind.Stop || command.kind == ActivityKind.Delete) null else ActualBlockDto(
                 if (command.kind == ActivityKind.Edit) target?.id ?: command.targetId!! else -command.sequence, type.id, type,
                 startAt = at, endAt = command.effective.end, createdAt = target?.createdAt ?: at, updatedAt = command.actionAt,
-                name = command.name, taskId = command.taskId, task = linkedTask, note = command.note,
+                name = command.name, taskId = command.taskId, task = linkedTask, pendingTaskTitle = pendingTitle, note = command.note,
                 plannedBlockId = if (command.kind == ActivityKind.Edit && command.plannedBlockId == null && target?.taskTypeId == command.taskTypeId && target?.taskId == command.taskId) target?.plannedBlockId else command.plannedBlockId)
             if (row != null) provenance[row.id.toString()] = if (command.kind == ActivityKind.Edit) command.targetSource!! else command.operationId
             val oldStart = target?.startAt?.let(::parseActivityInstant) ?: start
@@ -436,7 +440,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
         offline = false
         switchOpportunity = null
         if (body != null && response.planNowUndo != null) {
-            val title = body.name?.takeIf { it.isNotBlank() } ?: response.taskTypes.find { it.id == body.taskTypeId }?.name ?: "activity"
+            val title = response.current?.task?.title ?: body.name?.takeIf { it.isNotBlank() } ?: response.taskTypes.find { it.id == body.taskTypeId }?.name ?: "activity"
             switchOffers.tryEmit(ActivitySwitchUndo("plan:" + body.operationId, title, body.effectiveAt, planChange = true))
         }
     }
@@ -609,12 +613,12 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
             snapshot.operationOutcomes[id]?.outcome != ActivityOutcome.Superseded &&
             switchScope(snapshot, opportunity.restore.start, opportunity.restore.end) == opportunity.fingerprint
     }
-    suspend fun command(kind: ActivityKind, taskTypeId: Int? = null, name: String? = null, retryOnly: Boolean = false, taskId: Int? = null, plan: ActivityPlanDto? = null, effectiveAt: Instant? = null, observedTargetId: Int? = null, assistantProposalId: String? = null, onPersisted: () -> Unit = {}, onOperation: (String) -> Unit = {}, taskTypePath: String? = null): Boolean {
+    suspend fun command(kind: ActivityKind, taskTypeId: Int? = null, name: String? = null, retryOnly: Boolean = false, taskId: Int? = null, plan: ActivityPlanDto? = null, effectiveAt: Instant? = null, observedTargetId: Int? = null, assistantProposalId: String? = null, onPersisted: () -> Unit = {}, onOperation: (String) -> Unit = {}, taskTypePath: String? = null, noteOverride: String? = null): Boolean {
         if (retryOnly) { refresh(); return !state.value.pending && state.value.error == null }
         val requestedAt = now().toEpochMilli()
         val selectedPlan = plan ?: if (kind == ActivityKind.Start && taskId == null && taskTypeId == null && taskTypePath == null && name == null) currentPlan() else null
         val selectedType = selectedPlan?.taskTypeId ?: taskTypeId
-        val selectedName = selectedPlan?.name ?: name
+        val selectedName = if (selectedPlan?.taskId != null) null else selectedPlan?.name ?: name
         val observed = journal
         val observedCurrent = project()?.current
         val saved = mutex.withLock {
@@ -643,7 +647,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
                     ActivityEffectiveDto("instant", effectiveAt?.toString() ?: at), if (predecessor == null) observedCurrent?.id else null,
                     kind, selectedType, selectedName?.trim()?.ifEmpty { null },
                     taskId = selectedPlan?.taskId ?: taskId, plannedBlockId = selectedPlan?.id,
-                    note = selectedPlan?.note, selectionSnapshot = true, predecessorId = predecessor?.operationId,
+                    note = if (noteOverride == null) selectedPlan?.note else noteOverride.ifBlank { null }, selectionSnapshot = true, predecessorId = predecessor?.operationId,
                     assistantProposalId = assistantProposalId, taskTypePath = taskTypePath)
                 val before = checkNotNull(project())
                 save(journal.copy(sequence = command.sequence, lastAction = action, outbox = journal.outbox + command))
@@ -653,7 +657,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
                     val from = parseActivityInstant(command.effective.at!!)
                     val start = minOf(from, before.records.filter { it.endAt == null || parseActivityInstant(it.endAt) > from }.minOfOrNull { parseActivityInstant(it.startAt) } ?: from).toString()
                     val restore = SwitchRestore(start, before.records.filter { it.endAt == null || parseActivityInstant(it.endAt) > parseActivityInstant(start) }, before.provenance)
-                    val offer = ActivitySwitchUndo(command.operationId, command.name ?: before.taskTypes.find { it.id == command.taskTypeId }?.name ?: "activity", command.effective.at, kind)
+                    val offer = ActivitySwitchUndo(command.operationId, selectedPlan?.taskTitle ?: command.name ?: before.taskTypes.find { it.id == command.taskTypeId }?.name ?: "activity", command.effective.at, kind)
                     switchOpportunity = SwitchOpportunity(offer, restore, switchScope(checkNotNull(project()), start))
                     switchOffers.tryEmit(offer)
                 }

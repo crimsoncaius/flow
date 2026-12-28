@@ -197,6 +197,10 @@ def apply(db, token, legacy_task_id, now, wire, digest):
         row = rows[item["id"]]
         for name, value in item["set"].items():
             setattr(row, name, _typed(name, value))
+        if "task_type_id" in item["set"]:
+            from app.services.day_service import sync_future_plan_types
+
+            sync_future_plan_types(db, row)
     db.flush()
     for item in record["inverse"]:
         if "status" in item["set"]:

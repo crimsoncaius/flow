@@ -455,7 +455,7 @@ def _overlaps(db: Session, start: dt.datetime, end: dt.datetime, zone: str, *, e
     for row in rows:
         if row.id in exclude:
             continue
-        name = row.name or db.get(TaskType, row.task_type_id).name
+        name = row.task.title if row.task else row.name or db.get(TaskType, row.task_type_id).name
         until = "now (running)" if row.end_at is None else local_time(as_utc(row.end_at), zone)
         raise ProposalError(f"That time overlaps recorded Actual Block {row.id} ({name}, "
                             f"{local_time(as_utc(row.start_at), zone)} to {until}). Choose an Untracked Gap, "
@@ -816,7 +816,8 @@ def replay_proposal(proposal: dict, call_id: str) -> tuple[AIMessage, ToolMessag
 PROMPT = """
 Schema 2 tracking changes (all proposals; the user confirms each in the app, so never say a change was made):
 - propose_tracking action "track" may set task_id (from read_tasks) to link a Task, or planned_block_id
-  (from read_activity) to adopt that Planned Block; adopting uses the plan's Task Type, Task and name.
+  (from read_activity) to adopt that Planned Block. Linked work displays the Task title. Reserve block_name
+  for standalone work. When a tool accepts a note, use it for user-provided details specific to this session.
 - propose_tracking action "backfill" records a closed past interval: start (minutes_ago or hour/minute/meridiem) and
   end (end_minutes_ago or end_hour/end_minute/end_meridiem) or duration_minutes, with optional date (the local start
   date: YYYY-MM-DD, today or yesterday). With planned_block_id and no times it records that Planned Block's time.

@@ -35,6 +35,7 @@ struct TrackingEditor: View {
     let planner: PlannerStore
     private let target: JSON?
     private let sourcePlan: JSON?
+    private let plannedStart: DateInterval?
     private let action: TrackingJournal.Action
     @State private var planSnapshot: JSON
     @State private var previewTime: Date
@@ -105,6 +106,11 @@ struct TrackingEditor: View {
             isPlanOnly = true
         default: preconditionFailure("Tracking editor requires a draft")
         }
+        // Keep the same draft and time choices if the clock crosses the end of the plan.
+        if action == .start, let selected, let range = TrackingTime.interval(selected),
+           range.start <= start, start < range.end {
+            plannedStart = range
+        } else { plannedStart = nil }
         let linked = task ?? planner.tasks.first { $0.id == selected?["task_id"].int }
         var captured = linked
         if captured == nil, let id = selected?["task_id"].int {
@@ -181,9 +187,11 @@ struct TrackingEditor: View {
         var fields = TrackingSelection.fields(
             typeID: typeID.map(planner.resolved), draftPath: pendingPath, automatic: automatic,
             unspecifiedID: planner.types.first { $0["name"] == "unspecified" }?.id,
-            taskID: linkedTask?.id, plan: sourcePlan)
-        if !cleaned.isEmpty { fields["name"] = .string(cleaned) }
-        if !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { fields["note"] = .string(note) }
+            taskID: linkedTask?.id, plan: sourcePlan, startName: plannedStart == nil ? nil : cleaned)
+        if linkedTask == nil && !cleaned.isEmpty { fields["name"] = .string(cleaned) }
+        if action == .edit, linkedTask != nil, let old = target?["name"].string { fields["name"] = .string(old) }
+        let inheritedNote = plannedStart != nil && fields["planned_block_id"].isNull && note == sourcePlan?["note"].string
+        if !inheritedNote && !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { fields["note"] = .string(note) }
         if action == .edit {
             var clear: [JSON] = []
             for key in ["name", "note"] where fields[key].isNull && target?[key].isNull == false {
@@ -248,6 +256,9 @@ struct TrackingEditor: View {
 
     private var saveTitle: String {
         if let blocked { return blocked }
+        if plannedStart != nil {
+            return earlier ? "Start tracking from " + axis.label(start, relativeTo: previewTime) : "Start tracking now"
+        }
         if isPlanOnly { return "Plan and track" }
         if planning {
             let finish = previewTime.addingTimeInterval(Double(minutes) * 60)
@@ -266,7 +277,7 @@ struct TrackingEditor: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if action == .start || action == .switch {
+                if (action == .start || action == .switch) && plannedStart == nil {
                     HStack(alignment: .top, spacing: 8) {
                         header
                         Spacer(minLength: 0)
@@ -359,7 +370,7 @@ struct TrackingEditor: View {
             TrackingTaskList(planner: planner, historicalEnd: action == .add ? end : nil) { item in
                 task = item
                 choseTask = true
-                if let id = item?["task_type_id"].int { typeID = id; pendingPath = nil }
+                if !usesPlannedType, let id = item?["task_type_id"].int { typeID = id; pendingPath = nil }
                 choosingTask = false
             }
             .toolbar(.visible, for: .navigationBar)
@@ -485,7 +496,7 @@ struct TrackingEditor: View {
 
     @ViewBuilder private var details: some View {
         if closedBlock {
-            BlockTextField("Name", text: $name, id: "tracking.name")
+            if linkedTask == nil { BlockTextField("Name", text: $name, id: "tracking.name") }
             typeField.blockChoice()
         } else { activityFields }
         extras
@@ -493,23 +504,54 @@ struct TrackingEditor: View {
 
     private var activityFields: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let layout = textSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                HStack(spacing: 6) {
-                    Text("Name").fontWeight(.medium)
-                    Text("optional").foregroundStyle(Color.outline)
+            if let linkedLabel {
+                Button { choosingTask = true } label: {
+                    LabeledContent("Linked task") {
+                        Text(linkedLabel).multilineTextAlignment(.trailing)
+                        Image(systemName: "chevron.right").font(.footnote)
+                    }
+                    .frame(minHeight: 50).contentShape(Rectangle())
                 }
-                TextField("Add a name", text: $name, prompt: Text("Add a name").foregroundColor(.muted))
-                    .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
-                    .frame(minHeight: 44).accessibilityLabel("Activity name")
-                    .accessibilityIdentifier("tracking.name")
+                .buttonStyle(.plain)
+                .accessibilityLabel("Linked task")
+                .accessibilityValue(linkedLabel)
+                .accessibilityIdentifier("tracking.linkedTask")
+            } else {
+                let layout = textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    HStack(spacing: 6) {
+                        Text("Name").fontWeight(.medium)
+                        Text("optional").foregroundStyle(Color.outline)
+                    }
+                    TextField("Add a name", text: $name, prompt: Text("Add a name").foregroundColor(.muted))
+                        .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
+                        .frame(minHeight: 44).accessibilityLabel("Activity name")
+                        .accessibilityIdentifier("tracking.name")
+                }
+                .frame(minHeight: 50)
             }
-            .frame(minHeight: 50)
+            if let plannedStart {
+                let linked = !selected["planned_block_id"].isNull
+                Text(linked ? "Planned · " + axis.range(plannedStart) : "Separate activity · Plan unchanged")
+                    .font(.timeboxBody(12)).foregroundStyle(linked ? Color.planned : Color.muted)
+                    .padding(.bottom, 10)
+                    .accessibilityIdentifier("tracking.plannedRange")
+            }
             Color.hairline.frame(height: 1)
-            typeField.buttonStyle(.plain)
-                .labeledContentStyle(TrackingTypeStyle(unset: typeID == nil && pendingPath == nil && (!automatic || name.isEmpty)))
+            if usesPlannedType {
+                let typeName = plannedTypeName
+                LabeledContent("Task type", value: typeName)
+                    .labeledContentStyle(TrackingTypeStyle(unset: false, editable: false))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Task type")
+                    .accessibilityValue(typeName)
+                    .accessibilityIdentifier("tracking.plannedType")
+            } else {
+                typeField.buttonStyle(.plain)
+                    .labeledContentStyle(TrackingTypeStyle(unset: typeID == nil && pendingPath == nil && (!automatic || name.isEmpty)))
+            }
             Color.hairline.frame(height: 1)
         }
     }
@@ -518,6 +560,15 @@ struct TrackingEditor: View {
         if !planning {
             BlockTextField("Note", text: $note, lines: 2, id: "tracking.note")
         }
+        if plannedStart == nil {
+            recordingDetails
+        } else if sourcePlan?["task_id"].int != nil && linkedTask == nil {
+            // Allow reselecting a task after clearing a previously linked plan.
+            taskButton.frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private var recordingDetails: some View {
         HStack(spacing: 8) {
             Button { showRecordingHelp = true } label: {
                 Label("Recording time", systemImage: "info.circle")
@@ -534,25 +585,42 @@ struct TrackingEditor: View {
                 .font(.timeboxBody(12)).foregroundStyle(Color.ink)
                 .padding(16).frame(maxWidth: 300).presentationCompactAdaptation(.popover)
             }
-            Spacer(minLength: 0)
-            Button { choosingTask = true } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "link")
-                    if let linkedLabel { Text(linkedLabel) }
-                    else if !closedBlock { Text("Choose a Task") }
-                }
-                .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+            if !selected["planned_block_id"].isNull && !planning {
+                Text("Counts toward the selected Planned Block.")
+                    .font(.timeboxBody(12)).foregroundStyle(Color.muted)
+            } else if task != nil {
+                Text("Recording time leaves Task Completion unchanged.")
+                    .font(.timeboxBody(12)).foregroundStyle(Color.muted)
             }
-            .foregroundStyle(Color.muted)
-            .accessibilityLabel("Choose a Task")
-            .accessibilityValue(linkedLabel ?? "No linked Task")
+            Spacer(minLength: 0)
+            if linkedTask == nil || closedBlock { taskButton }
         }
-        if !selected["planned_block_id"].isNull && !planning {
-            Text("Counts toward the selected Planned Block.").font(.timeboxBody(12)).foregroundStyle(Color.muted)
-        } else if task != nil {
-            Text("Recording time leaves Task Completion unchanged.").font(.timeboxBody(12)).foregroundStyle(Color.muted)
+    }
+
+    private var taskButton: some View {
+        Button { choosingTask = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "link")
+                if let linkedLabel { Text(linkedLabel) }
+                else if !closedBlock { Text("Choose a Task") }
+            }
+            .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
+        .foregroundStyle(Color.muted)
+        .accessibilityLabel("Choose a Task")
+        .accessibilityValue(linkedLabel ?? "No linked Task")
+    }
+
+    private var usesPlannedType: Bool { action == .start && sourcePlan != nil }
+
+    private var plannedTypeName: String {
+        if let pendingPath { return pendingPath }
+        let id = typeID.map(planner.resolved)
+        if let name = planner.types.first(where: { $0.id == id })?["name"].string { return name }
+        return sourcePlan?["task_type"]["name"].string
+            ?? store.snapshot["task_types"].array.first { $0.id == id }?["name"].string
+            ?? TaskDetail.unavailable
     }
 
     private var typeField: some View {
@@ -560,23 +628,22 @@ struct TrackingEditor: View {
             typeTouched = true
             typeID = value
             pendingPath = nil
-        }), suggestionFor: name, automatic: automatic, draftPath: creating ? $pendingPath : nil)
+        }), suggestionFor: linkedLabel ?? name, automatic: automatic, draftPath: creating ? $pendingPath : nil)
     }
 
     private var nextTitle: String {
-        if let title = selected["name"].string ?? linkedLabel ?? pendingPath { return title }
+        if let title = linkedLabel ?? selected["name"].string ?? pendingPath { return title }
         return planner.types.first { $0.id == typeID }?["name"].string ?? "Unnamed activity"
     }
 
     @ViewBuilder private var transitionForm: some View {
         if action != .stop {
             activityFields
-            if showExtras {
+            if showExtras || plannedStart != nil {
                 VStack(alignment: .leading, spacing: 8) { extras }
-            } else if linkedTask != nil || (!planning && !note.isEmpty) {
+            } else if !planning && !note.isEmpty {
                 Button { showExtras = true } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        if let linkedLabel { Label(linkedLabel, systemImage: "link") }
                         if !planning && !note.isEmpty { Text(note).lineLimit(2) }
                     }
                     .foregroundStyle(Color.muted)
@@ -585,22 +652,69 @@ struct TrackingEditor: View {
                 }
                 .accessibilityHint("Show tracking details")
             }
-            if isPlanOnly || !planSnapshot["plan_now_revision"].isNull {
+            if plannedStart == nil && (isPlanOnly || !planSnapshot["plan_now_revision"].isNull) {
                 TrackingDurationOptions(planOnly: isPlanOnly, available: !store.hasPendingChanges,
                                         planning: $planning, minutes: $minutes, custom: $customDuration)
             }
         }
-        if planning {
+        if let plannedStart {
+            startChoices(plannedStart)
+            startSummary
+        } else if planning {
             if (1...90).contains(minutes) { planningSection }
         } else {
             transitionTiming
         }
     }
 
+    @ViewBuilder private var startSummary: some View {
+        if startExpanded || !replacingRows.isEmpty {
+            transitionTiming
+        } else if earlier {
+            Text(String(Int(previewTime.timeIntervalSince(start) / 60)) + " min will be recorded.")
+                .font(.timeboxBody(13)).foregroundStyle(Color.muted)
+        }
+    }
+
+    private func startChoices(_ range: DateInterval) -> some View {
+        VStack(spacing: 0) {
+            startChoice("Now", axis.label(previewTime), selected: !earlier && !startExpanded) {
+                startExpanded = false; earlier = false
+            }
+            if store.snapshot["start_history_ready"] == true {
+                let elapsed = Int(previewTime.timeIntervalSince(range.start) / 60)
+                if elapsed > 0 {
+                    startChoice("Planned start", axis.label(range.start, relativeTo: previewTime) + " · " + String(elapsed) + " min ago",
+                                selected: earlier && !startExpanded) {
+                        startExpanded = false; start = range.start; earlier = true
+                    }
+                }
+                startChoice("Choose a time", startExpanded && earlier ? axis.label(start) : "", selected: startExpanded) {
+                    startExpanded = true
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func startChoice(_ title: String, _ detail: String, selected: Bool,
+                                           action: @escaping () -> Void) -> some View {
+        Divider()
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: selected ? "circle.inset.filled" : "circle").font(.system(size: 19))
+                Text(title).font(.timeboxBody(15, weight: .medium))
+                Spacer()
+                Text(detail).font(.timeboxBody(13)).foregroundStyle(Color.muted)
+            }
+            .foregroundStyle(selected ? Color.actual : Color.ink)
+            .frame(minHeight: 52).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     @ViewBuilder private var transitionTiming: some View {
         let instant = earlier ? start : previewTime
         let label = axis.label(instant)
-        if action == .start && !startExpanded {
+        if action == .start && !startExpanded && plannedStart == nil {
             HStack(spacing: 12) {
                 Text("Starts").foregroundStyle(Color.muted)
                 Spacer(minLength: 0)
@@ -612,7 +726,7 @@ struct TrackingEditor: View {
                     }.accessibilityIdentifier("tracking.startedEarlier")
                 }
             }
-        } else {
+        } else if plannedStart == nil || startExpanded {
             TrackingTransitionTimeline(store: store, action: action, now: previewTime, earliest: earliest,
                                        next: nextTitle, time: Binding(get: { earlier ? start : nil },
                                        set: { selection in

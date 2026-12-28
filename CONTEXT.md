@@ -60,11 +60,11 @@ The permanent consolidation of one Task Type branch into an existing Task Type b
 _Avoid_: Task Type Rename, Task deletion
 
 **Block Name**:
-An optional user-defined identity for one Planned Block or Actual Block, distinct from its reusable Task Type and supporting Note. It remains the Block's own identity regardless of Battle Plan Task linkage.
+An optional name for a standalone Planned Block or Actual Block. A linked Block uses its Battle Plan Task’s current title. Any previously stored Block Name stays available if the Task is unlinked.
 _Avoid_: Label, title, tag, Task Type
 
 **Supporting Note**:
-Optional freeform context attached to one Planned Block or Actual Block. It does not become part of a linked Task's Description.
+Optional context specific to one Planned Block or Actual Block. A recording can start with a copy of the plan’s Note. Each Note can then change independently. The Task Description holds context for the entire Task.
 _Avoid_: Task Description, journal entry
 
 **Transient Feedback**:
@@ -100,7 +100,7 @@ A condition in which Activity Tracking has a confirmed snapshot and no unconfirm
 _Avoid_: All caught up, sync complete
 
 **Current Activity**:
-The work or non-work activity represented by the running Actual Block, using its Block Name, Task Type, and optional Battle Plan Task linkage. It may be unnamed and unclassified.
+The work or non-work activity represented by the running Actual Block, using the linked Battle Plan Task title or a standalone Block Name, with Task Type as context. It may be unnamed and unclassified.
 _Avoid_: Current Task, Activity catalog
 
 **Quick Tracking**:
@@ -236,7 +236,7 @@ The latest, not-yet-confirmed choice to add or remove a Battle Plan Task from Re
 _Avoid_: Saved Ready to Plan state, disabled task
 
 **Planned Block**:
-An allocation of time intended for one primary item. It records the plan, not whether work occurred.
+An allocation of time intended for one primary item. A standalone Planned Block owns its Task Type. A linked Planned Block inherits from its Task until its scheduled start or a linked recording. Actual Blocks record the work that occurred.
 _Avoid_: Planned timebox, Task, appointment
 
 **Actual Block**:

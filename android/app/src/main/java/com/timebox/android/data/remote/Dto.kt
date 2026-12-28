@@ -80,6 +80,7 @@ data class ActualBlockDto(
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
     val name: String? = null,
+    @kotlinx.serialization.Transient val pendingTaskTitle: String? = null,
 )
 
 @Serializable

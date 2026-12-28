@@ -6,6 +6,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import com.timebox.android.ui.components.SheetLabel
 import androidx.compose.ui.unit.dp
 import com.timebox.android.data.BattleTask
 import com.timebox.android.data.TaskStatus
@@ -23,10 +28,17 @@ internal fun calendarTaskMatches(tasks: List<BattleTask>, query: String): List<B
 }
 
 @Composable
-internal fun CalendarTaskPicker(tasks: List<BattleTask>, selected: Int?, enabled: Boolean, onSelect: (Int?) -> Unit) {
+internal fun CalendarTaskPicker(tasks: List<BattleTask>, selected: Int?, enabled: Boolean, linkedTitle: String? = null, onSelect: (Int?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val chosen = tasks.find { it.id == selected }
-    TextButton(enabled = enabled, onClick = { open = true }) {
+    if (linkedTitle != null) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable(enabled = enabled, role = Role.Button) { open = true },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetLabel("Linked task", Modifier.weight(1f))
+            Text(linkedTitle, Modifier.weight(1.8f), textAlign = TextAlign.End, style = TimeboxTheme.type.body)
+            Text("›", style = TimeboxTheme.type.body, color = TimeboxTheme.colors.onVariant)
+        }
+    } else TextButton(enabled = enabled, onClick = { open = true }) {
         Text("Task: " + (chosen?.let { "${it.title} · ${it.calendarContext()}" } ?: if (selected == null) "No linked Task" else "Task $selected"))
     }
     if (open) {

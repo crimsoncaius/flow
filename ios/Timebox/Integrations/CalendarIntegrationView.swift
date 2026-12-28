@@ -288,7 +288,7 @@ extension View {
             ForEach(entries.indices, id: \.self) { index in
                 let plan = entries[index]
                 VStack(alignment: .leading) {
-                    Text(plan["name"].string ?? plan["task_title"].string ?? "Planned Block")
+                    Text(plan["task_title"].string ?? plan["name"].string ?? "Planned Block")
                     CalendarSpan(start: plan["start_at"], end: plan["end_at"])
                     if let note = plan["note"].string, !note.isEmpty { Text(note).font(.footnote) }
                 }

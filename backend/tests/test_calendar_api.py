@@ -126,6 +126,7 @@ def test_linked_plan_and_partial_quota_week_at_month_end(client):
         f"/days/{before}/blocks",
         json={
             "task_id": task["id"],
+            "name": "Legacy title",
             "start_minute": 600,
             "end_minute": 690,
         },

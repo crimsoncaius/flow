@@ -191,7 +191,7 @@ internal fun RunningActualSheet(actual: ActualBlockDto, repository: ActivityRepo
                 }
             }
             SheetHelp("Reporting Time Zone: $zone")
-            SheetTextField(name, { name = it.take(500) }, "Name", optional = true, placeholder = "Add a name", enabled = enabled, fieldModifier = Modifier.testTag("actual-name-input"))
+            if (actual.taskId == null) SheetTextField(name, { name = it.take(500) }, "Name", optional = true, placeholder = "Add a name", enabled = enabled, fieldModifier = Modifier.testTag("actual-name-input"))
             TaskTypePicker(
                 rowLabel = "Task Type",
                 recommendationName = name, recommendationLinkedTaskName = actual.task?.title, recommendationEnabled = enabled && actual.plannedBlockId == null,

@@ -554,7 +554,7 @@ describe('TimeBlockInspectorContent', () => {
 
   // The Actual lane moved to ActivityActualEditor; see its own test file.
   it.each(['planned'] as const)(
-    'edits and reloads a task-backed %s Block Name without changing its linked context',
+    'edits the Note on a linked %s block while the task provides its title',
     async (lane) => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockResolvedValue(undefined)
@@ -580,17 +580,19 @@ describe('TimeBlockInspectorContent', () => {
       )
 
       expect(screen.getByText('Prepare launch')).toBeVisible()
-      await user.clear(screen.getByLabelText('Name'))
-      await user.type(screen.getByLabelText('Name'), '  Review session  ')
+      expect(screen.queryByRole('combobox', { name: /Task type/i })).toBeNull()
+      expect(screen.getByRole('link', { name: 'Edit on task' })).toHaveAttribute('href', '/battle-plan?task=42')
+      expect(screen.queryByLabelText('Name')).toBeNull()
+      await user.clear(screen.getByLabelText('Note'))
+      await user.type(screen.getByLabelText('Note'), 'Review references')
       await user.tab()
-      await waitFor(() => expect(onSave).toHaveBeenCalledWith({ name: 'Review session' }))
-      expect(onSave).not.toHaveBeenCalledWith(expect.objectContaining({ task_type_id: expect.anything() }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith({ note: 'Review references' }))
 
       view.rerender(
-        <MemoryRouter><TimeBlockInspectorContent variant="sheet" block={{ ...linked, name: 'Review session' }} {...props} /></MemoryRouter>,
+        <MemoryRouter><TimeBlockInspectorContent variant="sheet" block={{ ...linked, note: 'Review references' }} {...props} /></MemoryRouter>,
       )
-      expect(screen.getByLabelText('Name')).toHaveValue('Review session')
-      expect(screen.getByLabelText('Note')).toHaveValue('Keep me')
+      expect(screen.queryByLabelText('Name')).toBeNull()
+      expect(screen.getByLabelText('Note')).toHaveValue('Review references')
       expect(screen.getByText('Prepare launch')).toBeVisible()
     },
   )

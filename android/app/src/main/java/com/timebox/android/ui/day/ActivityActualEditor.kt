@@ -127,6 +127,7 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
             onChooseType = { if (!saving) { pendingPath = null; type = it.id; typeQuery = it.name } },
             pendingPath = pendingPath, onCreateType = { pendingPath = it; type = null; typeQuery = it }, onName = { name = it.take(500) }, onNote = { note = it },
             onSave = save, onDismiss = onDismiss,
+            linkedTaskId = state.draft?.taskId,
             fromAppActivity = state.draft?.fromAppActivity == true,
         )
         return
@@ -182,7 +183,7 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
                 title = "${hhmm(it.startMinute)} – ${hhmm(it.endMinute)}",
             ) { CardLink("Open planned block", Lane.Planned, { onOpenPlanned(it.id) }) }
         }
-        SheetTextField(name, { name = it.take(500) }, "Name", optional = true, placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("actual-name-input"))
+        if (actual.taskId == null) SheetTextField(name, { name = it.take(500) }, "Name", optional = true, placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("actual-name-input"))
         TaskTypePicker(
             rowLabel = "Task Type",
             recommendationName = name, recommendationLinkedTaskName = actual.task?.title, recommendationEnabled = !saving && actual.plannedBlockId == null,

@@ -81,7 +81,7 @@ export function ActivityTracking({ taskTypes, onChanged, repository = getActivit
     if (plan) void (then === 'focus' ? focusController.enter(repository) : repository.command('start'))
     else { setTypeId(''); setName(''); setStartError(null); setStarting(then) }
   }
-  const selectionFields = <ActivitySelectionFields repository={repository} taskTypes={availableTypes} pendingPath={pendingPath} onPath={path => { setSelectedId(''); setPendingPath(path) }} typeId={typeId} onTypeId={setTypeId} name={name} onName={setName} />
+  const selectionFields = <ActivitySelectionFields linkedTitle={keepCurrent ? current?.task?.title ?? current?.task_title : undefined} repository={repository} taskTypes={availableTypes} pendingPath={pendingPath} onPath={path => { setSelectedId(''); setPendingPath(path) }} typeId={typeId} onTypeId={setTypeId} name={name} onName={setName} />
   const retryStatus = () => { void (state.pending ? repository.retry() : repository.refresh()) }
   const statusMark = <ActivityTrackingStatus flags={statusFlags} retryDisabled={statusFlags.busy} onRetry={retryStatus} />
   const controls = <>
@@ -160,12 +160,12 @@ export function ActivityTracking({ taskTypes, onChanged, repository = getActivit
 }
 
 /** The choice shared by starting and switching: a Task Type or Block Name. */
-function ActivitySelectionFields({ pendingPath, onPath, repository, taskTypes, typeId, onTypeId, name, onName }: {
-  pendingPath?: string; onPath: (path?: string) => void; repository: ActivityRepository; taskTypes: TaskType[]; typeId: string; onTypeId: (id: string) => void; name: string; onName: (name: string) => void
+function ActivitySelectionFields({ linkedTitle, pendingPath, onPath, repository, taskTypes, typeId, onTypeId, name, onName }: {
+  linkedTitle?: string | null; pendingPath?: string; onPath: (path?: string) => void; repository: ActivityRepository; taskTypes: TaskType[]; typeId: string; onTypeId: (id: string) => void; name: string; onName: (name: string) => void
 }) {
   const [changing, setChanging] = useState(false)
   return <>
-    <label className="block">Block Name (optional)<input className="mt-1 block w-full rounded border p-2 dark:bg-dark-surface" maxLength={500} value={name} onChange={(e) => onName(e.target.value)} /></label>
+    {linkedTitle ? <p>Linked task · {linkedTitle}</p> : <label className="block">Block Name (optional)<input className="mt-1 block w-full rounded border p-2 dark:bg-dark-surface" maxLength={500} value={name} onChange={(e) => onName(e.target.value)} /></label>}
     {typeId && !changing ? <div><span className="mb-1 block">Task Type</span><div className="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-outline-variant p-3 dark:border-dark-outline-variant"><span>{taskTypes.find(t => t.id === Number(typeId))?.name}</span><button type="button" className="min-h-11 px-2" onClick={() => setChanging(true)}>Change</button></div></div> : <TaskTypePathCombobox
       pendingPath={pendingPath} onPendingPath={onPath} automatic recommendationName={name}
       label="Task Type"

@@ -150,6 +150,17 @@ class PlannerReplayTest {
         assertEquals("studio/prep", shown(offline.mergeReceipts(listOf(receipt))).taskType?.name)
     }
 
+    @Test fun `linked plan ignores a stale standalone path when replayed`() {
+        val day = DayDto(date = date, timeBlocks = emptyList(), meta = DayMetaDto("UTC", date, at))
+        val task = BattleTaskDto(1, title = "Write", description = "", readyToPlan = true, status = "open",
+            taskTypeId = 3, position = 1, createdAt = at, updatedAt = at)
+        val create = op("create", -1, """{"kind":"block_create","date":"$date","values":{"task_id":1,
+            "task_type_path":"old","start_minute":60,"end_minute":90}}""", -1)
+        val base = BattlePlanDiskState(revision = 1, days = listOf(day), operations = listOf(create),
+            tasks = BattleTaskListDto(listOf(task), "UTC", at), taskTypes = listOf(TaskTypeDto(3, "writing")))
+        assertEquals("writing", base.block().taskType.name)
+    }
+
     @Test fun `follow-ups to a block expect its assigned type`() {
         val day = DayDto(date = date, timeBlocks = emptyList(), meta = DayMetaDto("UTC", date, at))
         val base = BattlePlanDiskState(revision = 1, days = listOf(day), taskTypes = listOf(TaskTypeDto(2, "unspecified")))

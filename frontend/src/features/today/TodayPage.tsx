@@ -673,7 +673,7 @@ export function TodayPage() {
         if (result.undo_token) {
           const token = result.undo_token
           const block = day?.time_blocks.find(item => item.id === blockId)
-          const title = block?.name || block?.task?.title ||
+          const title = block?.task?.title || block?.name ||
             (block?.task_type.name !== 'unspecified' ? block?.task_type.name : null) || 'Planned Block'
           offer({ title, label: `${title} recorded as Actual`, ariaLabel: 'Recording undo', kind: 'recording', targetId: blockId,
             undo: async () => {

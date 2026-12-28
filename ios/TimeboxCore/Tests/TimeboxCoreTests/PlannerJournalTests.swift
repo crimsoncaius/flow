@@ -165,7 +165,7 @@ extension PlannerJournalTests {
         #expect(journal.command(concurrent)["target"] == 8)
     }
 
-    @Test func plannedTypeClearAndFinalRemovalFollowServerSemantics() throws {
+    @Test func linkedPlanIgnoresQueuedTypeOverridesAndCanBeRemoved() throws {
         var state = base
         state["task_types"] = [["id": 2, "name": "unspecified"], ["id": 3, "name": "work"]]
         state["tasks"]["items"] = [["id": 1, "task_type_id": 3, "ready_to_plan": true]]
@@ -179,15 +179,15 @@ extension PlannerJournalTests {
         func block(_ queue: PlannerJournal) -> JSON {
             PlannerProjection(snapshot: state, journal: queue).days[0]["time_blocks"].array.first ?? .null
         }
-        #expect(block(alternate)["task_type_id"] == 2)
+        #expect(block(alternate)["task_type_id"] == 3)
         let id = try journal.append(create).localID
         #expect(block(journal)["task_type_id"] == 3)
         _ = try journal.append(["kind": "block_edit", "date": "2026-04-05", "target": .int(id),
                                 "values": ["task_type_id": .null]])
-        #expect(block(journal)["task_type_id"] == 2)
+        #expect(block(journal)["task_type_id"] == 3)
         _ = try journal.append(["kind": "block_edit", "date": "2026-04-05", "target": .int(id),
                                 "values": ["name": "Follow up"]])
-        #expect(block(journal)["task_type_id"] == 2)
+        #expect(block(journal)["task_type_id"] == 3)
         _ = try journal.append(["kind": "block_delete", "date": "2026-04-05", "target": .int(id)])
         let current = PlannerProjection(snapshot: state, journal: journal)
         #expect(current.days[0]["planned_minutes"] == 0)

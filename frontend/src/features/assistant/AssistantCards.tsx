@@ -69,14 +69,14 @@ function BlockRows({ card }: { card: PlanCard | BlockCard }) {
   if (card.schema_version === 1) return card.planned_blocks.length === 0 ? <p>No saved Planned Blocks.</p> : <RowList label="Blocks"
     rows={card.planned_blocks.map((row, i) => <li key={i} className="assistant-block planned">
       <p className="assistant-block-time">{clock(row.start_minute)} – {clock(row.end_minute)}</p>
-      <strong>{row.name || row.task_title || row.task_type}</strong>
+      <strong>{row.task_title || row.name || row.task_type}</strong>
       <p className="assistant-card-meta">{row.task_type} · {minutes(row.end_minute - row.start_minute)}</p>
     </li>)} />
   if (card.blocks.length === 0) return <p>{card.actual_unavailable_reason || 'No saved Blocks for this selection.'}</p>
   const zone = card.reporting_timezone
   const rows = (lane: Exclude<Lane, 'both'>) => card.blocks.filter(row => row.lane === lane).map(row => <li key={row.id} className={`assistant-block ${lane}`}>
     <p className="assistant-block-time">{formatTime(row.start_at, zone, localDate(row.start_at, zone) !== card.date)} – {formatTime(row.end_at, zone, localDate(row.end_at, zone) !== card.date)}</p>
-    <strong>{row.name || row.task_title || row.task_type}</strong>
+    <strong>{row.task_title || row.name || row.task_type}</strong>
     <p className="assistant-card-meta">{row.task_type} · {minutes(row.duration_minutes)}{row.minutes_in_date !== row.duration_minutes && ` total · ${minutes(row.minutes_in_date)} this day`}{row.running && ' · Running at read time'}</p>
   </li>)
   if (card.lane !== 'both') return <RowList label="Blocks" rows={rows(card.lane)} />

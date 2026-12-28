@@ -46,6 +46,7 @@ import com.timebox.android.ui.components.SheetField
 import com.timebox.android.ui.components.SheetHelp
 import com.timebox.android.ui.components.SheetOutlinedButton
 import com.timebox.android.ui.components.SheetPrimary
+import com.timebox.android.ui.components.SheetProperty
 import com.timebox.android.ui.components.SheetTextField
 import com.timebox.android.ui.components.SheetValueField
 import com.timebox.android.ui.components.DialogTone
@@ -128,7 +129,7 @@ fun BlockSheet(
         },
     ) {
         if (block?.googleCalendar != null) {
-            GoogleEventSummary(block.name, block.googleCalendar.url)
+            GoogleEventSummary(block.task?.title ?: block.name, block.googleCalendar.url)
         }
         label?.explanation?.let { SheetHelp(it) }
         if (block != null) {
@@ -169,17 +170,32 @@ fun BlockSheet(
                 "ONLY IN FLOW", Modifier.padding(top = 8.dp).semantics { heading() },
                 style = TimeboxTheme.type.laneLabel, color = colors.onVariant,
             )
-        } else SheetTextField(
+        } else if (state.draft?.taskId != null) {
+            state.readyTasks.find { it.id == state.draft.taskId }?.let { task ->
+                LinkedTaskRow(task.title, "Linked to this block", onOpen = { onOpenLinkedTask(task.id) })
+            }
+        } else if (block?.taskId == null) SheetTextField(
             state.nameInput, onNameChange, "Name", optional = true, placeholder = "Add a name",
             fieldModifier = Modifier.testTag("block-name-input"),
         )
-        TaskTypePicker(
+        val linkedId = block?.taskId ?: state.draft?.taskId
+        if (linkedId != null) {
+            val typeName = block?.taskTypeName
+                ?: state.readyTasks.find { it.id == linkedId }?.taskType?.name
+                ?: "unspecified"
+            SheetProperty("Task Type", typeName, onClick = null)
+            if (block?.task?.isReadOnly != true) {
+                androidx.compose.material3.TextButton(
+                    onClick = { onOpenLinkedTask(linkedId) }, enabled = !state.saving,
+                ) { Text("Edit on task") }
+            }
+        } else TaskTypePicker(
             rowLabel = "Task Type",
             pendingPath = state.draft?.pendingTypePath ?: block?.takeIf { block ->
                 // The path was saved with the block but has no catalog entry until it syncs.
                 block.id < 0 && state.typeInput == null && state.taskTypes.none { it.name == block.taskTypeName }
             }?.taskTypeName,
-            automatic = block == null && state.draft?.taskId == null, recommendationName = state.nameInput, recommendationLinkedTaskName = block?.task?.title ?: state.readyTasks.find { it.id == state.draft?.taskId }?.title, recommendationEnabled = !state.saving,
+            automatic = block == null, recommendationName = state.nameInput, recommendationEnabled = !state.saving,
             taskTypes = state.taskTypes,
             query = state.typeQuery,
             onQueryChange = onTypeQueryChange,
@@ -343,7 +359,7 @@ private fun PlannedRecordingCards(
                 title = label?.range ?: "${hhmm(linked.startMinute)} – ${hhmm(linked.endMinute)}",
             ) {
                 CardLink("Open actual", Lane.Actual, { onOpenActual(linked.id) })
-                ContextualHelp("Plan notes", "Plan notes stay on the plan.")
+                ContextualHelp("Plan notes", "A recording starts with a copy of this note. Later edits stay with each block.")
             }
         }
         PlannedRecordingKind.Override -> {

@@ -108,7 +108,7 @@ describe('TrackingProposalCard', () => {
       return true
     })
     show(split({ block_name: 'Cooldown', task_types: [{ id: 2, path: 'Gym' }], task: { id: 8, title: 'Exercise' } }))
-    expect(screen.getByText(/Cooldown · Gym/)).toBeVisible()
+    expect(screen.getByText(/Exercise · Gym/)).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Split' }))
     expect(await screen.findByRole('heading', { name: 'Split saved' })).toBeVisible()
     expect(fake.repo.correct).toHaveBeenNthCalledWith(1, 'edit', original.id, { end_at: splitAt }, expect.objectContaining({ guard: expect.any(Function) }))

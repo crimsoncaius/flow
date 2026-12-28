@@ -568,3 +568,19 @@ func delayedQuickConflictKeepsTheOtherDevicesRecording(stop: Bool, laterStop: Bo
     #expect(state.timeline.records.map(\.id) == [91, 73, 92])
     #expect(state.timeline.records.last?["name"] == "Edited suffix")
 }
+
+@Test func plannedStartLinksOnlyThePrefilledActivity() {
+    var plan: JSON = ["id": 17, "name": "Outline", "task_type_id": 2, "task_id": 8]
+    func link(_ name: String, type: Int = 2, task: Int? = 8) -> Int? {
+        TrackingSelection.fields(typeID: type, draftPath: nil, automatic: false, unspecifiedID: 1,
+                                 taskID: task, plan: plan, startName: name)["planned_block_id"].int
+    }
+    #expect(link("Outline") == 17)
+    #expect(link("") == 17) // A linked plan’s legacy name is hidden.
+    #expect(link("Outline", type: 3) == nil)
+    #expect(link("Outline", task: nil) == nil)
+    #expect(link("Outline", task: 9) == nil)
+    plan["task_id"] = .null
+    #expect(link("Outline", task: nil) == 17)
+    #expect(link("Walking", task: nil) == nil)
+}

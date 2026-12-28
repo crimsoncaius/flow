@@ -32,6 +32,7 @@ import com.timebox.android.data.ActivityRepository
 import com.timebox.android.data.matchesPlan
 import com.timebox.android.data.TaskType
 import com.timebox.android.data.remote.ActivityKind
+import com.timebox.android.data.remote.ActivityPlanDto
 import com.timebox.android.data.remote.ActualBlockDto
 import com.timebox.android.ui.components.DiagnosticText
 import com.timebox.android.ui.components.HelperText
@@ -116,10 +117,23 @@ fun ActivityTracking(
     LaunchedEffect(current?.id) { if (!starting && !switching) { selectedType = null; typeQuery = ""; typeError = null } }
     LaunchedEffect(starting, switching) { typeError = null }
     val plan = repository.currentPlan()
-    // Without a covering Planned Block, starting waits for an explicit Task Type.
+    // Capture the plan on tap. A refresh or the next block must not redirect an open draft.
+    var startPlan by remember(repository) { mutableStateOf<ActivityPlanDto?>(null) }
+    var startNote by remember(repository) { mutableStateOf("") }
+    var startTaskId by remember(repository) { mutableStateOf<Int?>(null) }
+    val availableTypes = (state.snapshot?.taskTypes?.takeIf { it.isNotEmpty() }?.map { TaskType(it.id, it.name, 0) } ?: taskTypes).distinctBy { it.id }
     fun start() {
-        if (plan != null) scope.launch(Dispatchers.IO) { repository.command(ActivityKind.Start) }
-        else { selectedType = null; name = ""; typeQuery = ""; startError = null; timing = null; planMinutes = null; timingError = null; planRevision = state.snapshot?.planNowRevision; editingCurrent = false; starting = true }
+        val source = repository.currentPlan()
+        startPlan = source
+        startTaskId = source?.taskId
+        startNote = source?.note.orEmpty()
+        selectedType = source?.let { plan ->
+            availableTypes.find { it.id == plan.taskTypeId } ?: TaskType(plan.taskTypeId, "Unavailable", 0)
+        }
+        name = source?.name.orEmpty()
+        typeQuery = selectedType?.name.orEmpty()
+        startError = null; timing = null; planMinutes = null; timingError = null
+        planRevision = state.snapshot?.planNowRevision; editingCurrent = false; starting = true
     }
     val handoff = plannerTrackingHandoff()
     val sheetRequest = handoff?.sheet?.collectAsState()?.value
@@ -129,6 +143,7 @@ fun ActivityTracking(
     LaunchedEffect(sheetRequest, state.snapshot != null, controlsVisible) {
         if (sheetRequest == null || state.snapshot == null || focus || !controlsVisible) return@LaunchedEffect
         val request = handoff.consumeSheet() ?: return@LaunchedEffect
+        startPlan = null; startTaskId = null; startNote = ""
         planRevision = state.snapshot?.planNowRevision
         planMinutes = null
         editingCurrent = false
@@ -150,7 +165,6 @@ fun ActivityTracking(
     }
     val enabled = !state.busy && state.snapshot != null
     val statusFlags = state.statusFlags()
-    val availableTypes = ((state.snapshot?.taskTypes?.takeIf { it.isNotEmpty() }?.map { TaskType(it.id, it.name, 0) } ?: taskTypes)).distinctBy { it.id }
     // ID zero is local to the sheet. Only the path goes on the wire.
     val pendingPath = selectedType?.takeIf { it.id == 0 }?.name
     val selectedId = selectedType?.id?.takeIf { it > 0 }
@@ -330,7 +344,17 @@ fun ActivityTracking(
     notesTarget?.let { actual ->
         CurrentActivityNotesSheet(actual, repository) { notesTarget = null }
     }
-    if (starting && current == null && !planNowAvailable) StartTrackingSheet(
+    val planned = startPlan
+    val matchingPlan = planned?.takeIf {
+        it.taskTypeId == selectedId && it.taskId == startTaskId && (startTaskId != null || it.name.orEmpty() == name.trim())
+    }
+    if (starting && current == null && (!planNowAvailable || planned != null)) StartTrackingSheet(
+        note = startNote, onNoteChange = { startNote = it },
+        plan = planned, linked = matchingPlan != null, zone = zone, taskId = startTaskId,
+        onTaskChange = { task ->
+            if (startNote == planned?.note && task?.id != planned?.taskId) startNote = ""
+            startTaskId = task?.id
+        },
         history = if (state.snapshot?.startHistoryReady == true) StartHistory(
             records = state.snapshot?.records.orEmpty(), plans = state.snapshot?.plans.orEmpty(), now = now, zone = zone,
             timing = timing, onTimingChange = { timing = it; startError = null },
@@ -349,11 +373,14 @@ fun ActivityTracking(
                 startSaving = true
                 val typeId = selectedId
                 val at = timing?.resolve(zone)?.takeIf { it < now }
+                val taskId = startTaskId
                 val assistantProposalId = proposalId
                 scope.launch {
                     try {
                         var operation: String? = null
-                        if (withContext(Dispatchers.IO) { repository.command(ActivityKind.Start, typeId, name.trim().ifBlank { null }, taskTypePath = pendingPath, effectiveAt = at,
+                        if (withContext(Dispatchers.IO) { repository.command(ActivityKind.Start, typeId, name.trim().takeIf { taskId == null && it.isNotEmpty() },
+                            noteOverride = startNote.takeIf { planned != null && (matchingPlan != null || it != planned.note) },
+                            taskId = taskId, plan = matchingPlan, taskTypePath = pendingPath, effectiveAt = at,
                             assistantProposalId = assistantProposalId, onOperation = { operation = it }) }) {
                             reportApplied(operation, at)
                             starting = false; selectedType = null; name = ""; typeQuery = ""; timing = null
@@ -399,14 +426,14 @@ fun ActivityTracking(
                 }
             }
         }
-    if ((switching || (planNowAvailable && starting)) && !stopping) SwitchActivitySheet(
+    if ((switching || (planNowAvailable && starting && planned == null)) && !stopping) SwitchActivitySheet(
         planMinutes = planMinutes,
         onPlanMinutes = if (planNowAvailable) { value -> planMinutes = value; if (value != null) timing = null } else null,
         editCurrent = editingCurrent,
         startTracking = starting,
         keepCurrent = keepCurrent,
         currentTaskId = if (keepCurrent) current?.taskId else null,
-        currentTaskTitle = if (keepCurrent) current?.task?.title else null,
+        currentTaskTitle = if (keepCurrent) current?.task?.title ?: current?.pendingTaskTitle else null,
         currentPlanId = if (keepCurrent) current?.plannedBlockId else null,
         allowHistory = if (starting) state.snapshot?.startHistoryReady == true else state.snapshot?.switchHistoryReady == true,
         currentActivity = switchTarget?.identityText().orEmpty(),

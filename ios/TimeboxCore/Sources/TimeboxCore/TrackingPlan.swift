@@ -4,7 +4,7 @@ import Foundation
 /// path accompanied by a task_type_id key, even if that key's value is null.
 public enum TrackingSelection {
     public static func fields(typeID: Int?, draftPath: String?, automatic: Bool, unspecifiedID: Int?,
-                              taskID: Int?, plan: JSON?) -> JSON {
+                              taskID: Int?, plan: JSON?, startName: String? = nil) -> JSON {
         var fields: JSON = [:]
         if let draftPath, !draftPath.isEmpty {
             fields["task_type_path"] = .string(draftPath)
@@ -16,7 +16,9 @@ public enum TrackingSelection {
         }
         if let taskID { fields["task_id"] = .int(taskID) }
         if let plan, fields["task_type_path"].isNull, fields["task_type_id"] == plan["task_type_id"],
-           taskID == plan["task_id"].int { fields["planned_block_id"] = plan["id"] }
+           taskID == plan["task_id"].int, taskID != nil || startName == nil || startName == (plan["name"].string ?? "") {
+            fields["planned_block_id"] = plan["id"]
+        }
         return fields
     }
 
@@ -55,7 +57,7 @@ public struct TrackingPlan: Sendable {
         } ?? selected["task_type_id"]
         func same(_ row: JSON) -> Bool {
             (path == nil || !selectedID.isNull) && row["task_type_id"] == selectedID &&
-                row["task_id"] == selected["task_id"] && row["name"] == selected["name"]
+                row["task_id"] == selected["task_id"] && (!row["task_id"].isNull || row["name"] == selected["name"])
         }
         let plans = snapshot["plans"].array
         let match = plans.first { plan in

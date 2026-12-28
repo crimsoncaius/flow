@@ -145,7 +145,8 @@ function PlannedBlockInspector({
   }, [block, day.date, day.meta.timezone, clock])
 
   const isCreateMode = draft != null && block == null
-  const isNameEditable = !block?.google_calendar
+  const linked = !!(block?.task || block?.task_id || draft?.task_id)
+  const isNameEditable = !linked && !block?.google_calendar
   const noteDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const nameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const draftCreateAttemptedRef = useRef(false)
@@ -190,7 +191,6 @@ function PlannedBlockInspector({
 
   const canSaveCreate =
     isCreateMode &&
-    (isNameEditable || (taskTypeId > 0 && taskTypes.some((t) => t.id === taskTypeId))) &&
     !!onCreateFromDraft
 
   const releaseText = useCallback((field: 'name' | 'note', value: string) => {
@@ -256,7 +256,7 @@ function PlannedBlockInspector({
     setSaveError(null)
     try {
       await mutate(() => onCreateFromDraft({
-        ...(taskTypeId ? { task_type_id: taskTypeId } : { task_type_path: pendingPath }),
+        ...(linked ? {} : taskTypeId ? { task_type_id: taskTypeId } : { task_type_path: pendingPath }),
         name: name.trim() || null, note: note.trim() || null,
       }))
       // Only release the submitted values. Later typing stays in this editor
@@ -269,7 +269,7 @@ function PlannedBlockInspector({
       draftCreateAttemptedRef.current = false
       setSaveError(errorMessage(cause, 'Could not create the block.'))
     }
-  }, [canSaveCreate, onCreateFromDraft, taskTypeId, pendingPath, name, note, mutate, releaseText])
+  }, [canSaveCreate, onCreateFromDraft, linked, taskTypeId, pendingPath, name, note, mutate, releaseText])
 
   useEffect(() => {
     if (saveError || !isCreateMode || taskTypeId < 1 || !taskTypes.some(type => type.id === taskTypeId)) return
@@ -406,7 +406,7 @@ function PlannedBlockInspector({
             onBlur={() => { if (!saveError) void flushNameNow() }}
           />
         </div>
-      ) : <p className="text-sm font-semibold">{block?.name}</p>}
+      ) : !linked && <p className="text-sm font-semibold">{block?.name}</p>}
 
       {block && !block.google_calendar
         ? <BlockTimeFields block={block} undoSlot={undoSlot} onTimeUndo={onTimeUndo} day={{ date: day.date, timezone: day.meta.timezone }} onSave={saveTimes} onDirtyChange={setTimesDirty} />
@@ -433,8 +433,14 @@ function PlannedBlockInspector({
           : <span>{linkedTaskName ?? 'Selected from Ready to Plan'}</span>}
       </div>}
 
-      {/* Task type */}
-      <fieldset className="min-w-0" disabled={isCreateMode && saving}>
+      {linked ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+          <span className="text-xs text-on-surface-variant dark:text-dark-on-surface-variant">Task type</span>
+          <output aria-label="Task type" className="min-w-0 break-words">{block?.task_type.name ?? availableTypes.find(type => type.id === draft?.task_type_id)?.name ?? 'unspecified'}</output>
+          {!block?.task?.archived_at && !block?.task?.deleted_at &&
+            <Link className="text-planned underline" to={`/battle-plan?task=${block?.task_id ?? draft?.task_id}`}>Edit on task</Link>}
+        </div>
+      ) : <fieldset className="min-w-0" disabled={isCreateMode && saving}>
         <TaskTypePathCombobox
           pendingPath={pendingPath} onPendingPath={isCreateMode ? setPendingPath : undefined} automatic={isCreateMode && !draft?.task_id} recommendationName={name} recommendationLinkedTaskName={block?.task?.title ?? linkedTaskName}
           label="Task type"
@@ -445,7 +451,7 @@ function PlannedBlockInspector({
           }}
           onCreateTaskTypePath={onCreateTaskTypePath}
         />
-      </fieldset>
+      </fieldset>}
 
       {!!block?.actual_block_ids?.length && <div className="grid gap-1 text-sm">
         <p className="flex justify-between gap-2"><span className="text-xs text-on-surface-variant dark:text-dark-on-surface-variant">Recorded</span>
@@ -502,7 +508,7 @@ function PlannedBlockInspector({
           </button>
         )}
         <div className="flex-1" />
-        {isCreateMode && isNameEditable && taskTypeId === 0 && !saveError ? (
+        {isCreateMode && taskTypeId === 0 && !saveError ? (
           <button
             type="button"
             disabled={!canSaveCreate || saving}

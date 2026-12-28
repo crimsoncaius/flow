@@ -400,7 +400,13 @@ def _propagate_template_fields(db: Session, template: RecurringTemplate, today: 
         for field, value in values.items():
             if field in overrides or (field == "title" and task.recurrence_kind in {"checklist", "quota_session"}):
                 continue
-            setattr(task, field, value)
+            if field == "task_type_id" and task.task_type_id != value:
+                from app.services.day_service import sync_future_plan_types
+
+                task.task_type_id = value
+                sync_future_plan_types(db, task)
+            else:
+                setattr(task, field, value)
 
 
 def _checklist_rebuild_rows(db: Session, template_id: int, today: dt.date):

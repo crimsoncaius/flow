@@ -152,7 +152,7 @@ private fun historicalPlan(card: JsonObject): AssistantCard {
         val end = row.integer("end_minute")
         val type = row.text("task_type")
         AssistantBlock("planned", at(start), at(end), false, end - start, end - start,
-            row.optionalText("name") ?: row.optionalText("task_title") ?: type, type)
+            row.optionalText("task_title") ?: row.optionalText("name") ?: type, type)
     }
     return AssistantCard(card.text("snapshot_id"), date, date, zone, Instant.parse(card.text("read_at")),
         "planned", null, false, blocks)

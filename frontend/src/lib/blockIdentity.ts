@@ -1,4 +1,4 @@
-export type IdentifiableBlock = { name?: string | null; task?: { title: string } | null; task_type?: { name: string } | null }
+export type IdentifiableBlock = { task_title?: string | null; name?: string | null; task?: { title: string } | null; task_type?: { name: string } | null }
 
 export const UNTITLED_BLOCK = 'Unnamed activity'
 
@@ -8,12 +8,12 @@ export function meaningfulTaskTypeName(block: IdentifiableBlock): string | null 
 }
 
 export function blockPrimaryIdentity(block: IdentifiableBlock): string {
-  return block.name?.trim() || block.task?.title.trim() || meaningfulTaskTypeName(block) || UNTITLED_BLOCK
+  return block.task?.title.trim() || block.task_title?.trim() || block.name?.trim() || meaningfulTaskTypeName(block) || UNTITLED_BLOCK
 }
 
 export function blockSecondaryIdentity(block: IdentifiableBlock): string | null {
   const hasName = !!block.name?.trim()
-  const taskTitle = block.task?.title.trim() || null
+  const taskTitle = block.task?.title.trim() || block.task_title?.trim() || null
   return hasName || taskTitle ? meaningfulTaskTypeName(block) : null
 }
 

@@ -310,3 +310,40 @@ base('an overnight plan opens the selected recording from either date', async ({
     await request.delete(url + '/' + plan.id, { headers })
   }
 })
+
+test('a linked recording follows its task title and saves only the session note', async ({ page, request }) => {
+  const types = await (await request.get('/api/task-types')).json()
+  const writing = types.find((type: { name: string }) => type.name === 'writing')
+    ?? await (await request.post('/api/task-types', { data: { name: 'Writing' } })).json()
+  const task = await (await request.post('/api/tasks', {
+    data: { title: 'Write paper', description: 'Prepare the first draft' },
+  })).json()
+  const effective = { mode: 'range', at: start, end }
+  const seeded = await command(request, {
+    kind: 'add', name: 'Legacy name', task_type_id: writing.id, task_id: task.id, note: 'Original note', effective,
+  })
+  const row = seeded.records.find(r => r.task_id === task.id)!
+  try {
+    const editor = await open(page)
+    expect(row.name).toBe('Legacy name')
+    await expect(editor.form).toContainText('Write paper')
+    await expect(editor.name).toHaveCount(0)
+    await editor.note.fill('Review references')
+    await editor.save.click()
+    const read = async () => {
+      const day: DayRead = await (await request.get('/api/days/' + date, { headers })).json()
+      return day.actual_blocks.find(p => p.actual_block.id === row.id)?.actual_block
+    }
+    await expect.poll(read).toMatchObject({ task_id: task.id, name: row.name, note: 'Review references' })
+    const renamed = await request.patch('/api/tasks/' + task.id, { data: { title: 'Revise paper' } })
+    expect(await renamed.json()).toMatchObject({ title: 'Revise paper', description: 'Prepare the first draft' })
+    await page.reload()
+    await page.getByRole('button', { name: 'Edit actual block' }).click()
+    await expect(editor.form).toContainText('Revise paper')
+    await expect(editor.note).toHaveValue('Review references')
+    await expect(editor.name).toHaveCount(0)
+  } finally {
+    await command(request, { kind: 'delete', target_id: row.id, effective })
+    await request.delete('/api/tasks/' + task.id)
+  }
+})

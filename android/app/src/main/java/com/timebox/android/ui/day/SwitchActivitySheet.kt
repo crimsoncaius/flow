@@ -123,7 +123,10 @@ internal fun SwitchActivitySheet(
         busy = busy,
         primary = primary,
     ) {
-        ActivitySelectionFields(taskTypes, selectedType, onTypeChange, name, onNameChange, busy, onCreateType, typeError, onTypeQueryChange)
+        ActivitySelectionFields(taskTypes, selectedType, onTypeChange, name, onNameChange, busy, onCreateType, typeError, onTypeQueryChange,
+            linkedTask = if (keepCurrent && currentTaskId != null) {
+                { Text("Linked task · ${currentTaskTitle ?: "Task $currentTaskId"}", style = type.body) }
+            } else null)
         if (onPlanMinutes != null) SheetField("How long from now?") {
             if (!planEnabled) SheetHelp("Connect and sync to change your plan. Open-ended tracking is still available.")
             val lengths = listOf<Int?>(null, 15, 30, 60, 90)
@@ -239,7 +242,7 @@ internal fun planToAdjust(
     plans: List<ActivityPlanDto>, typeId: Int?, name: String, taskId: Int?, endedPlanId: Int?, now: Instant,
 ): ActivityPlanDto? = plans.find { plan ->
     val end = parseActivityInstant(plan.endAt)
-    plan.taskTypeId == typeId && plan.name.orEmpty() == name && plan.taskId == taskId &&
+    plan.taskTypeId == typeId && plan.taskId == taskId && (taskId != null || plan.name.orEmpty() == name) &&
         parseActivityInstant(plan.startAt) <= now && (end > now || (plan.id == endedPlanId && plans.none {
             it.id != plan.id && parseActivityInstant(it.startAt) < now && parseActivityInstant(it.endAt) > end
         }))

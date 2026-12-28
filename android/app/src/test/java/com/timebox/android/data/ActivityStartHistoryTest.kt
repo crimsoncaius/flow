@@ -45,6 +45,20 @@ class ActivityStartHistoryTest {
         assertNull(repository.state.value.snapshot!!.current)
     }
 
+    @Test fun plannedStartKeepsExactBoundaryAndSelection() = runTest {
+        val commands = mutableListOf<ActivityCommandDto>()
+        val repository = repository(ready = true, commands)
+        repository.refresh()
+        val plan = ActivityPlanDto(5, 1, 7, "Outline", "Context", "2026-09-10T13:10:12Z", "2026-09-10T15:00:00Z")
+        assertTrue(repository.command(ActivityKind.Start, plan = plan, effectiveAt = Instant.parse(plan.startAt)))
+        val saved = commands.last()
+        assertEquals(plan.startAt, saved.effective.at)
+        assertEquals(plan.id, saved.plannedBlockId)
+        assertEquals(plan.taskId, saved.taskId)
+        assertEquals(null, saved.name)
+        assertEquals(plan.note, saved.note)
+    }
+
     @Test fun olderServerKeepsStartAtTheTapInstant() = runTest {
         val repository = repository(ready = false, mutableListOf())
         repository.refresh()

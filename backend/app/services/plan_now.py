@@ -60,15 +60,25 @@ def execute(db, body, timezone):
         raise ValueError("Current Activity changed. Reopen the editor.")
     name = (body.name or "").strip() or None
     from app.services.task_type_inference import preview_id
-    type_id = task_type_service.resolve_task_type_id(db, preview_id(db, body))
+    task = day_service._active_task(db, body.task_id, for_update=True, allow_completed=True)
+    if task and current and current.task_id == task.id and current.planned_block_id:
+        # Extending a linked recording keeps its snapshot even after a Task edit.
+        type_id = current.task_type_id
+    else:
+        type_id = task.task_type_id if task else task_type_service.resolve_task_type_id(db, preview_id(db, body))
     if type_id is None:
-        if not name:
+        if not name and not task:
             raise ValueError("Enter an activity name or choose a Task Type")
         type_id = task_type_service.get_or_create_unspecified(db).id
     activity_service.actuals.validate_item(db, type_id, body.task_id)
-    selected = (type_id, body.task_id, name)
-    same = current is not None and (current.task_type_id, current.task_id, current.name) == selected
-    task = day_service._active_task(db, body.task_id, for_update=True, allow_completed=same)
+
+    def matches(block: TimeBlock) -> bool:
+        return (block.task_type_id == type_id and block.task_id == body.task_id
+                and (body.task_id is not None or block.name == name))
+
+    same = current is not None and matches(current)
+    if task and not same:
+        day_service._assert_schedulable_task(task, allow_completed=False)
     task_before = dict(id=task.id, ready=task.ready_to_plan, overrides=task.recurrence_overrides_json) if task else None
     end = now + dt.timedelta(minutes=body.minutes)
     plans = intervals.rows(db)
@@ -78,7 +88,7 @@ def execute(db, body, timezone):
     extendable = None if overrun and any(
         p is not overrun and times[p.id][0] < now and times[p.id][1] > times[overrun.id][1] for p in plans
     ) else overrun
-    matching = next((p for p in plans if (p.task_type_id, p.task_id, p.name) == selected and times[p.id][0] <= now
+    matching = next((p for p in plans if matches(p) and times[p.id][0] <= now
                      and (times[p.id][1] > now or p is extendable)), None)
     affected = [p for p in plans if times[p.id][0] < end and times[p.id][1] > now and p is not matching]
     from app.services.google_calendar import linked
@@ -121,7 +131,7 @@ def execute(db, body, timezone):
         plan = matching
         day_service._mark_generated_planned_block(db, plan, RecurringPlannedBlockState.customized)
     else:
-        continues = overrun is not None and (overrun.task_type_id, overrun.task_id, overrun.name) == selected
+        continues = overrun is not None and matches(overrun)
         plan = TimeBlock(lane=BlockLane.planned, task_type_id=type_id, task_id=body.task_id, name=name,
                          note=overrun.note if continues else None)
     intervals.set_interval(db, plan, times[matching.id][0] if matching else now, end, timezone)

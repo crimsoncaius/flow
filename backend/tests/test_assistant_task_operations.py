@@ -480,7 +480,7 @@ def test_completion_journal_rolls_back_with_later_failure_and_undo_conflict(clie
         app.dependency_overrides.pop(get_settings, None)
 
 
-def test_deadline_patch_does_not_rearm_reminder_or_change_existing_block_type():
+def test_task_type_patch_and_undo_update_only_future_plans_without_rearming_reminder():
     tid, plan_id, _ = completion_fixture()
     with Session(get_engine()) as db:
         row = db.get(Task, tid)
@@ -489,12 +489,19 @@ def test_deadline_patch_does_not_rearm_reminder_or_change_existing_block_type():
         new_type = TaskType(name="New classification"); db.add(new_type); db.commit()
         new_type_id = new_type.id
         block_type = db.get(TimeBlock, plan_id).task_type_id
+        row.task_type_id = block_type
+        db.commit()
     p = draft([patch(tid, deadline={"kind": "day_offset", "days": 2}, task_type_id=new_type_id)])
-    assert confirm(p)[0] == 200
+    code, response = confirm(p)
+    assert code == 200
     with Session(get_engine()) as db:
         row = db.get(Task, tid)
         assert row.reminder_delivered_at is not None
         assert row.task_type_id == new_type_id
+        assert db.get(TimeBlock, plan_id).task_type_id == new_type_id
+    undo_id = response["receipt"]["undo"]["undo_operation_id"]
+    assert ops.undo(p["operation_id"], undo_id, str(uuid4()))[0] == 200
+    with Session(get_engine()) as db:
         assert db.get(TimeBlock, plan_id).task_type_id == block_type
 
 

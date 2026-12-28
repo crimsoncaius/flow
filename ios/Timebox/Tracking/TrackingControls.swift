@@ -62,7 +62,7 @@ struct TrackingSheet: View {
 
 enum TrackingLabel {
     private static func name(_ item: JSON) -> String? {
-        for value in [item["name"], item["task"]["title"], item["task_title"], item["title"]] {
+        for value in [item["task"]["title"], item["task_title"], item["name"], item["title"]] {
             if let text = value.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { return text }
         }
         return nil
@@ -125,15 +125,10 @@ struct TrackingBar: View {
                 } else {
                     HStack(spacing: 6) {
                         options
-                        Button {
-                            if let plan = store.currentPlan {
-                                do { try store.submit(.start, fields: TrackingStore.selection(plan: plan)) }
-                                catch { store.feedback = TrackingStore.message(error) }
-                            } else { store.showStart() }
-                        } label: {
+                        Button { store.showStart() } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "play").font(.system(size: 12, weight: .semibold))
-                                Text("Start").font(.timeboxBody(14, weight: .medium))
+                                Text("Start tracking").font(.timeboxBody(14, weight: .medium))
                             }
                             .foregroundStyle(Color.onActual)
                             .padding(.horizontal, 16).frame(minHeight: 40)

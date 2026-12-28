@@ -111,11 +111,10 @@ def test_commit_plan_reviews_every_ready_task_and_confirms_atomically(client):
         db.add(category)
         db.commit()
         block_id, type_id = blocks[0].id, category.id
-    edit = stage(dict(action="edit_planned_block", block_id=block_id, task_type_id=type_id))
-    assert "New Task Type · reading" in edit["details"]
-    assert confirm(client, edit)["status"] == "applied"
+    with pytest.raises(ValueError, match="linked Task"):
+        stage(dict(action="edit_planned_block", block_id=block_id, task_type_id=type_id))
     with Session(get_engine()) as db:
-        assert db.get(TimeBlock, block_id).task_type_id == type_id
+        assert db.get(TimeBlock, block_id).task_type.name == "writing"
         assert db.get(Task, first_id).task_type.name == "writing"
 
 
