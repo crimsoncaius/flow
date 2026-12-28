@@ -380,7 +380,7 @@ struct TaskEditor: View {
         if draft["recurring_template_id"].isNull {
             fieldMenu("Project", value: projectLabel) {
                 Picker("Project", selection: identifier("project_id")) {
-                    Text("Admin").tag(nil as Int?)
+                    Text("General").tag(nil as Int?)
                     ForEach(planner.projects, id: \.id) { Text($0["name"].string ?? "").tag(Optional($0.id)) }
                 }
             }
@@ -455,7 +455,7 @@ struct TaskEditor: View {
     }
 
     private var projectLabel: String {
-        guard let id = identifier("project_id").wrappedValue else { return "Admin" }
+        guard let id = identifier("project_id").wrappedValue else { return "General" }
         return planner.projects.first { $0.id == id }?["name"].string ?? TaskDetail.unavailable
     }
 

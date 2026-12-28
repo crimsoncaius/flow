@@ -63,7 +63,7 @@ data class BattlePlanScope(val kind: BattlePlanScopeKind, val projectId: Int? = 
 
     companion object {
         val All = BattlePlanScope(BattlePlanScopeKind.All, label = "All Tasks")
-        val Admin = BattlePlanScope(BattlePlanScopeKind.Admin, label = "Admin")
+        val Admin = BattlePlanScope(BattlePlanScopeKind.Admin, label = "General")
         fun project(project: Project) = BattlePlanScope(BattlePlanScopeKind.Project, project.id, project.name)
     }
 }
@@ -728,7 +728,7 @@ class BattlePlanViewModel internal constructor(
         val source = current.tasks.find { it.id == task.id } ?: return
         if (source.status == TaskStatus.Completed || source.parentId != null || source.recurringTemplateId != null ||
             source.projectId != task.projectId || source.projectId == projectId) return
-        val destination = if (projectId == null) "Admin"
+        val destination = if (projectId == null) "General"
             else current.projects.find { it.id == projectId }?.name ?: return
 
         mutate(successMessage = null, onSuccess = {

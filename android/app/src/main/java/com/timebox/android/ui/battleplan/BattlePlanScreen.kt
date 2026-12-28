@@ -1179,7 +1179,7 @@ private fun UtilityTaskList(
                 items(matches, key = { it.id }) { task ->
                     Column(Modifier.fillMaxWidth().clip(TimeboxShapes.card).background(TimeboxTheme.colors.low).padding(14.dp)) {
                         Text(task.title, style = TimeboxTheme.type.label)
-                        Text(task.project?.name ?: "Admin", style = TimeboxTheme.type.bodySmall, color = TimeboxTheme.colors.onVariant)
+                        Text(task.project?.name ?: "General", style = TimeboxTheme.type.bodySmall, color = TimeboxTheme.colors.onVariant)
                         if (state.collection == TaskCollection.Trash) {
                             trashRetentionDays(state.serverNow, task.deletedAt)?.let { days ->
                                 Text("$days day${if (days == 1) "" else "s"} remaining", style = TimeboxTheme.type.bodySmall, color = TimeboxTheme.colors.onVariant)

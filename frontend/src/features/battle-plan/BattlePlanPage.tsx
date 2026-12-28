@@ -295,7 +295,7 @@ export function BattlePlanPage() {
         if (!taskTypeCoverage.has(key)) return false
       }
       if (terms.length === 0) return true
-      const searchable = [task.title, task.description, task.project?.name ?? 'Admin', task.task_type?.name]
+      const searchable = [task.title, task.description, task.project?.name ?? 'General', task.task_type?.name]
         .join(' ').toLocaleLowerCase()
       return terms.every((term) => searchable.includes(term))
     })
@@ -532,7 +532,7 @@ export function BattlePlanPage() {
         <section className="min-w-0 flex-1">
           <header className="relative z-30 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="mr-auto min-w-0 truncate font-headline text-xl font-semibold tracking-tight sm:text-2xl">
-              {collection === 'archived' ? 'Archive' : collection === 'trash' ? 'Trash' : activeProject?.name ?? (preferences.scope === 'admin' ? 'Admin' : 'All Tasks')}
+              {collection === 'archived' ? 'Archive' : collection === 'trash' ? 'Trash' : activeProject?.name ?? (preferences.scope === 'admin' ? 'General' : 'All Tasks')}
             </h1>
             <button type="button" className="min-h-10 rounded-lg px-2 text-sm text-on-surface-variant hover:bg-surface-container lg:hidden" aria-expanded={mobileSidebar} onClick={() => setMobileSidebar(true)}>Lists & projects</button>
             {collection === 'active' && loadedCollection === collection ? (
@@ -858,7 +858,7 @@ function UtilityTaskList({ tasks, collection, serverNowIso, onRestore, onPermane
           <article key={task.id} className="flex flex-col gap-3 rounded-2xl bg-surface-container-low p-4 dark:bg-dark-surface-container-low sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
               <h2 className="font-headline text-base font-normal">{task.title}</h2>
-              <p className="mt-1 text-xs text-on-surface-variant">{task.project?.name ?? 'Admin'}{remaining != null ? ` · ${remaining} days remaining` : ''}</p>
+              <p className="mt-1 text-xs text-on-surface-variant">{task.project?.name ?? 'General'}{remaining != null ? ` · ${remaining} days remaining` : ''}</p>
             </div>
             <div className="flex gap-2">
               <button type="button" className="rounded-xl bg-surface-container-lowest px-3 py-2 text-sm dark:bg-dark-surface-container" onClick={() => void onRestore(task)}>Restore</button>

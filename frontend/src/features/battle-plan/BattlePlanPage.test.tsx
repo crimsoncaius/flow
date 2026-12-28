@@ -104,7 +104,7 @@ describe('BattlePlanPage', () => {
     view.unmount()
     render(<MemoryRouter><BattlePlanPage /></MemoryRouter>)
     const card = await screen.findByRole('article', { name: 'Move Draft launch brief' })
-    expect(within(card).getByText(source ? 'Admin' : 'Atlas')).toBeInTheDocument()
+    expect(within(card).getByText(source ? 'General' : 'Atlas')).toBeInTheDocument()
   })
 
   it('cancels destination selection without saving', async () => {
@@ -589,7 +589,7 @@ describe('BattlePlanPage', () => {
     expect(activeTasks[0].ready_to_plan).toBeFalsy()
   })
 
-  it('quick-adds an Admin task from All Tasks', async () => {
+  it('quick-adds a General task from All Tasks', async () => {
     const user = userEvent.setup()
     render(<MemoryRouter initialEntries={['/battle-plan']}><BattlePlanPage /></MemoryRouter>)
     await user.click(await screen.findByLabelText('Add To Do task'))

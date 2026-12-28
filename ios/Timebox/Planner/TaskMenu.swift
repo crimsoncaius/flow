@@ -107,9 +107,9 @@ struct TaskMenu: View {
 
     private var projectPane: some View {
         let currentID = task["project_id"]
-        let current = currentID.isNull ? "Admin" : projects.first { $0["id"] == currentID }?["name"].string
+        let current = currentID.isNull ? "General" : projects.first { $0["id"] == currentID }?["name"].string
             ?? task["project"]["name"].string ?? "Unavailable"
-        let admin: JSON = ["id": .null, "name": "Admin"]
+        let admin: JSON = ["id": .null, "name": "General"]
         let others = ([admin] + projects).filter { $0["id"] != currentID }
         let searchable = others.count > 6
         let term = searchable ? query.trimmingCharacters(in: .whitespacesAndNewlines) : ""

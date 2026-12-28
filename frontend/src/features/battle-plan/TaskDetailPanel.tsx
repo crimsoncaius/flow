@@ -301,7 +301,7 @@ export function TaskDetailPanel({
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--task-detail-divider)] px-4 py-2 sm:px-5">
           <p className="flex min-w-0 items-center gap-2 text-sm">
-            <span className="truncate text-on-surface-variant">{task.project?.name ?? 'Admin'}</span>
+            <span className="truncate text-on-surface-variant">{task.project?.name ?? 'General'}</span>
             <span className="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden>chevron_right</span>
             <span className="shrink-0 font-medium">Task details</span>
           </p>
@@ -410,7 +410,7 @@ export function TaskDetailPanel({
               </PropertySelect>
 
               <PropertySelect label="Location" value={draft.locationId} onChange={(value) => setDraftField('locationId', value)}>
-                <option value="">Admin</option>
+                <option value="">General</option>
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
               </PropertySelect>
 

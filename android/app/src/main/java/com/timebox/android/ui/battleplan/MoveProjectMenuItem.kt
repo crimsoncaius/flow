@@ -62,9 +62,9 @@ private fun ProjectDestinations(
     onMove: (Int?) -> Unit,
 ) {
     val colors = TimeboxTheme.colors
-    val current = if (task.projectId == null) "Admin"
+    val current = if (task.projectId == null) "General"
         else projects.find { it.id == task.projectId }?.name ?: task.project?.name ?: "Unavailable"
-    val destinations = (listOf(null to "Admin") + projects.map { it.id to it.name })
+    val destinations = (listOf(null to "General") + projects.map { it.id to it.name })
         .filter { it.first != task.projectId }
     var query by remember(destinations.size > 6) { mutableStateOf("") }
     val matches = destinations.filter { it.second.contains(query.trim(), ignoreCase = true) }

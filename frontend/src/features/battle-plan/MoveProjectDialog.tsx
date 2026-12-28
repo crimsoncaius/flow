@@ -31,7 +31,7 @@ export function MoveProjectDialog({ task, projects, onMove, onClose }: {
       <p className="my-3 break-words text-sm">{task.title}</p>
       <label className="block text-sm">Destination
         <select autoFocus value={destination} disabled={saving} onChange={(event) => setDestination(event.target.value)} className="mt-2 w-full rounded-lg bg-surface-container-low p-3 dark:bg-dark-surface-container-high">
-          <option value="">Admin</option>
+          <option value="">General</option>
           {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select>
       </label>

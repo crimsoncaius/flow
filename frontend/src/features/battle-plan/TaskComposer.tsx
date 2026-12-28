@@ -69,7 +69,7 @@ export function TaskComposer({
   const effectiveProjectId = fixedProjectId === undefined ? projectId : fixedProjectId == null ? '' : String(fixedProjectId)
   const projectName = effectiveProjectId
     ? projects.find((project) => project.id === Number(effectiveProjectId))?.name ?? 'Project'
-    : 'Admin'
+    : 'General'
 
   useEffect(() => {
     if (!openPicker) return

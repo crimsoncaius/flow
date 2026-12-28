@@ -222,7 +222,7 @@ function SortableCard({
           </h3>
           <div className={`flex min-w-0 items-center gap-x-2 ${list ? 'max-[480px]:flex-col max-[480px]:items-start min-[720px]:w-[55%]' : 'mt-1'}`}>
             <span className={`flex min-w-0 max-w-full items-center gap-1 text-[11px] leading-4 text-on-surface-variant ${list ? 'min-[480px]:flex-1' : ''}`}>
-              <span className="truncate" title={task.project?.name ?? 'Admin'}>{task.project?.name ?? 'Admin'}</span>
+              <span className="truncate" title={task.project?.name ?? 'General'}>{task.project?.name ?? 'General'}</span>
               {taskType ? <><span aria-hidden>·</span><span className="truncate" title={taskType.fullLabel}>{taskType.leafLabel}</span></> : null}
               {recurrenceLabel ? (
                 <span role="img" aria-label={recurrenceLabel} className="inline-flex shrink-0 items-center gap-0.5" title={recurrenceLabel}>

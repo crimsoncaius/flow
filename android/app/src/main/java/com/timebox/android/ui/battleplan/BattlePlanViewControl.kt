@@ -168,7 +168,7 @@ private fun ProjectOptions(
                 choose { filters.selectScope(BattlePlanScope.All) }
             }
             ScopeMenuInsetDivider()
-            ScopeMenuItem("Admin", Icons.Outlined.Inbox, state.selectedScope == BattlePlanScope.Admin) {
+            ScopeMenuItem("General", Icons.Outlined.Inbox, state.selectedScope == BattlePlanScope.Admin) {
                 choose { filters.selectScope(BattlePlanScope.Admin) }
             }
             ScopeMenuInsetDivider()

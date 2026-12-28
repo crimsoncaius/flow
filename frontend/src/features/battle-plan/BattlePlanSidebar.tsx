@@ -62,7 +62,7 @@ export function BattlePlanSidebar({ open, collection, scope, recurring = false, 
         <div className="mb-5 flex items-center justify-between lg:hidden"><span className="font-headline">Tasks</span><button type="button" className="flex size-11 items-center justify-center rounded-full hover:bg-surface-container-high" aria-label="Close project sidebar" onClick={onClose}><span className="material-symbols-outlined" aria-hidden>close</span></button></div>
         <nav className="space-y-1">
           <button type="button" className={buttonClass(inLists && collection === 'active' && scope === 'all')} onClick={() => onScope('all')}>All Tasks</button>
-          <button type="button" className={buttonClass(inLists && collection === 'active' && scope === 'admin')} onClick={() => onScope('admin')}>Admin</button>
+          <button type="button" className={buttonClass(inLists && collection === 'active' && scope === 'admin')} onClick={() => onScope('admin')}>General</button>
           <Link to="/battle-plan?view=recurring" className={buttonClass(recurring)} aria-current={recurring ? 'page' : undefined} onClick={onClose}>Recurring</Link>
           <Link to="/task-types" className={buttonClass(taskTypes)} aria-current={taskTypes ? 'page' : undefined} onClick={onClose}>Task Types</Link>
         </nav>

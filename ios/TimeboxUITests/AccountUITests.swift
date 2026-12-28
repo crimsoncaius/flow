@@ -521,7 +521,7 @@ final class AccountUITests: XCTestCase {
         XCTAssertTrue(viewTabs.waitForExistence(timeout: 5))
         let compactY = viewTabs.frame.minY
         viewTabs.buttons["Projects"].tap()
-        XCTAssertTrue(app.buttons["Admin"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["General"].waitForExistence(timeout: 4))
         XCTAssertLessThan(viewTabs.frame.minY, compactY)
         viewTabs.buttons["Filters"].tap()
         XCTAssertTrue(app.buttons["Urgency"].waitForExistence(timeout: 4))

@@ -222,7 +222,7 @@ internal fun TaskFieldsSheet(
                 }
                 SheetRowLink(if (contextLabel == null) "Project" else "Recurring task", { open(TaskSheetField.Project) },
                     value = contextLabel ?: projects.firstOrNull { it.id == draft.projectId }?.name
-                        ?: if (choicesLoaded && draft.projectId != null) UnavailableChoice else "Admin", enabled = editable && !projectLocked)
+                        ?: if (choicesLoaded && draft.projectId != null) UnavailableChoice else "General", enabled = editable && !projectLocked)
                 SheetRowLink("Deadline", { open(TaskSheetField.Deadline) }, value = deadlineText(draft), enabled = editable)
                 SheetRowLink("Status", { open(TaskSheetField.Status) }, value = draft.status.label, enabled = editable && completable)
                 if (!creating || !editable) SheetRowLink("Task Type", { open(TaskSheetField.TaskType) }, enabled = editable,
@@ -367,7 +367,7 @@ internal fun TaskFieldsSheet(
                         }
                         TaskSheetField.Project -> {
                             OutlinedTextField(search, { search = it }, singleLine = true, placeholder = { Text("Search") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp))
-                            val choices = listOf("Admin" to null) + projects.map { it.name to it.id }
+                            val choices = listOf("General" to null) + projects.map { it.name to it.id }
                             val matches = choices.filter { it.first.contains(search.trim(), true) }
                             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (matches.isEmpty()) HelperText("No matches. Try another search.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))

@@ -77,7 +77,7 @@ class BattlePlanScreenTest {
         }
 
         compose.onNodeWithContentDescription("Task title").performTextInput("Prepare launch notes")
-        compose.onNodeWithText("Admin").performClick()
+        compose.onNodeWithText("General").performClick()
         compose.onNodeWithText("Timebox").performClick()
         compose.onNodeWithText("Unset").performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and !hasContentDescription("Task title")).performTextInput("des")
@@ -468,7 +468,7 @@ class BattlePlanScreenTest {
         compose.onNodeWithTag("battle-plan-scope-menu-projects").fetchSemanticsNode()
         compose.onNodeWithTag("battle-plan-scope-menu-library").fetchSemanticsNode()
         compose.onNodeWithContentDescription("Selected").fetchSemanticsNode()
-        compose.onNodeWithText("Admin").fetchSemanticsNode()
+        compose.onNodeWithText("General").fetchSemanticsNode()
         compose.onNodeWithText("New project").fetchSemanticsNode()
         compose.onNodeWithText("Archive").fetchSemanticsNode()
         compose.onNodeWithText("Trash").fetchSemanticsNode()
@@ -554,7 +554,7 @@ class BattlePlanScreenTest {
         compose.onNodeWithText("Filters").performClick()
         compose.onNodeWithText("2 selected").assertExists()
         compose.onNodeWithText("Projects").performClick()
-        compose.onNodeWithText("Admin").assertExists()
+        compose.onNodeWithText("General").assertExists()
     }
 
     @Test

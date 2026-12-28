@@ -219,7 +219,7 @@ struct BattlePlanView: View {
     }
     private var scopeTitle: String {
         guard let project else { return "All Tasks" }
-        if project == 0 { return "Admin" }
+        if project == 0 { return "General" }
         return planner.projects.first { $0.id == planner.resolved(project) }?["name"].string ?? "All Tasks"
     }
 
@@ -534,7 +534,7 @@ struct BattlePlanView: View {
         VStack(alignment: .leading, spacing: 12) {
             BattleOptionGroup("Tasks") {
                 scopeButton("All Tasks", icon: "list.bullet.rectangle", id: nil)
-                scopeButton("Admin", icon: "tray", id: 0)
+                scopeButton("General", icon: "tray", id: 0)
                 Button("Recurring", systemImage: "repeat") { panel = nil; showingRecurring = true }
             }
             BattleOptionGroup("Projects") {

@@ -53,19 +53,19 @@ class MoveProjectMenuItemTest {
         compose.runOnIdle { check(moves == listOf(4)) }
     }
 
-    @Test fun removedDestinationDisappearsAndAdminRemainsAvailable() {
+    @Test fun removedDestinationDisappearsAndGeneralRemainsAvailable() {
         var available by mutableStateOf(projects)
         openMenu { available }
         compose.runOnIdle { available = projects.take(1) }
         compose.onNodeWithText("Studio").assertDoesNotExist()
-        compose.onNodeWithText("Admin").performClick()
+        compose.onNodeWithText("General").performClick()
         compose.runOnIdle { check(moves == listOf<Int?>(null)) }
     }
 
     @Test fun searchFiltersLongListsInPlace() {
         openMenu { projects + (5..12).map { Project(it, "Other $it", Instant.EPOCH, Instant.EPOCH) } }
         compose.onNode(hasSetTextAction()).performTextInput("studio")
-        compose.onNodeWithText("Admin").assertDoesNotExist()
+        compose.onNodeWithText("General").assertDoesNotExist()
         compose.onNodeWithText("Studio").performClick()
         compose.runOnIdle { check(moves == listOf(4)) }
     }
