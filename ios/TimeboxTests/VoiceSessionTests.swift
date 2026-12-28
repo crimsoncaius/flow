@@ -168,6 +168,25 @@ private final class QuickFixture: AuthenticatedAccountFixture, @unchecked Sendab
 
 @MainActor @Suite(.serialized)
 struct VoiceSessionTests {
+    @Test func ambientAudioContinuesAcrossSilenceAndUploadBoundaries() {
+        var audio = AmbientAudio()
+        let frame = Data(count: 640)
+        for _ in 0..<2000 { #expect(audio.append(frame, level: 0) == nil) }
+        #expect(audio.pcm.count <= 32_000)
+        var chunks = [Data]()
+        for _ in 0..<3200 {
+            if let data = audio.append(frame, level: 0.1) { chunks.append(data) }
+        }
+        for _ in 0..<100 {
+            if let data = audio.append(frame, level: 0) { chunks.append(data) }
+        }
+        #expect(chunks.count == 3)
+        #expect(chunks.allSatisfy { $0.count < VoicePolicy.maximumBytes })
+        #expect(audio.flush() == nil)
+        _ = audio.append(frame, level: 0.1)
+        #expect(audio.flush() == frame)
+    }
+
     private func withSession(coldStart: Bool = false, _ body: (VoiceCapture) async throws -> Void) async throws {
         QuickFixture.state.withLock { $0 = .init() }
         let session = await syntheticAccountSession(protocolClass: QuickFixture.self)

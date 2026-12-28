@@ -78,7 +78,7 @@ class DockCaptionInteractionTest {
         val fourth = compose.onNodeWithContentDescription("More").getUnclippedBoundsInRoot()
         assertTrue(fourth.right <= strip.right)
         val cancel = compose.onNodeWithContentDescription("Cancel recording")
-        val send = compose.onNodeWithContentDescription("Send recording")
+        val send = compose.onNodeWithText("Go")
         cancel.assertWidthIsEqualTo(48.dp)
         send.assertWidthIsEqualTo(48.dp).performClick()
         send.assertDoesNotExist()
@@ -100,6 +100,10 @@ class DockCaptionInteractionTest {
         }
         compose.onNodeWithText("When am I").assertIsDisplayed()
         compose.onNodeWithContentDescription("Cancel voice input").assertIsDisplayed()
+        compose.onNodeWithText("Full message").performClick()
+        compose.runOnIdle { caption.value = caption.value!!.copy(transcript = "Long message ".repeat(100)) }
+        compose.onNodeWithText("Collapse").performClick()
+        compose.onNodeWithText("Full message").assertIsDisplayed()
         compose.onNodeWithContentDescription("Tasks").performClick()
         compose.runOnIdle {
             assertEquals(AppRoutes.BattlePlan, route.value)

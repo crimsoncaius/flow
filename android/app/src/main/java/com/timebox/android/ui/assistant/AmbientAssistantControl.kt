@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
@@ -162,9 +161,10 @@ internal fun RecordingPill(
                     drawCircle(colors.accent.copy(alpha = .22f), (19.dp + 5.dp * amplitude).toPx())
                 }
             }) {
-                Icon(Icons.Outlined.Check, "Send recording",
-                    Modifier.size(32.dp).background(colors.accent, CircleShape).padding(5.dp),
-                    tint = colors.onAccent)
+                Box(Modifier.size(40.dp).background(colors.accent, CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Text("Go", style = TimeboxTheme.type.button, color = colors.onAccent)
+                }
             }
         }
     }

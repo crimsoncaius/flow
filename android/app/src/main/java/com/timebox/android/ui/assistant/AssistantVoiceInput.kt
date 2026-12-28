@@ -10,6 +10,7 @@ import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import com.timebox.android.AccountPlanner
 import com.timebox.android.ui.LocalAccountPlanner
+import com.timebox.android.NativeVoice
 import com.timebox.android.VoiceInput
 import com.timebox.android.VoiceResult
 import com.timebox.android.nativeVoice
@@ -87,7 +88,23 @@ internal class AmbientVoiceCommand(onSend: (String) -> Unit) {
     }
 }
 
+internal class AmbientSegments {
+    private var text = ""
+    private var conflict: String? = null
+
+    fun preview(part: String) = "$text $part".trim()
+    fun append(part: NativeVoice?) {
+        if (part == null) return
+        text = preview(part.text)
+        conflict = conflict ?: part.conflict
+    }
+
+    fun result() = resolveVoice(null, NativeVoice(text, conflict).takeIf { text.isNotBlank() }, cloudAttempted = false)
+}
+
 internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
+    var startedAt = 0L
+        private set
     var listening by mutableStateOf(false)
         private set
     var finishing by mutableStateOf(false)
@@ -135,6 +152,7 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
             }
         }
         try {
+            startedAt = android.os.SystemClock.elapsedRealtime()
             listening = true
             status = "Listening…"
             if (input.startCloud(screen, ::awaitResult, { if (pending != null) partialTranscript = it }, ::complete,
@@ -143,6 +161,21 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
             val active = input.nativeRecognizer() ?: return fail("Voice input is unavailable.")
             recognizer = active
             val hints = input.hints
+            val segments = AmbientSegments()
+            fun next(part: NativeVoice?) {
+                segments.append(part)
+                partialTranscript = segments.preview("")
+                if (pending == null || pending.confirmed) {
+                    complete(segments.result())
+                } else {
+                    level = 0f
+                    try {
+                        active.startListening(voiceIntent(hints, partialResults = true))
+                    } catch (_: RuntimeException) {
+                        fail("Could not restart voice input. Try again.")
+                    }
+                }
+            }
             active.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
@@ -152,14 +185,16 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onPartialResults(partialResults: Bundle?) {
                     if (recognizer !== active || screen == null) return
-                    partialResults.voiceTranscript(hints)?.let { partialTranscript = it }
+                    partialResults.voiceTranscript(hints)?.let { partialTranscript = segments.preview(it) }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onEndOfSpeech() {
-                    if (recognizer === active) awaitResult()
+                    if (recognizer === active && pending == null) awaitResult()
                 }
                 override fun onError(error: Int) {
                     if (recognizer !== active) return
+                    if (pending != null && (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) return next(null)
                     fail(when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard. Try again."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow microphone access to use voice input."
@@ -168,7 +203,7 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
                 }
                 override fun onResults(results: Bundle?) {
                     if (recognizer !== active) return
-                    complete(resolveVoice(null, results.nativeVoice(hints), cloudAttempted = false))
+                    next(results.nativeVoice(hints))
                 }
             })
             active.startListening(voiceIntent(hints, partialResults = screen != null))

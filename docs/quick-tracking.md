@@ -177,8 +177,8 @@ The authenticated `POST /assistant/transcribe` route sends audio
 and hints to Microsoft MAI-Transcribe 2.5 via OpenRouter. This may incur charges. It requests
 providers that deny data collection, not a guarantee of zero retention.
 
-Flow captures one in-memory recording (16 kHz mono PCM16), finishes after
-two seconds of quiet or an explicit stop, and rejects recordings that reach 30
+Quick Tracking and conversation dictation use one in-memory recording (16 kHz mono PCM16), finish after
+two seconds of quiet or an explicit stop, and reject recordings that reach 30
 seconds to avoid executing a truncated command. Where supported, Android's on-device recognizer receives the same
 frames in parallel. Its final result is the backup if the cloud request fails.
 An inline notice explains when the phone supplied the transcript. A protected recording requires an explicit **Retry cloud transcription** on the originating device. This retry skips audio analytics. Cancel to discard it. Existing history rules still apply to submitted text.
@@ -197,7 +197,7 @@ For Android's up to five alternatives, the first transcript wins unless a close-
 two words into a known name (such as “Grok bot” → “Grokbot”). Personal names
 require an explicit cue like “task” or “called”. Missing scores keep the first
 result. Quick Tracking sends automatically, but [Ambient voice commands](assistant.md#voice-commands)
-require a tap on **✓**. Before sending, Flow checks the cloud and on-device readings for
+keep listening through pauses and require a tap on **Go**. Long commands use multiple transcription requests. Only a single recording fits the saved audio retry queue. Before sending, Flow checks the cloud and on-device readings for
 conflicting start/stop verbs, negation and times (for example, 15 vs 50 minutes).
 With Android alone it checks plausible alternatives and suspicious stop commands.
 A conflict prompts you to repeat or type instead of changing your day. This is a

@@ -1,7 +1,7 @@
 package com.timebox.android.ui.assistant
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,6 +14,12 @@ import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +53,7 @@ internal data class DockCaption(
     val steps: List<AssistantStep> = emptyList(),
     val reschedule: Reschedule? = null,
     val saved: Boolean = false,
+    val startedAt: Long = 0,
 )
 
 internal fun AssistantExchange.trackingFeedback(): String? {
@@ -100,18 +107,15 @@ internal fun AssistantDockCaptions(caption: DockCaption, onOpen: () -> Unit, onD
         shape = RoundedCornerShape(20.dp), color = colors.raised,
         border = BorderStroke(1.dp, colors.hairline), shadowElevation = 2.dp,
     ) {
+        if (caption.capturing) {
+            RecordingCaption(caption, onDismiss)
+            return@Surface
+        }
         Column(Modifier.padding(start = 14.dp, end = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.Mic, "You", Modifier.size(16.dp), tint = colors.onVariant)
-                if (caption.capturing && caption.transcript.isNotEmpty()) {
-                    val scroll = rememberScrollState()
-                    LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
-                    Text(caption.transcript, Modifier.weight(1f).horizontalScroll(scroll),
-                        style = type.label, color = colors.on, maxLines = 1)
-                } else {
-                    Text(caption.transcript.ifEmpty { "Voice input" }, Modifier.weight(1f),
-                        style = type.body, color = colors.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(caption.transcript.ifEmpty { "Voice input" }, Modifier.weight(1f),
+                    style = type.body, color = colors.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (onStop != null) IconButton(onClick = onStop) {
                     Icon(Icons.Outlined.Stop, "Stop Ambient Assistant", Modifier.size(18.dp), tint = colors.onVariant)
                 }
@@ -200,6 +204,43 @@ private fun LiveActionPanel(caption: DockCaption, onOpen: () -> Unit, onDismiss:
                     Text("Stop")
                 } else if (caption.saved) Button(onClick = onDismiss) { Text("Done") }
             }
+        }
+    }
+}
+
+@Composable
+private fun RecordingCaption(caption: DockCaption, onDismiss: () -> Unit) {
+    val colors = TimeboxTheme.colors
+    val type = TimeboxTheme.type
+    var expanded by remember(caption.startedAt) { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    val elapsed by produceState(0L, caption.startedAt, caption.reply) {
+        while (caption.reply == "Listening…") {
+            value = (android.os.SystemClock.elapsedRealtime() - caption.startedAt) / 1000
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    LaunchedEffect(expanded, scroll.maxValue) {
+        if (!expanded) scroll.scrollTo(scroll.maxValue)
+    }
+    Column(Modifier.padding(start = 16.dp, end = 8.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.GraphicEq, null, Modifier.size(18.dp), tint = colors.accent)
+            Text(caption.reply, Modifier.weight(1f).padding(start = 6.dp), style = type.button, color = colors.accent)
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Collapse" else "Full message", style = type.button, color = colors.accent)
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Outlined.Close, "Cancel voice input", Modifier.size(18.dp), tint = colors.onVariant)
+            }
+        }
+        val limit = if (expanded) (LocalConfiguration.current.screenHeightDp * .48f).dp else 72.dp
+        Text(caption.transcript.ifEmpty { "Voice input" },
+            Modifier.fillMaxWidth().padding(end = 8.dp).heightIn(max = limit).verticalScroll(scroll),
+            style = type.body, color = if (caption.transcript.isEmpty()) colors.onVariant else colors.on)
+        if (caption.reply == "Listening…") {
+            Text("%d:%02d  ·  Tap Go to send".format(elapsed / 60, elapsed % 60),
+                Modifier.padding(top = 10.dp), style = type.label, color = colors.onVariant)
         }
     }
 }

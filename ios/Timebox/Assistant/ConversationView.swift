@@ -190,25 +190,27 @@ struct AmbientAssistant: View {
     let voice: VoiceCapture
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Label("Assistant", systemImage: "waveform").font(.timeboxBody(15, weight: .semibold))
-                Spacer()
-                Button("Conversation", systemImage: "arrow.up.left.and.arrow.down.right") {
-                    session.expanded = false
-                    session.navigate?("assistant", nil)
-                }.disabled(session.sending)
-                Button("Collapse", systemImage: "chevron.down") {
-                    voice.recorder.cancel()
-                    session.expanded = false
+            if !voice.recorder.ambient {
+                HStack {
+                    Label("Assistant", systemImage: "waveform").font(.timeboxBody(15, weight: .semibold))
+                    Spacer()
+                    Button("Conversation", systemImage: "arrow.up.left.and.arrow.down.right") {
+                        session.expanded = false
+                        session.navigate?("assistant", nil)
+                    }.disabled(session.sending)
+                    Button("Collapse", systemImage: "chevron.down") {
+                        voice.recorder.cancel()
+                        session.expanded = false
+                    }
                 }
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .padding(.horizontal, 18)
-            .frame(height: 42)
-            if session.ambient || session.inlineHandoff, let exchange = session.exchanges.last {
-                ScrollView { ExchangeView(session: session, exchange: exchange, ambient: true).id(exchange.id).padding(.horizontal) }
-                    .scrollBounceBehavior(.basedOnSize).frame(maxHeight: 245)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 18)
+                .frame(height: 42)
+                if session.ambient || session.inlineHandoff, let exchange = session.exchanges.last {
+                    ScrollView { ExchangeView(session: session, exchange: exchange, ambient: true).id(exchange.id).padding(.horizontal) }
+                        .scrollBounceBehavior(.basedOnSize).frame(maxHeight: 245)
+                }
             }
             AssistantComposer(session: session, voice: voice)
         }
@@ -248,30 +250,34 @@ private struct AssistantComposer: View {
                 if session.sending { Button("Stop", systemImage: "stop.fill") { session.stop() } }
                 let empty = session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 HStack(alignment: .bottom, spacing: 4) {
-                    TextField("What’s on your mind?", text: Binding(get: { session.draft }, set: {
-                        voice.recorder.cancel()
-                        session.draft = $0
-                    }), prompt: Text("What’s on your mind?").foregroundStyle(Color.muted), axis: .vertical)
-                        .accessibilityIdentifier("assistant.message")
-                        .font(.timeboxBody(14)).lineLimit(1...5)
-                        .padding(.vertical, 8).frame(minHeight: 44)
+                    if conversation || !voice.recorder.ambient {
+                        TextField("What’s on your mind?", text: Binding(get: { session.draft }, set: {
+                            voice.recorder.cancel()
+                            session.draft = $0
+                        }), prompt: Text("What’s on your mind?").foregroundStyle(Color.muted), axis: .vertical)
+                            .accessibilityIdentifier("assistant.message")
+                            .font(.timeboxBody(14)).lineLimit(1...5)
+                            .padding(.vertical, 8).frame(minHeight: 44)
+                    }
                     if showMic {
                         VoiceButton(voice: voice, screen: session.context, draftOnly: conversation) { text in
                             if conversation { session.appendDictation(text) }
                             else { session.send(text, voice: true) }
                         }.tint(Color.muted)
                     }
-                    Button {
-                        voice.recorder.cancel()
-                        session.send(session.draft)
-                    } label: {
-                        Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(empty ? Color.disabledContent : Color.onAccent)
-                            .frame(width: 36, height: 36)
-                            .background(empty ? Color.disabledContainer : Color.planned, in: Circle())
-                            .frame(width: 44, height: 44).contentShape(Circle())
+                    if conversation || !voice.recorder.ambient {
+                        Button {
+                            voice.recorder.cancel()
+                            session.send(session.draft)
+                        } label: {
+                            Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(empty ? Color.disabledContent : Color.onAccent)
+                                .frame(width: 36, height: 36)
+                                .background(empty ? Color.disabledContainer : Color.planned, in: Circle())
+                                .frame(width: 44, height: 44).contentShape(Circle())
+                        }
+                        .accessibilityLabel("Send").disabled(empty)
                     }
-                    .accessibilityLabel("Send").disabled(empty)
                 }
                 .padding(.leading, 16).padding(.trailing, 2).padding(.vertical, 7)
                 .background(Color.field, in: RoundedRectangle(cornerRadius: 22))

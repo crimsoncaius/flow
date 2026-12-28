@@ -364,12 +364,16 @@ including cloud transcription with automatic on-device fallback and optional per
 disagree about a time, negation or start/stop action, the dock asks you to repeat
 instead of sending. Dictation inside the conversation stays an editable draft.
 
-Tap the microphone beside the Android shortcuts or in the Day planning header
-to record. Captions show interim words when available. Tap **✓** to finish and
-send the final transcript to Ambient, or **×** or **Back** to discard it. If
-recognition ends first, the transcript waits for **✓**. Silence and errors never
-send a command. By default, cloud transcription can process audio before you
-confirm. Voice messages include `input_mode=voice` and `screen` with the page,
+Tap the microphone beside the Android shortcuts, in the Android Day planning
+header or inside the iPhone Assistant dock. Live captions wrap and follow the
+latest words when available. **Full message** lets you scroll through the
+transcript while you speak. **Collapse** returns to the latest words.
+Pauses and the end of a transcription segment leave the microphone active.
+Tap **Go** to finish and send the combined command once, or **×** to discard
+it. Android **Back** also discards it. Leaving the app interrupts recording.
+When cloud transcription is enabled, Flow can process audio in segments
+before you tap **Go**. Cancelling prevents command submission but cannot
+recall audio already processed. Voice messages include `input_mode=voice` and `screen` with the page,
 displayed dates and available ordered rows from when listening started.
 
 To type instead, hold the idle microphone, drag up to **Text** (down from the

@@ -1,5 +1,6 @@
 package com.timebox.android.ui.assistant
 
+import com.timebox.android.NativeVoice
 import com.timebox.android.VoiceResult
 import com.timebox.android.transcriptionFailed
 import com.timebox.android.settingsChanged
@@ -10,6 +11,18 @@ class AmbientVoiceCommandTest {
     private val sent = mutableListOf<String>()
     private val command = AmbientVoiceCommand { sent += it }
     private val result = VoiceResult("Open Habits")
+
+    @Test fun repeatedSilencePreservesFinalWordsAndReplacesInterimWords() {
+        val parts = AmbientSegments()
+        parts.append(NativeVoice("Move lunch"))
+        repeat(8) { parts.append(null) }
+        assertEquals("Move lunch to two", parts.preview("to two"))
+        parts.append(NativeVoice("to three"))
+        assertTrue(sent.isEmpty())
+        command.confirm()
+        command.complete(parts.result())
+        assertEquals(listOf("Move lunch to three"), sent)
+    }
 
     @Test fun naturalEndOfSpeechWaitsForConfirmation() {
         assertNull(command.complete(result))

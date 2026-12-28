@@ -68,29 +68,29 @@ struct VoiceButton: View {
     let onText: (String) -> Void
     @State private var recording = false
     @State private var failure: String?
-    @State private var transcript = ""
-    @State private var reviewing = false
 
     var body: some View {
         HStack(spacing: 4) {
-            if recording { VoiceMeter(samples: voice.recorder.levels, compact: true) }
-            Button {
-                if recording {
-                    if voice.recorder.state == .listening { voice.recorder.finish() }
-                    else { cancel() }
-                } else {
-                    start()
+            if recording && !draftOnly {
+                AmbientRecording(recorder: voice.recorder, cancel: cancel)
+            } else {
+                if recording { VoiceMeter(samples: voice.recorder.levels, compact: true) }
+                Button {
+                    if recording {
+                        if voice.recorder.state == .listening { voice.recorder.finish() }
+                        else { cancel() }
+                    } else { start() }
+                } label: {
+                    Image(systemName: recording ? "stop.circle.fill" : "mic.fill")
+                        .font(.system(size: 19, weight: .medium)).foregroundStyle(Color.ink)
+                        .frame(minWidth: 40, minHeight: 44)
                 }
-            } label: {
-                Image(systemName: recording ? "stop.circle.fill" : "mic.fill")
-                    .font(.system(size: 19, weight: .medium)).foregroundStyle(Color.ink)
-                    .frame(minWidth: 40, minHeight: 44)
-            }
-            .accessibilityLabel(recording ? "Finish dictating" : "Dictate message")
-            .disabled(!recording && (voice.recorder.active || voice.busy))
-            if recording {
-                Button { cancel() } label: { Image(systemName: "xmark.circle") }
-                    .accessibilityLabel("Discard recording")
+                .accessibilityLabel(recording ? "Finish dictating" : "Dictate message")
+                .disabled(!recording && (voice.recorder.active || voice.busy))
+                if recording {
+                    Button { cancel() } label: { Image(systemName: "xmark.circle") }
+                        .accessibilityLabel("Discard recording")
+                }
             }
         }
         .onChange(of: voice.recorder.message) { _, message in
@@ -104,37 +104,6 @@ struct VoiceButton: View {
         }
         .modifier(VoiceLifecycle(recorder: voice.recorder))
         .onDisappear { cancel() }
-        .sheet(isPresented: $reviewing, onDismiss: { transcript = "" }) {
-            NavigationStack {
-                Form {
-                    if voice.recorder.usedFallback { VoiceFallback() }
-                    Section("Review your message") {
-                        TextField("Ask Flow", text: $transcript, axis: .vertical)
-                            .lineLimit(3...12)
-                            .accessibilityIdentifier("voice.transcript")
-                        if transcript.unicodeScalars.count > 4000 {
-                            Text("Shorten your message to 4,000 characters.").foregroundStyle(Color.nowLine)
-                        }
-                    }
-                }
-                .navigationTitle("Dictation")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { reviewing = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Send", systemImage: "checkmark") {
-                            let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-                            reviewing = false
-                            onText(text)
-                        }
-                        .disabled(transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || transcript.unicodeScalars.count > 4000)
-                    }
-                }
-            }
-            .presentationDetents([.medium, .large])
-        }
         .alert("Couldn’t transcribe", isPresented: Binding(
             get: { failure != nil }, set: { if !$0 { failure = nil } }
         )) {
@@ -145,10 +114,9 @@ struct VoiceButton: View {
 
     private func start() {
         recording = true
-        voice.record(automatic: false, screen: screen) { value in
+        voice.record(automatic: false, ambient: !draftOnly, screen: screen) { value in
             recording = false
-            if draftOnly { onText(value) }
-            else { transcript = value; reviewing = true }
+            onText(value)
         }
     }
 
@@ -427,5 +395,64 @@ struct QuickTrackingView: View {
             guard voice.speakAgain(failure) else { return }
         }
         voice.record(automatic: true) { text in voice.submit(text, spoken: true) }
+    }
+}
+
+private struct AmbientRecording: View {
+    let recorder: SpeechRecorder
+    let cancel: () -> Void
+    @State private var expanded = false
+    @State private var textHeight: CGFloat = 60
+    @State private var compactHeight: CGFloat = 60
+    @Environment(\.verticalSizeClass) private var verticalSize
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                VoiceMeter(samples: recorder.levels, compact: true)
+                Text(recorder.state == .permission ? "Checking access…" :
+                     recorder.state == .finishing ? "Finishing…" : "Listening…")
+                Spacer(minLength: 0)
+                Button(expanded ? "Collapse" : "Full message") { expanded.toggle() }
+                    .frame(minHeight: 44)
+                Button("Cancel voice input", systemImage: "xmark", action: cancel)
+                    .labelStyle(.iconOnly).frame(width: 44, height: 44).tint(Color.muted)
+            }
+            .font(.timeboxBody(14, weight: .semibold))
+            .foregroundStyle(Color.planned)
+            ScrollView {
+                Text(recorder.transcript.isEmpty ? "Voice input" : recorder.transcript)
+                    .font(.timeboxBody(16))
+                    .foregroundStyle(recorder.transcript.isEmpty ? Color.muted : Color.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+            }
+            .defaultScrollAnchor(expanded ? .top : .bottom)
+            .id(expanded)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(textHeight, expanded ? (verticalSize == .compact ? 144 : 320) : compactHeight))
+            .background {
+                // Measure three complete lines at the current Dynamic Type size.
+                Text("A\nA\nA").font(.timeboxBody(16)).fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { compactHeight = $0 }
+            }
+            HStack {
+                if recorder.state == .listening {
+                    Text(recorder.began, style: .timer).monospacedDigit().fixedSize()
+                    Text("·  Tap Go to send")
+                }
+                Spacer()
+                Button("Go") { recorder.finish() }
+                    .foregroundStyle(Color.onAccent)
+                    .font(.timeboxBody(16, weight: .semibold))
+                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    .controlSize(.large).disabled(recorder.state != .listening)
+            }
+            .font(.footnote).foregroundStyle(Color.muted)
+        }
+        .tint(Color.planned)
+        .padding(.trailing, 10)
     }
 }

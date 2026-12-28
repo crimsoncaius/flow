@@ -1030,8 +1030,7 @@ fun TimeboxApp(
         LaunchedEffect(canCapture) { if (!canCapture) speech.cancel() }
         val capture = speech.status?.takeIf { canCapture }?.let { status ->
             val active = speech.command != null
-            if (active && speech.transcript.isEmpty() && speech.notice == null) null
-            else DockCaption(speech.transcript, status, capturing = active, error = !active)
+            DockCaption(speech.transcript, status, capturing = active, error = !active, startedAt = speech.startedAt)
         }
         val exchange = latestAmbient?.takeIf {
             !showingNotifications && !ambientState.busy && ambientOrigin == origin() && it.runId == ambientOriginRun && (canLeavePage || showPlanningAssistant) && !menuOpen && !shortcutEditorOpen &&

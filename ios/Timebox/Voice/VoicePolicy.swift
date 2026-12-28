@@ -185,3 +185,26 @@ struct QuickDecision: Sendable {
         }
     }
 }
+
+/// A pause flushes audio for transcription. Only Go ends the command.
+struct AmbientAudio {
+    private(set) var pcm = Data()
+    private var lastSpeech: Int?
+
+    mutating func append(_ chunk: Data, level: Float) -> Data? {
+        pcm.append(chunk)
+        if level > 0.008 { lastSpeech = pcm.count }
+        guard let lastSpeech else {
+            // Keep a short lead-in even after a long silent pause.
+            if pcm.count > 32_000 { pcm = Data(pcm.suffix(8_000)) }
+            return nil
+        }
+        if pcm.count >= 28 * 32_000 || pcm.count - lastSpeech >= 38_400 { return flush() }
+        return nil
+    }
+
+    mutating func flush() -> Data? {
+        defer { self = AmbientAudio() }
+        return lastSpeech == nil ? nil : pcm
+    }
+}

@@ -22,6 +22,7 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -57,6 +58,8 @@ internal class SpeechWindow(private val onLevel: ((Float) -> Unit)? = null) {
     private var frames = 0
     val heardSpeech get() = voiced >= 5
     val full get() = frames >= maxFrames
+
+    val ambientBoundary get() = full || (heardSpeech && quiet >= 60) || (voiced == 0 && frames >= 300)
 
     fun accept(audio: ByteArray, offset: Int): Boolean {
         var energy = 0L
@@ -94,7 +97,7 @@ internal class VoiceInput(context: Context, private val planner: AccountPlanner?
         if ((offline && submitted == null) || Build.VERSION.SDK_INT < 33 || !settings.cloudTranscription || !settings.canUploadVoice()) return false
         val capture = CloudVoiceCapture(app, settings, hints, planner)
         cloud = capture
-        capture.start(onFinishing, onPartial, onLevel, onFallback, onResult) { pcm ->
+        capture.start(screen != null, onFinishing, onPartial, onLevel, onFallback, onResult) { pcm ->
             if (submitted?.invoke() != true) false
             else (planner?.localCommands ?: app.assistant.local)?.audio(pcm, screen) == true
         }
@@ -133,23 +136,50 @@ private class CloudVoiceCapture(private val app: TimeboxApplication, private val
     }
 
     @RequiresApi(33)
-    fun start(onFinishing: () -> Unit, onPartial: (String) -> Unit, onLevel: ((Float) -> Unit)?, onFallback: () -> Unit, onResult: (VoiceResult) -> Unit, save: (ByteArray) -> Boolean) {
+    fun start(ambient: Boolean, onFinishing: () -> Unit, onPartial: (String) -> Unit, onLevel: ((Float) -> Unit)?, onFallback: () -> Unit, onResult: (VoiceResult) -> Unit, save: (ByteArray) -> Boolean) {
         job = CoroutineScope(Dispatchers.Main).launch {
             val result = try {
-                val backup = LocalBackup(app, hints) { if (job?.isActive == true) onPartial(it) }
+                var live = ""
+                var remote = ""
+                val backup = LocalBackup(app, hints) {
+                    live = it
+                    if (job?.isActive == true) onPartial(it)
+                }
                 try {
                     backup.start()
-                    val window = if (onLevel == null) SpeechWindow() else SpeechWindow { level -> launch { onLevel(level) } }
-                    val pcm = withContext(Dispatchers.IO) { record(window, backup) }
+                    val uploads = mutableListOf<Deferred<String?>>()
+                    var single: ByteArray? = null
+                    fun enqueue(bytes: ByteArray) {
+                        single = bytes.takeIf { uploads.isEmpty() }
+                        val previous = uploads.lastOrNull()
+                        uploads += async {
+                            if (previous != null && previous.await() == null) return@async null
+                            if (!unchanged()) return@async null
+                            try {
+                                val part = HttpAssistantTransport(settings, accountClient = planner?.lease?.client)
+                                    .transcribe(bytes, hints).trim().ifEmpty { return@async null }
+                                remote = "$remote $part".trim()
+                                if (ambient && live.isEmpty() && !stopped) onPartial(remote)
+                                part
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { null }
+                        }
+                    }
+                    val full = withContext(Dispatchers.IO) {
+                        record(ambient, backup, { level -> launch(Dispatchers.Main) { onLevel?.invoke(level) } }) {
+                            withContext(Dispatchers.Main) { enqueue(it) }
+                        }
+                    }
                     backup.finish()
                     onFinishing()
                     when {
-                        window.full -> VoiceResult(error = "Recording reached 30 seconds. Try a shorter request.")
-                        !window.heardSpeech -> VoiceResult(error = "No speech heard. Try again.")
+                        full -> VoiceResult(error = "Recording reached 30 seconds. Try a shorter request.")
+                        uploads.isEmpty() -> VoiceResult(error = "No speech heard. Try again.")
                         else -> transcribeRecording(::unchanged, backup::await, onFallback) {
-                            HttpAssistantTransport(settings, accountClient = planner?.lease?.client).transcribe(pcm, hints)
+                            check(uploads.last().await() != null)
+                            remote
                         }.let { result ->
-                            if (result == transcriptionFailed && unchanged() && save(pcm))
+                            if (result == transcriptionFailed && unchanged() && single?.let(save) == true)
                                 VoiceResult(error = com.timebox.android.ui.assistant.voicePending)
                             else result
                         }
@@ -165,7 +195,9 @@ private class CloudVoiceCapture(private val app: TimeboxApplication, private val
 
     @SuppressLint("MissingPermission")
     @RequiresApi(33)
-    private suspend fun record(window: SpeechWindow, backup: LocalBackup): ByteArray {
+    private suspend fun record(ambient: Boolean, backup: LocalBackup, level: (Float) -> Unit,
+                               emit: suspend (ByteArray) -> Unit): Boolean {
+        var window = SpeechWindow(level)
         val pcm = ByteArray(maxFrames * frameBytes)
         val channel = AudioFormat.CHANNEL_IN_MONO
         val format = AudioFormat.ENCODING_PCM_16BIT
@@ -186,11 +218,19 @@ private class CloudVoiceCapture(private val app: TimeboxApplication, private val
                 size += count
                 if (size % frameBytes == 0) {
                     backup.write(pcm, size - frameBytes)
-                    if (window.accept(pcm, size - frameBytes)) break
+                    val ended = window.accept(pcm, size - frameBytes)
+                    if (!ambient && ended) break
+                    if (ambient && window.ambientBoundary) {
+                        if (window.heardSpeech) emit(pcm.copyOf(size))
+                        size = 0
+                        window = SpeechWindow(level)
+                    }
                 }
             }
         } finally { mic.release() }
-        return pcm.copyOf(size - size % frameBytes)
+        if (!ambient && window.full) return true
+        if (window.heardSpeech) emit(pcm.copyOf(size - size % frameBytes))
+        return false
     }
 }
 
@@ -253,10 +293,15 @@ private class LocalBackup(private val context: Context, private val hints: List<
     }
 
     override fun onPartialResults(partialResults: Bundle?) {
-        if (!finished && !result.isCompleted) partialResults.voiceTranscript(hints)?.let(onPartial)
+        if (!finished && !result.isCompleted) partialResults.voiceTranscript(hints)?.let { partial ->
+            onPartial((segments.map { it.text } + partial).joinToString(" "))
+        }
     }
     override fun onSegmentResults(segmentResults: Bundle) {
-        if (!result.isCompleted) segmentResults.nativeVoice(hints)?.let(segments::add)
+        if (!result.isCompleted) segmentResults.nativeVoice(hints)?.let {
+            segments.add(it)
+            onPartial(segments.joinToString(" ") { part -> part.text })
+        }
     }
     override fun onEndOfSegmentedSession() {
         result.complete(if (finished && segments.isNotEmpty()) NativeVoice(segments.joinToString(" ") { it.text },

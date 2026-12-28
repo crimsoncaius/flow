@@ -3,6 +3,34 @@ import XCTest
 /// Bob is reserved for the UI test on the scripted Day endpoint.
 /// The Swift service tests use a separate planner on the same server.
 final class DayAssistantUITests: XCTestCase {
+    @MainActor func testAmbientReviewKeepsListeningThroughPause() throws {
+        let env = ProcessInfo.processInfo.environment
+        let port = env["TIMEBOX_DEV_PORT"] ?? (env["TIMEBOX_DAY_ASSISTANT_FIXTURE"] == "1" ? "18419" : nil)
+        try XCTSkipUnless(port != nil)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["TIMEBOX_DEV_PORT"] = port
+        app.launchEnvironment["TIMEBOX_TEST_RUN"] = UUID().uuidString
+        app.launchArguments = ["-account-ui-tests", "-ambient-voice-fixture"]
+        app.launch()
+        func tap(_ label: String) {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 10), label)
+            button.tap()
+        }
+        tap("signin.bob")
+        tap("assistant.open")
+        tap("Dictate message")
+        tap("Full message")
+        let full = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@",
+                                                        "Move my project", "before five.")).firstMatch
+        XCTAssertTrue(full.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Go"].isEnabled)
+        tap("Cancel voice input")
+        XCTAssertTrue(app.buttons["Dictate message"].waitForExistence(timeout: 5))
+        XCTAssertFalse(full.exists)
+    }
+
     @MainActor func testEditDraftSwitchScreensScheduleAndUndo() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_DAY_ASSISTANT_FIXTURE"] == "1")
         continueAfterFailure = false

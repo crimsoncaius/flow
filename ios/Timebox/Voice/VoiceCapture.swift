@@ -84,7 +84,7 @@ final class VoiceCapture {
         }
     }
 
-    func record(automatic: Bool, screen: JSON = .null, onText: @escaping (String) -> Void) {
+    func record(automatic: Bool, ambient: Bool = false, screen: JSON = .null, onText: @escaping (String) -> Void) {
         observeClosure()
         let visible = (screen["tasks"].array + screen["habits"].array).map { row -> JSON in
             ["title": row["label"]]
@@ -96,7 +96,7 @@ final class VoiceCapture {
             guard let self, self.cloud, self.planner.account.canCapture else { return false }
             return self.planner.localCommands.audio(pcm)
         } : nil
-        recorder.start(account: planner.account, cloud: cloud, hints: hints, checkCommand: checkCommand, retainAudio: retain) { [weak self] result in
+        recorder.start(account: planner.account, cloud: cloud, hints: hints, checkCommand: checkCommand, ambient: ambient, retainAudio: retain) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let text): onText(text)

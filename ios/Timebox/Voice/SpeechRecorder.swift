@@ -9,7 +9,8 @@ import TimeboxCore
 /// bounded, in-memory PCM chunks cross to the UI.
 final class VoiceTap: @unchecked Sendable {
     private let converter: AVAudioConverter?
-    private let speech: SFSpeechAudioBufferRecognitionRequest?
+    private let lock = NSLock()
+    private var speech: SFSpeechAudioBufferRecognitionRequest?
     private let cloud: Bool
     private let report: @Sendable (Float, Data) -> Void
 
@@ -32,8 +33,12 @@ final class VoiceTap: @unchecked Sendable {
         }
     }
 
+    func replaceSpeech(_ request: SFSpeechAudioBufferRecognitionRequest?) {
+        lock.withLock { speech = request }
+    }
+
     func receive(_ buffer: AVAudioPCMBuffer) {
-        speech?.append(buffer)
+        lock.withLock { speech?.append(buffer) }
         guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
         let count = Int(buffer.frameLength)
         var total: Float = 0
@@ -98,6 +103,8 @@ final class SpeechRecorder {
     init(permissions: Permissions = Permissions()) { self.permissions = permissions }
 
     private(set) var state: State = .ready
+    private(set) var ambient = false
+    private(set) var transcript = ""
     private(set) var levels = [Float]()
     private(set) var needsSettings = false
     var message: String?
@@ -113,7 +120,13 @@ final class SpeechRecorder {
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var pcm = Data()
-    @ObservationIgnored private var began = Date()
+    @ObservationIgnored private var tap: VoiceTap?
+    @ObservationIgnored private var audioChunks = AmbientAudio()
+    @ObservationIgnored private var upload: Task<String?, Never>?
+    @ObservationIgnored private var finalized = ""
+    @ObservationIgnored private var recognitionID = UUID()
+    @ObservationIgnored private var localConflict: String?
+    @ObservationIgnored private(set) var began = Date()
     @ObservationIgnored private var lastSound: Date?
     @ObservationIgnored private var lastLevel = Date.distantPast
     @ObservationIgnored private var readings: [VoicePolicy.Reading] = []
@@ -159,10 +172,11 @@ final class SpeechRecorder {
         else if state.interrupted(by: phase) { interrupted() }
     }
 
-    func start(account: ActiveAccount, cloud: Bool, hints: [String], checkCommand: Bool,
+    func start(account: ActiveAccount, cloud: Bool, hints: [String], checkCommand: Bool, ambient: Bool = false,
                retainAudio: ((Data) -> Bool)? = nil, result: @escaping (Result<String, TrackingError>) -> Void) {
         cancel()
         guard account.canCapture else { return }
+        self.ambient = ambient
         self.account = account
         self.cloud = cloud
         self.hints = hints
@@ -173,6 +187,21 @@ final class SpeechRecorder {
         state = .permission
         work = Task { [self] in
             guard await awaitForeground(run) else { return }
+            #if TIMEBOX_DEV && targetEnvironment(simulator)
+            // Exercise the real Ambient dock without recording the host microphone.
+            if ambient && ProcessInfo.processInfo.arguments.contains("-ambient-voice-fixture") {
+                began = .now
+                state = .listening
+                let sample = "Move my project brief to this afternoon and give me an hour to finish it. Keep lunch where it is and leave a little time before my next meeting. Leave the last half hour of the day free so I can review my notes, check the budget and follow up on the questions from this morning. Remind me to send the draft to Sam before five."
+                for word in sample.split(separator: " ") {
+                    guard run == generation, state == .listening else { return }
+                    transcript += (transcript.isEmpty ? "" : " ") + word
+                    readings = [.init(text: transcript, confidence: nil)]
+                    try? await Task.sleep(for: .milliseconds(word == "meeting." ? 5000 : 120))
+                }
+                return
+            }
+            #endif
             let allowed = await permissions.microphone()
             guard await awaitForeground(run) else { return }
             guard allowed else {
@@ -185,24 +214,7 @@ final class SpeechRecorder {
                recognizer.isAvailable,
                !cloud || recognizer.supportsOnDeviceRecognition {
                 self.recognizer = recognizer
-                let request = SFSpeechAudioBufferRecognitionRequest()
-                request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
-                request.shouldReportPartialResults = false
-                request.contextualStrings = hints
-                input = request
-                recognition = recognizer.recognitionTask(with: request) { @Sendable [weak self] result, error in
-                    let alternatives = result?.isFinal == true ? result?.transcriptions.prefix(5).map { text in
-                        let scores = text.segments.map(\.confidence).filter { $0 > 0 }
-                        return VoicePolicy.Reading(text: text.formattedString,
-                                                  confidence: scores.isEmpty ? nil : scores.reduce(0, +) / Float(scores.count))
-                    } : nil
-                    let failed = error != nil
-                    Task { @MainActor in
-                        guard let self, run == self.generation else { return }
-                        if let alternatives { self.readings = alternatives }
-                        if self.state == .listening, alternatives != nil || (failed && !self.cloud) { self.finish() }
-                    }
-                }
+                recognize(recognizer, run: run)
             } else if !cloud {
                 fail("Speech recognition is unavailable. Type the request or check Speech Recognition in Settings.",
                      run: run, settings: access == .denied)
@@ -219,11 +231,13 @@ final class SpeechRecorder {
                 let tap = VoiceTap(format: format, speech: input, cloud: cloud) { [weak self] meter, chunk in
                     Task { @MainActor in self?.append(meter, chunk, run: run) }
                 }
+                self.tap = tap
                 VoiceTap.install(tap, on: node, format: format)
                 installed = true
                 began = .now
                 try engine.start()
                 state = .listening
+                if ambient { return }
                 while run == generation, state == .listening {
                     try await Task.sleep(for: .milliseconds(100))
                     let now = Date.now
@@ -240,13 +254,88 @@ final class SpeechRecorder {
         }
     }
 
+    private func recognize(_ recognizer: SFSpeechRecognizer, run: UUID) {
+        let id = UUID()
+        recognitionID = id
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+        request.shouldReportPartialResults = ambient
+        request.contextualStrings = hints
+        input = request
+        tap?.replaceSpeech(request)
+        recognition = recognizer.recognitionTask(with: request) { @Sendable [weak self] result, error in
+            let partial = result?.bestTranscription.formattedString
+            let alternatives = result?.isFinal == true ? result?.transcriptions.prefix(5).map { text in
+                let scores = text.segments.map(\.confidence).filter { $0 > 0 }
+                return VoicePolicy.Reading(text: text.formattedString,
+                                           confidence: scores.isEmpty ? nil : scores.reduce(0, +) / Float(scores.count))
+            } : nil
+            let failed = error != nil
+            let noSpeech = (error as NSError?)?.code == 1110
+            Task { @MainActor in
+                guard let self, run == self.generation, id == self.recognitionID else { return }
+                if !self.ambient {
+                    if let alternatives { self.readings = alternatives }
+                    if self.state == .listening, alternatives != nil || (failed && !self.cloud) { self.finish() }
+                    return
+                }
+                if let partial { self.transcript = self.join(partial) }
+                guard alternatives != nil || failed else { return }
+                if let alternatives, let text = VoicePolicy.preferred(alternatives, hints: self.hints) {
+                    self.localConflict = self.localConflict ?? VoicePolicy.conflict(text, alternatives: alternatives, cloud: false)
+                    self.finalized = self.join(text)
+                    self.transcript = self.finalized
+                } else if failed && !noSpeech {
+                    self.input = nil
+                    self.tap?.replaceSpeech(nil)
+                    self.readings = []
+                    if !self.cloud { self.fail("Speech recognition was interrupted. Try again.", run: run) }
+                    return
+                }
+                self.input = nil
+                if self.state == .listening, let recognizer = self.recognizer {
+                    self.recognize(recognizer, run: run)
+                } else if !self.finalized.isEmpty {
+                    self.readings = [.init(text: self.finalized, confidence: nil)]
+                }
+            }
+        }
+    }
+
+    private func join(_ text: String) -> String {
+        finalized.isEmpty ? text : finalized + " " + text
+    }
+
+    // Serialize requests without stopping the audio tap. A failed chunk
+    // invalidates the whole cloud reading, never just part of the command.
+    private func enqueue(_ data: Data, run: UUID) {
+        let previous = upload
+        upload = Task { [weak self] in
+            var prefix = ""
+            if let previous {
+                guard let earlier = await previous.value else { return nil }
+                prefix = earlier + " "
+            }
+            guard let self, !Task.isCancelled, self.checkForeground(run), let account = self.account,
+                  let request = try? VoicePolicy.transcription(pcm: data, hints: self.hints),
+                  let bytes = try? await account.data(request), run == self.generation,
+                  let text = (try? JSONDecoder().decode(JSON.self, from: bytes))?["text"].string,
+                  !text.isEmpty else { return nil }
+            let combined = prefix + text
+            if self.input == nil { self.transcript = combined }
+            return combined
+        }
+    }
+
     private func append(_ level: Float, _ chunk: Data, run: UUID) {
         guard run == generation, state == .listening else { return }
-        if pcm.count + chunk.count >= VoicePolicy.maximumBytes {
+        if ambient {
+            if cloud, let part = audioChunks.append(chunk, level: level) { enqueue(part, run: run) }
+        } else if pcm.count + chunk.count >= VoicePolicy.maximumBytes {
             fail("Recording reached 30 seconds. Try a shorter request.", run: run)
             return
         }
-        pcm.append(chunk)
+        if !ambient { pcm.append(chunk) }
         if level > 0.008 { lastSound = .now }
         if Date.now.timeIntervalSince(lastLevel) >= 0.06 {
             lastLevel = .now
@@ -257,7 +346,7 @@ final class SpeechRecorder {
     func finish() {
         guard state == .listening, checkForeground(generation) else { return }
         let run = generation
-        if Date.now.timeIntervalSince(began) >= 30 {
+        if !ambient && Date.now.timeIntervalSince(began) >= 30 {
             fail("Recording reached 30 seconds. Try a shorter request.", run: run)
             return
         }
@@ -268,7 +357,10 @@ final class SpeechRecorder {
             guard checkForeground(run) else { return }
             let recording = pcm
             var remote: String?
-            if cloud, !pcm.isEmpty, let account {
+            if ambient {
+                if let part = audioChunks.flush() { enqueue(part, run: run) }
+                remote = await upload?.value
+            } else if cloud, !pcm.isEmpty, let account {
                 let request = try? VoicePolicy.transcription(pcm: pcm, hints: hints)
                 pcm = Data()
                 if let request, let bytes = try? await account.data(request) {
@@ -286,6 +378,10 @@ final class SpeechRecorder {
                 if cloud, best == nil, !recording.isEmpty, retainAudio?(recording) == true {
                     fail(LocalCommands.recording, run: run)
                 } else { fail("No usable speech. Repeat the request or type it.", run: run) }
+                return
+            }
+            if remote == nil, let localConflict {
+                fail(localConflict, run: run)
                 return
             }
             if checkCommand, let conflict = VoicePolicy.conflict(text, alternatives: readings, cloud: remote != nil) {
@@ -329,6 +425,14 @@ final class SpeechRecorder {
         work = nil
         wakePermissionCheck()
         if installed || audioActive { stopAudio() }
+        upload?.cancel()
+        upload = nil
+        tap = nil
+        audioChunks = AmbientAudio()
+        finalized = ""
+        localConflict = nil
+        transcript = ""
+        ambient = false
         recognition?.cancel()
         recognition = nil
         recognizer = nil
