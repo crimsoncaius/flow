@@ -1,5 +1,7 @@
 package com.timebox.android.ui
 
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -35,6 +37,7 @@ import com.timebox.android.data.remote.DaySummaryDto
 import com.timebox.android.data.remote.TaskTypeDto
 import com.timebox.android.data.remote.TimeboxApi
 import com.timebox.android.ui.readiness.createReadyToPlanCoordinator
+import com.timebox.android.ui.theme.LightTimeboxColors
 import com.timebox.android.ui.taskcompletion.RepositoryTaskCompletionTransport
 import com.timebox.android.ui.taskcompletion.TaskCompletion
 import java.lang.reflect.Proxy
@@ -184,6 +187,24 @@ class TimeboxAppReadyToPlanTest {
         }
         compose.onNodeWithContentDescription("Schedule App projection Task").assertIsEnabled()
         compose.runOnIdle { check(transport.readinessCalls.isEmpty()) }
+    }
+
+    @Test
+    fun tasksControlsSitDirectlyBelowTheTitleRow() {
+        setAppContent(ControllableTimeboxApi())
+        navigate("Tasks")
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithContentDescription("New task").fetchSemanticsNodes().isNotEmpty()
+        }
+        val title = compose.onNodeWithText("Tasks").getUnclippedBoundsInRoot()
+        val add = compose.onNodeWithContentDescription("New task")
+        val bells = compose.onAllNodesWithContentDescription("Notifications", substring = true)
+        val rowBottom = if (bells.fetchSemanticsNodes().isEmpty()) title.bottom
+            else maxOf(title.bottom, bells.onFirst().getUnclippedBoundsInRoot().bottom)
+        assertEquals(9f, (add.getUnclippedBoundsInRoot().top - rowBottom).value, 1f)
+        val pixels = add.captureToImage().toPixelMap()
+        // Sample inside the circle, clear of the plus and its antialiased edges.
+        assertEquals(LightTimeboxColors.planned, pixels[pixels.width / 4, pixels.height / 4])
     }
 
     @Test

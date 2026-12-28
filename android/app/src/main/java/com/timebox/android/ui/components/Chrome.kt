@@ -21,6 +21,7 @@ import com.timebox.android.ui.theme.TimeboxTheme
 fun TimeboxTopBar(
     title: String,
     primaryActionLabel: String? = null,
+    compact: Boolean = false,
     onPrimaryAction: (() -> Unit)? = null,
 ) {
     val colors = TimeboxTheme.colors
@@ -29,7 +30,7 @@ fun TimeboxTopBar(
             .fillMaxWidth()
             .background(colors.bg)
             .statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (compact) 3.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -122,6 +122,11 @@ final class AccountUITests: XCTestCase {
         XCTAssertTrue(task.waitForExistence(timeout: 8))
         let add = app.buttons["battle.add"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5))
+        let heading = app.staticTexts["timebox.title"].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        let bell = app.buttons["Notifications"].firstMatch
+        let rowBottom = bell.exists ? max(heading.frame.maxY, bell.frame.maxY) : heading.frame.maxY
+        XCTAssertEqual(add.frame.minY - rowBottom, 9, accuracy: 1)
         XCTAssertLessThanOrEqual(add.frame.maxY, task.frame.minY)
         tap("Task actions")
         tap("Move to Trash")

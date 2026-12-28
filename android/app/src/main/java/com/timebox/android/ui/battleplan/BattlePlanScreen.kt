@@ -404,9 +404,13 @@ private fun MobileKanbanBoard(
             }
             IconButton(
                 onClick = { onShowComposer(true) }, enabled = !state.saving,
-                modifier = Modifier.clip(TimeboxShapes.chip).background(mobileTaskCardSurface(colors)),
+                modifier = Modifier.clip(TimeboxShapes.chip)
+                    .background(if (state.saving) colors.disabledContainer else colors.planned),
             ) {
-                Icon(Icons.Outlined.Add, contentDescription = "New task", tint = colors.on)
+                Icon(
+                    Icons.Outlined.Add, contentDescription = "New task",
+                    tint = if (state.saving) colors.disabledContent else colors.onPlanned,
+                )
             }
         }
 

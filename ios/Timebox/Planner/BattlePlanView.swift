@@ -329,8 +329,7 @@ struct BattlePlanView: View {
     private func boardHeader(_ columns: [BattleColumn: [JSON]]) -> some View {
         @Bindable var state = pages
         return VStack(spacing: 0) {
-            TimeboxTopBar("Tasks") {}
-            Color.hairline.frame(height: 1)
+            TimeboxTopBar("Tasks", bottomPadding: 3) {}
             HStack(spacing: 4) {
                 viewControl
                 Spacer(minLength: 0)
@@ -340,8 +339,8 @@ struct BattlePlanView: View {
                 }
                 Button { panel = .editor(nil) } label: {
                     Image(systemName: "plus").font(.system(size: 18, weight: .medium))
-                        .frame(width: 48, height: 48).foregroundStyle(Color.ink)
-                        .background(Color.field, in: Circle())
+                        .frame(width: 48, height: 48).foregroundStyle(Color.onAccent)
+                        .background(Color.planned, in: Circle())
                 }
                 .accessibilityLabel("New task")
                 .accessibilityIdentifier("battle.add")

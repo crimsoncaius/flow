@@ -83,9 +83,11 @@ struct TimeboxPrimaryButton: ButtonStyle {
 struct TimeboxTopBar<Actions: View>: View {
     let title: String
     let actions: Actions
+    let bottomPadding: CGFloat
 
-    init(_ title: String, @ViewBuilder actions: () -> Actions) {
+    init(_ title: String, bottomPadding: CGFloat = 10, @ViewBuilder actions: () -> Actions) {
         self.title = title
+        self.bottomPadding = bottomPadding
         self.actions = actions()
     }
 
@@ -98,7 +100,7 @@ struct TimeboxTopBar<Actions: View>: View {
             HStack(spacing: 4) { NotificationBell(); actions }
                 .font(.timeboxBody(13.5, weight: .medium)).tint(.planned)
         }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, bottomPadding)
         .background(Color.paper)
     }
 }
