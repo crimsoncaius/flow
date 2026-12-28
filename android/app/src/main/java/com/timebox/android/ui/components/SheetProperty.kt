@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.timebox.android.ui.theme.TimeboxTheme
@@ -19,13 +20,14 @@ internal fun SheetProperty(
     detail: String? = null,
     enabled: Boolean = true,
     onClear: (() -> Unit)? = null,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     val colors = TimeboxTheme.colors
     val type = TimeboxTheme.type
+    val interaction = if (onClick == null) Modifier.semantics(mergeDescendants = true) {}
+        else Modifier.clickable(enabled = enabled, onClickLabel = "Change $label", onClick = onClick)
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = "Change $label", onClick = onClick)
-            .heightIn(min = 50.dp).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().then(interaction).heightIn(min = 50.dp).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -35,7 +37,7 @@ internal fun SheetProperty(
             if (detail != null) Text(detail, style = type.bodySmall, color = colors.onVariant, textAlign = TextAlign.End)
         }
         if (onClear != null) TextButton(onClick = onClear) { Text("Clear") }
-        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = colors.onVariant)
+        if (onClick != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = colors.onVariant)
     }
     HorizontalDivider(color = colors.hairline)
 }

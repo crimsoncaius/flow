@@ -18,10 +18,10 @@ from app.services.trends import actual_segments
 
 
 def _name(block: TimeBlock) -> str:
-    if block.name:
-        return block.name
     if block.task is not None:
         return block.task.title
+    if block.name:
+        return block.name
     return block.task_type.name if block.task_type.name != UNSPECIFIED_TASK_TYPE else "Unnamed activity"
 
 

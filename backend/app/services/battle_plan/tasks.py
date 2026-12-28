@@ -214,7 +214,11 @@ def patch_task(db: Session, task_id: int, body: TaskPatch | CurrentTaskDescripti
     if "task_type_id" in fields:
         _validate_refs(db, None, body.task_type_id)
         row.inference_token = None
-        row.task_type_id = body.task_type_id
+        if row.task_type_id != body.task_type_id:
+            from app.services.day_service import sync_future_plan_types
+
+            row.task_type_id = body.task_type_id
+            sync_future_plan_types(db, row)
     if "urgency" in fields:
         row.urgency = body.urgency
     if "importance" in fields:

@@ -50,11 +50,15 @@ def test_plan_changes_preserve_actual_facts_and_unlink_survives_replay(tracking,
     url = f"/days/2026-09-10/blocks/{plan['id']}"
     other = tracking.post('/task-types', json={'name': 'Reading'}).json()['id']
     response = tracking.delete(url) if change == 'delete' else tracking.patch(url, json={'name': 'New plan'} if change == 'rename' else {'task_type_id': other})
+    if change == 'reclassify':
+        assert response.status_code == 422
+        response = tracking.patch(f"/tasks/{task['id']}", json={'task_type_id': other})
+        assert tracking.get('/days/2026-09-10').json()['planned_blocks'][0]['task_type_id'] == kind
     assert response.status_code in (200, 204), response.text
     after = send(tracking, make(tracking.get('/activity').json(), 'stop', 11, 30, sequence=4))
     assert [r['name'] for r in after['records']] == ['Chapter one', 'Chapter one']
     assert [r['id'] for r in after['records']] == [r['id'] for r in before]
-    assert all(r['planned_block_id'] == (plan['id'] if change == 'rename' else None) for r in after['records'])
+    assert all(r['planned_block_id'] == (plan['id'] if change != 'delete' else None) for r in after['records'])
     assert all(r['task_id'] == task['id'] and r['task_type_id'] == kind for r in after['records'])
 
 

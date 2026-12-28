@@ -142,7 +142,8 @@ public struct DayItem: Identifiable, Equatable, Sendable {
     public var imported: Bool { !record["google_calendar"].isNull }
     public var title: String {
         if kind == .draft { return DayPlanning.taskLabel(record) }
-        return record["name"].string ?? record["task"]["title"].string ?? record["title"].string
+        if let title = record["task"]["title"].string ?? record["task_title"].string { return title }
+        return record["name"].string ?? record["title"].string
             ?? record["task_type"]["name"].string ?? (actual ? "Actual Block" : "Planned Block")
     }
 
@@ -201,21 +202,13 @@ public struct DayItem: Identifiable, Equatable, Sendable {
 
 public enum DayPlanning {
     public static func typeSelection(_ typeID: Int?, explicit: Bool, editing: DayItem?,
-                                     linked: Bool, types: [JSON], draftPath: String? = nil) -> JSON {
+                                     linked: Bool, draftPath: String? = nil) -> JSON {
+        guard !linked else { return [:] }
         if editing == nil, let draftPath {
             return ["task_type_path": .string(draftPath)]
         }
         guard let typeID else {
-            guard explicit else { return [:] }
-            if linked && editing == nil {
-                // On creation a linked Task supplies its own type even when sent null.
-                // The reserved type is the service's explicit override for this case.
-                if let unspecified = types.first(where: { $0["name"] == "unspecified" }) {
-                    return ["task_type_id": unspecified["id"]]
-                }
-                return ["task_type_path": "unspecified"]
-            }
-            return ["task_type_id": .null]
+            return explicit ? ["task_type_id": .null] : [:]
         }
         if editing?.record["task_type_id"].int == typeID { return [:] }
         return ["task_type_id": .int(typeID)]

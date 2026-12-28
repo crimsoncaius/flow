@@ -412,13 +412,16 @@ struct TrackingDurationOptions: View {
 
 struct TrackingTypeStyle: LabeledContentStyle {
     let unset: Bool
+    var editable = true
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 8) {
             Text("Task type").foregroundStyle(Color.muted)
             Spacer(minLength: 6)
             if unset { Text("Unset") } else { configuration.content.multilineTextAlignment(.trailing) }
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.muted).accessibilityHidden(true)
+            if editable {
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.muted).accessibilityHidden(true)
+            }
         }
         .frame(minHeight: 50).contentShape(Rectangle())
     }

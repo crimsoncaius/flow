@@ -54,7 +54,7 @@ public struct DayAnswer: Sendable {
                   start < tomorrow, end >= start, end >= date,
                   let minutes = block["minutes_in_date"].int, minutes >= 0 else { return nil }
             let actual = lane == "actual"
-            let title = [block["name"], block["task_title"], block["task_type"]]
+            let title = [block["task_title"], block["name"], block["task_type"]]
                 .compactMap(\.string).first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             let destination = max(date, start)
             let finish = end >= tomorrow ? "24:00" : axis.label(end)

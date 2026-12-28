@@ -296,11 +296,12 @@ export class ActivityRepository {
       const type = snapshot.task_types?.find(t => t.id === typeId)
         ?? (inherit?.task_type_id === typeId ? inherit?.task_type : undefined)
         ?? { id: typeId ?? unresolvedType, name: 'unspecified', created_at: at, updated_at: at }
+      const taskTitle = taskId == null ? undefined : snapshot.plans?.find(p => p.task_id === taskId)?.task_title
       const row: ActualBlock | null = ['stop', 'delete'].includes(command.kind) ? null : {
         ...target, id: command.kind === 'edit' ? target?.id ?? command.target_id! : -command.sequence,
         task_type_id: type.id, task_type: type, task_id: taskId ?? null,
         task: historical && (target?.task_id ?? null) === (taskId ?? null) ? target?.task ?? null : null,
-        name: name ?? null, note: note ?? null,
+        task_title: taskTitle, name: name ?? null, note: note ?? null,
         planned_block_id: command.kind === 'edit' && command.planned_block_id == null && target?.task_type_id === typeId && target?.task_id === taskId
           ? target?.planned_block_id ?? null : command.planned_block_id ?? null,
         start_at: at, end_at: historical ? command.effective.end! : null,
@@ -433,7 +434,7 @@ export class ActivityRepository {
     this.offline = false
     this.switchUndo = null
     if (body && response.plan_now_undo) this.switchListeners.forEach(listener => listener({
-      operationId: `plan:${body.operation_id}`, name: body.name || response.task_types?.find(t => t.id === body.task_type_id)?.name || 'activity', at: body.effective_at, planChange: true,
+      operationId: `plan:${body.operation_id}`, name: response.current?.task?.title || body.name || response.task_types?.find(t => t.id === body.task_type_id)?.name || 'activity', at: body.effective_at, planChange: true,
     }))
   }
   async planNow(body: PlanNowRequest) {
@@ -603,7 +604,7 @@ export class ActivityRepository {
     const requestedAt = this.now()
     if (kind === 'start' && !selection && taskTypeId == null && !name) {
       const plan = this.currentPlan()
-      if (plan) { taskTypeId = plan.task_type_id; name = plan.name ?? undefined; selection = { task_id: plan.task_id, planned_block_id: plan.id, note: plan.note } }
+      if (plan) { taskTypeId = plan.task_type_id; name = plan.task_id == null ? plan.name ?? undefined : undefined; selection = { task_id: plan.task_id, planned_block_id: plan.id, note: plan.note } }
     }
     const observed = { snapshot: this.journal.snapshot, calibration: this.journal.calibration,
       current: this.project()?.current, predecessor: this.journal.outbox.at(-1) }
@@ -635,7 +636,7 @@ export class ActivityRepository {
         this.switchUndo = null
         onOperation?.(command.operation_id)
         if ((kind === 'switch' && projected.switch_history_ready) || (kind === 'start' && timing?.at != null && projected.start_history_ready)) {
-          this.offerUndo(this.prepareUndo(projected, command, name || projected.task_types?.find(type => type.id === taskTypeId)?.name || 'activity'))
+          this.offerUndo(this.prepareUndo(projected, command, projected.plans?.find(p => p.id === command.planned_block_id)?.task_title || name || projected.task_types?.find(type => type.id === taskTypeId)?.name || 'activity'))
         }
         saved = true
         this.publish()
@@ -726,7 +727,7 @@ export class ActivityRepository {
       this.switchUndo = null
       this.publish()
       const selected = snapshot.task_types?.find(type => type.id === result.task_type_id)
-      const name = result.block_name || result.task?.title || selected?.name || 'activity'
+      const name = result.task?.title || result.block_name || selected?.name || 'activity'
       const quickType = kind === 'start' || kind === 'switch' ? selected : undefined
       const label = kind === 'stop' ? 'Stopped tracking' : edit ? 'Corrected activity start' : `${kind === 'add' ? 'Recorded' : 'Tracking'} ${name}`
       return { command, undo: this.prepareUndo(snapshot, command, name), quickType,
@@ -943,7 +944,7 @@ export class ActivityRepository {
     return result
   }
   adoptPlan = (plan: ActivityPlan, targetId = this.state.snapshot?.current?.id ?? null) => this.command(
-    targetId == null ? 'start' : 'switch', plan.task_type_id, plan.name ?? undefined, false,
+    targetId == null ? 'start' : 'switch', plan.task_type_id, plan.task_id == null ? plan.name ?? undefined : undefined, false,
     { task_id: plan.task_id, planned_block_id: plan.id, note: plan.note }, { targetId },
   )
   retry = () => this.refresh()

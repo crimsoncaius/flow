@@ -243,7 +243,8 @@ def reconcile(db, now):
         task = db.get(Task, row.task_id) if row.task_id else None
         if task and task.deleted_at is not None:
             row.task_id = None
-        type_id = task_type_service.resolve_task_type_id(db, row.task_type_id) or task_type_service.get_or_create_unspecified(db).id
+        source_type = task.task_type_id if task and row.task_id else row.task_type_id
+        type_id = task_type_service.resolve_task_type_id(db, source_type) or task_type_service.get_or_create_unspecified(db).id
         block = TimeBlock(lane=BlockLane.planned, task_type_id=type_id, task_id=row.task_id,
                           name=row.data["name"], note=row.note)
         plans.set_interval(db, block, start, end, timezone)
@@ -279,7 +280,7 @@ def snapshot(db, now, date=None):
     timezone = plans.zone_name(db)
     block_rows = plans.rows(db)
     linked_rows = {r.block_id: r for r in occurrences(db) if r.block_id}
-    blocks = [dict(id=b.id, name=b.name or (b.task.title if b.task else b.task_type.name),
+    blocks = [dict(id=b.id, name=b.task.title if b.task else b.name or b.task_type.name,
                    start=plans.interval(b, timezone)[0].isoformat(), end=plans.interval(b, timezone)[1].isoformat(),
                    occurrence_id=linked_rows[b.id].id if b.id in linked_rows else None,
                    task_type_id=b.task_type_id, task_id=b.task_id, note=b.note) for b in block_rows]
@@ -382,8 +383,12 @@ def apply_command(db, command, now):
                 exclude(db, peer, now)
             # Include again may remain pending; Make room must produce a placement.
         elif kind == "metadata":
-            row.task_type_id = task_type_service.resolve_task_type_id(db, command.get("task_type_id")) or task_type_service.get_or_create_unspecified(db).id
             task = _active_task(db, command.get("task_id"), allow_completed=True)
+            if task and row.block_id and row.task_id == task.id:
+                row.task_type_id = db.get(TimeBlock, row.block_id).task_type_id
+            else:
+                selected = task.task_type_id if task else command.get("task_type_id")
+                row.task_type_id = task_type_service.resolve_task_type_id(db, selected) or task_type_service.get_or_create_unspecified(db).id
             from types import SimpleNamespace
 
             from app.services.recurrence.protection import protect_task_occurrence

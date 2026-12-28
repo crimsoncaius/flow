@@ -36,7 +36,7 @@ class CreatePlannedBlock(Strict):
     end_minute: Minute
     name: BlockName | None = None
     task_id: SavedId | None = None
-    task_type_id: SavedId | None = Field(None, description="Omit to inherit or infer on creation and preserve on edits. Null leaves unclassified. An existing ID overrides inference.")
+    task_type_id: SavedId | None = Field(None, description="Linked plans always inherit the Task Type. For standalone plans omit to infer, send null to leave unclassified or select an existing ID.")
     note: SupportingNote | None = None
 
 
@@ -45,7 +45,7 @@ class ReadyPlacement(Strict):
     task_id: SavedId
     start_minute: Minute
     end_minute: Minute
-    task_type_id: SavedId | None = Field(None, description="Omit to inherit or infer on creation and preserve on edits. Null leaves unclassified. An existing ID overrides inference.")
+    task_type_id: SavedId | None = Field(None, description="Omit this field. The linked Task supplies its type.")
 
 
 class CommitPlan(Strict):
@@ -71,7 +71,7 @@ class EditPlannedBlock(Strict):
     end_minute: Minute | None = None
     name: BlockName | None = None
     task_id: SavedId | None = None
-    task_type_id: SavedId | None = Field(None, description="Omit to inherit or infer on creation and preserve on edits. Null leaves unclassified. An existing ID overrides inference.")
+    task_type_id: SavedId | None = Field(None, description="Only standalone plans can change type here. Edit the linked Task to update its future plans.")
     note: SupportingNote | None = None
     append_note: SupportingNote | None = None
 
@@ -127,7 +127,7 @@ def span(start, end, zone):
 
 
 def block_title(block):
-    return block.name or (block.task.title if block.task else block.task_type.name)
+    return block.task.title if block.task else block.name or block.task_type.name
 
 
 def task_facts(task):
@@ -259,6 +259,10 @@ def prepare(db, command, now, *, apply=False):
         old_a.astimezone(timezone).date() if block and block.start_at else block.day.date)
     task_changed = block is None or "task_id" in data
     task = day._active_task(db, data.get("task_id"), allow_completed=block is not None) if task_changed else block.task
+    if task:
+        if block and task.id == block.task_id and "task_type_id" in data and data["task_type_id"] != block.task_type_id:
+            raise ValueError("Edit the Task Type on the linked Task.")
+        data.pop("task_type_id", None)
     if task_changed or "date" in command or action == "move_planned_block":
         day._validate_recurrence_schedule(task, SimpleNamespace(date=date))
 
@@ -337,6 +341,9 @@ def prepare(db, command, now, *, apply=False):
             details.append(f"New Block Name · {body.name}" if body.name else "Clear the Block Name.")
         if task_changed:
             details.append(f"Link to {task.title}." if task else "Remove the Task link.")
+            if task and task.id != block.task_id:
+                inherited = day._requested_planned_type(db, task, None)
+                details.append(f"Task Type · {inherited.name if inherited else UNSPECIFIED_TASK_TYPE}")
             if task and task.ready_to_plan:
                 details.append("The Task will leave Ready to Plan.")
         if "task_type_id" in data:
@@ -352,7 +359,7 @@ def prepare(db, command, now, *, apply=False):
         if type_id and (task_type is None or task_type.is_merged):
             raise ValueError("Choose an existing Task Type")
         type_name = task_type.name if task_type else UNSPECIFIED_TASK_TYPE
-        title = f"Create Planned Block {body.name or (task.title if task else type_name)}"
+        title = f"Create Planned Block {task.title if task else body.name or type_name}"
         details = [span(a, b, zone), f"Task Type · {type_name}"]
         if body.name and not task and "task_type_id" not in data:
             details.append("After saving, Flow may reuse a Task Type or create a broad category.")

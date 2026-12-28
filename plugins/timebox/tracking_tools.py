@@ -11,7 +11,7 @@ class Selection(Fields):
     task_type_id: Id | None = Field(default=None, description="Omit to inherit or infer on create, preserve on edit. "
                                     "Null leaves unclassified. An existing ID overrides inference.")
     task_id: Id | None = Field(default=None, description="Link an identified Battle Plan Task by its ID.")
-    name: Title | None = Field(default=None, description="Give the activity a clear descriptive name.")
+    name: Title | None = Field(default=None, description="Give a standalone activity a descriptive name. Linked activities use the task title.")
 
 
 class ActualChanges(Selection):
@@ -190,7 +190,7 @@ def register(server, request, block_details):
             return {"conflicts": conflicts, "timezone": timezone}
         if conflicts:
             named = "; ".join(
-                f"Actual Block {row['id']} '{row['name'] or row['task'] or row['task_type']}' "
+                f"Actual Block {row['id']} '{row['task'] or row['name'] or row['task_type']}' "
                 f"{row['start_local']}-{row['end_local']}" for row in conflicts
             )
             raise ValueError(

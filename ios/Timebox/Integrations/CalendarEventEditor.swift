@@ -117,10 +117,15 @@ struct CalendarEventEditor: View {
 
     private var metadata: some View {
         Section {
-            TaskTypeField(planner: planner, selection: Binding(
-                get: { type ?? planner.types.first { $0["name"] == "unspecified" }?.id },
-                set: { type = $0 }
-            ), recommendationEnabled: false)
+            if let task {
+                let linked = planner.projection.linkedTask(task, dated: [])
+                LabeledContent("Task Type", value: linked?["task_type"]["name"].string ?? "unspecified")
+            } else {
+                TaskTypeField(planner: planner, selection: Binding(
+                    get: { type ?? planner.types.first { $0["name"] == "unspecified" }?.id },
+                    set: { type = $0 }
+                ), recommendationEnabled: false)
+            }
             Button { choosingTask = true } label: {
                 LabeledContent("Task", value: taskLabel)
             }

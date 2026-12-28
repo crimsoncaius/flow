@@ -480,6 +480,36 @@ def test_linked_planned_block_creation_resolves_task_type_in_backend(client):
     assert [row["name"] for row in client.get("/task-types").json()].count("unspecified") == 1
 
 
+def test_task_owns_future_plans_but_started_plans_keep_snapshot(client, monkeypatch):
+    import datetime as dt
+
+    monkeypatch.setattr("app.services.day_service.utc_now", lambda: dt.datetime(2026, 8, 29, 12, tzinfo=dt.UTC))
+    monkeypatch.setattr("app.services.planned_intervals.zone_name", lambda *args: "UTC")
+    first, second = _tid(client, "Research"), _tid(client, "Writing")
+    task = client.post("/tasks", json={"title": "Paper", "task_type_id": first}).json()["id"]
+    day = "/days/2026-08-29"
+    for start in (600, 720, 800, 900):
+        client.post(day + "/blocks", json={
+            "lane": "planned", "task_id": task if start != 900 else None,
+            "task_type_id": second, "start_minute": start, "end_minute": start + 30,
+        }).raise_for_status()
+
+    def blocks():
+        return sorted(client.get(day).json()["time_blocks"], key=lambda b: b["start_minute"])
+
+    assert [b["task_type_id"] for b in blocks()] == [first, first, first, second]
+    path = day + "/blocks/" + str(blocks()[2]["id"])
+    assert client.patch(path, json={"task_type_id": second}).is_error
+    client.patch(f"/tasks/{task}", json={"task_type_id": second}).raise_for_status()
+    assert [b["task_type_id"] for b in blocks()] == [first, first, second, second]
+    client.patch(f"/tasks/{task}", json={"task_type_id": None}).raise_for_status()
+    assert [b["task_type"]["name"] for b in blocks()] == ["research", "research", "unspecified", "writing"]
+    client.patch(path, json={"task_id": None, "task_type_id": first}).raise_for_status()
+    assert blocks()[2]["task_type_id"] == first
+    client.patch(path, json={"task_id": task}).raise_for_status()
+    assert blocks()[2]["task_type"]["name"] == "unspecified"
+
+
 def test_taskless_planned_block_without_task_type_uses_unspecified(client):
     response = client.post(
         "/days/2026-08-30/blocks",
@@ -811,7 +841,7 @@ def test_planned_block_name_survives_task_link_name_edits_and_unlink(client):
 
 def test_unlinking_unnamed_planned_block_does_not_copy_task_title(client):
     tid = _tid(client, "unnamed-unlink")
-    task = client.post("/tasks", json={"title": "Keep this as task context"}).json()
+    task = client.post("/tasks", json={"title": "Keep this as task context", "task_type_id": tid}).json()
     created = client.post(
         "/days/2026-05-09/blocks",
         json={

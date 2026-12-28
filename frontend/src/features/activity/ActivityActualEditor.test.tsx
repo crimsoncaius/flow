@@ -237,12 +237,13 @@ describe('ActivityActualEditor', () => {
     )
 
     expect(screen.getByText(/Prepare launch/)).toBeVisible()
-    await user.clear(screen.getByLabelText('Block Name (optional)'))
-    await user.type(screen.getByLabelText('Block Name (optional)'), 'Review session')
+    expect(screen.queryByLabelText('Block Name (optional)')).toBeNull()
+    await user.clear(screen.getByLabelText('Note'))
+    await user.type(screen.getByLabelText('Note'), 'Review references')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ name: 'Review session' }))
-    expect(screen.getByLabelText('Note')).toHaveValue('Keep me')
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ note: 'Review references' }))
+    expect(screen.queryByLabelText('Block Name (optional)')).toBeNull()
     expect(screen.getByText(/Prepare launch/)).toBeVisible()
   })
 

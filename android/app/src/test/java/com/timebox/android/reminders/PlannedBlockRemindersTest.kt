@@ -84,8 +84,8 @@ class PlannedBlockRemindersTest {
         assertEquals(setOf(adopted, ended, movedFrom, deleted).map { it.reminderKey }.toSet(), withdraw)
     }
 
-    @Test fun titleFallsBackFromBlockNameToTaskToTypeToPlannedBlock() {
-        assertEquals("Chapter one", plannedBlockReminderTitle("Chapter one", "Draft", "Writing"))
+    @Test fun titleFallsBackFromTaskToBlockNameToTypeToPlannedBlock() {
+        assertEquals("Draft", plannedBlockReminderTitle("Chapter one", "Draft", "Writing"))
         assertEquals("Draft", plannedBlockReminderTitle(" ", "Draft", "Writing"))
         assertEquals("Writing", plannedBlockReminderTitle(null, null, "Writing"))
         assertEquals("Planned Block", plannedBlockReminderTitle(null, null, "unspecified"))

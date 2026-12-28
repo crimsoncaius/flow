@@ -483,9 +483,11 @@ and confirmation controls are shown in Conversation. Activity Tracking continues
 while the Assistant handles broader requests unless the user confirms a change
 to it.
 
-Commands can name a Block with wording such as `block named "First draft"` or
+Commands can name a standalone Block with wording such as `block named "First draft"` or
 link a Battle Plan Task with wording such as `for task "Write release notes"`.
-A link requires one eligible existing Task with that exact title. A closed
+A link requires one eligible existing Task with that exact title. Linked blocks
+display the current Task title. Use a supporting Note for session details when
+the action accepts one. Keep the Task Description for shared context. A closed
 interval such as `Reading yesterday 3–4 pm` records one ended Actual Block
 where the timeline is vacant. Start, Switch and Stop commands that name a
 single effective time can reach back to Today. The success feedback offers
@@ -569,7 +571,7 @@ Web journal cannot commit them together.
 
 Apply migration `054_type_inference` before enabling [delegated classification](adr/0035-agent-task-type-inference.md).
 Give Tasks and series descriptive titles and standalone plans or activities descriptive names.
-Omit `task_type_id` to inherit or classify after saving, pass an existing ID to override, or null to leave unclassified.
+Linked Planned Blocks take their type from the Task. Edit the Task to change future unstarted plans without recordings. For standalone creations, omit `task_type_id` to classify after saving, pass an existing ID to override, or null to leave unclassified.
 Flow reuses a fitting path or can create a broad root on first use, even in an empty planner.
 Edits preserve omitted classifications. Tracking proposals use the reserved neutral ID with
 `infer_task_type: true` for delegation. Only the confirmed command or an authorized Review Later execution

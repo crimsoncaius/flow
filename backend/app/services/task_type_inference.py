@@ -551,6 +551,10 @@ def run(engine, owner, grant_id, model, token, name):
                 else:
                     row.task_type_id = category
                     row.inference_token = "applied:" + token if model is Task else None
+                    if model is Task:
+                        from app.services.day_service import sync_future_plan_types
+
+                        sync_future_plan_types(db, row)
             offered = option_pairs(options, paths)
             if offered:
                 if state is None:

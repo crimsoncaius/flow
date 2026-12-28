@@ -517,6 +517,18 @@ Customize contains Pinned, More and Hidden. Give each shortcut its own card with
 
 Hide global navigation while editing, with the keyboard open, in Focus Mode, and on detail screens. Leaving Focus Mode does not stop Activity Tracking. Scroll content may continue behind the floating bar, but trailing clearance must let the final item scroll above it; fixed actions and feedback remain reachable above it. See [the navigation ADR](docs/adr/0020-full-page-mobile-navigation.md) for the current contract; older Navigate-overlay prototype notes are superseded.
 
+### Naming planned and recorded work
+
+Use the current **Task title** as the name of every linked Planned Block and Actual Block. A Task rename carries through to Day, tracking, reminders, history and summaries when the data refreshes. In editors, show the linked Task once and offer **Name** only for standalone work. Keep Task Type as supporting context.
+
+Use **Description** for context that applies to the whole Task. Use **Note** for the work in one block. For a Task called “Write paper”, individual blocks might have notes such as “Research literature”, “Write introduction” and “Review references”.
+
+The **Task** owns the Task Type for linked plans. Show the saved type as text and offer **Edit on task** when the Task is editable. Keep the picker on standalone Planned Blocks. An unclassified Task supplies **unspecified**. Changing a Task Type updates future plans until their scheduled start or first linked recording, whichever comes first. Keep started plans and recorded time unchanged. See [ADR 0005](docs/adr/0005-task-type-copied-then-independent.md).
+
+When starting from a standalone or task-linked Planned Block, show its saved Task Type as read-only text without a disclosure arrow. Keep Task Type editable for unplanned starts.
+
+When starting from a plan, prefill the recording’s Note from the Planned Block. Let the user edit or clear it. Saving the recording leaves the original Note and Task Description intact. See [ADR 0041](docs/adr/0041-linked-block-titles.md).
+
 ### Day sheets and dialogs
 
 Day sheets and their confirmation dialogs share one frame. A lane-colored kicker and dot sit above a light Manrope title; block sheets use the time range as the title with duration on the right. Sheets open fully expanded on an **opaque** surface, with a scrolling body and pinned footer. Cancel (or a view-only secondary action) sits left; the primary sits right and names its result ("Stop at 11:12") or disabled reason ("No changes").

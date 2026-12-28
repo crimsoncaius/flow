@@ -18,9 +18,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.timebox.android.ui.components.SheetLabel
+import com.timebox.android.ui.components.SheetProperty
 import com.timebox.android.ui.theme.TimeboxTheme
 
-/** The choice shared by starting and switching: an optional Block Name and a required Task Type. */
+/** Starting and switching share the same task or standalone name field. */
 @Composable
 internal fun ActivitySelectionFields(
     taskTypes: List<TaskType>,
@@ -32,12 +33,15 @@ internal fun ActivitySelectionFields(
     onCreateType: (String) -> Unit,
     typeError: String? = null,
     onTypeQueryChange: () -> Unit = {},
+    typeReadOnly: Boolean = false,
+    linkedTask: (@Composable () -> Unit)? = null,
+    nameCaption: (@Composable () -> Unit)? = null,
 ) {
     val type = TimeboxTheme.type
     var typeQuery by remember { mutableStateOf(selectedType?.name.orEmpty()) }
     val colors = TimeboxTheme.colors
     Column {
-        BasicTextField(
+        if (linkedTask != null) linkedTask() else BasicTextField(
             value = name, onValueChange = { if (it.length <= 500) onNameChange(it) },
             enabled = !busy, singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("activity-name-input").semantics { contentDescription = "Name" },
@@ -52,8 +56,11 @@ internal fun ActivitySelectionFields(
                 }
             }
         }
+        nameCaption?.invoke()
         HorizontalDivider(color = colors.hairline)
-        TaskTypePicker(
+        if (typeReadOnly) {
+            SheetProperty("Task type", selectedType?.name ?: "Unavailable", onClick = null)
+        } else TaskTypePicker(
             propertyLabel = "Task type",
             pendingPath = selectedType?.takeIf { it.id == 0 }?.name,
             automatic = true, recommendationName = name, recommendationEnabled = !busy,

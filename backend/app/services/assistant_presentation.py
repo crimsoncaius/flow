@@ -145,7 +145,7 @@ def text_schedule(plan: dict) -> str:
     if plan.get("schema_version") == 2:
         lines = [f"Blocks for {plan['date']} · As of {plan['read_at']} · {plan['reporting_timezone']}"]
         for row in plan["blocks"]:
-            title = row["name"] or row["task_title"] or row["task_type"]
+            title = row["task_title"] or row["name"] or row["task_type"]
             lines.append(f"{row['lane'].title()} · {row['start_at']}–{row['end_at']} · {title} · {row['task_type']} · {row['duration_minutes']} min ({row['minutes_in_date']} min in date)")
         if not plan["blocks"]:
             lines.append("No stored Blocks for this selection.")
@@ -159,7 +159,7 @@ def text_schedule(plan: dict) -> str:
     read = dt.datetime.fromisoformat(plan["read_at"].replace("Z", "+00:00")).astimezone(ZoneInfo(plan["reporting_timezone"]))
     lines = [f"Plan for {plan['date']} · Read at {read:%H:%M} · {plan['reporting_timezone']}"]
     for row in plan["planned_blocks"]:
-        title = row["name"] or row["task_title"] or row["task_type"]
+        title = row["task_title"] or row["name"] or row["task_type"]
         lines.append(f"{clock(row['start_minute'])}–{clock(row['end_minute'])} · {title} · {row['task_type']}")
     if not plan["planned_blocks"]:
         lines.append("No Planned Blocks for this date.")

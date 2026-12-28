@@ -272,11 +272,14 @@ public struct PlannerProjection: Sendable {
                 tasks.first { $0.id == id } ?? recurring[date]?.first { $0.id == id }
                     ?? (recurring[date] ?? []).lazy.flatMap { $0["session_tasks"].array }.first { $0.id == id }
             }
-            // A new linked plan inherits the Task Type. An explicit clear on
-            // edit, or the reserved path on create, deliberately opts out.
+            // A link inherits even when a queued draft still has a standalone type.
+            if let task {
+                block["task_type_id"] = old?["task_id"].int == task.id ? base["task_type_id"] : task["task_type_id"]
+                block["task_type_path"] = .null
+            }
             if item.object["task_type_id"] != nil { block["task_type_path"] = .null }
             let path = block["task_type_path"].string
-            let typeID = block["task_type_id"].int ?? (old == nil && path == nil ? task?["task_type_id"].int : nil)
+            let typeID = block["task_type_id"].int
             let type = types.first { $0.id == typeID }
                 ?? types.first { $0["name"].string == (path ?? "unspecified") }
                 ?? path.map { ["name": .string($0)] as JSON }

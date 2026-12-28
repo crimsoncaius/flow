@@ -10,7 +10,7 @@ An authorized MCP write or an applied native Assistant proposal may delegate cla
 | Existing ID | Use the selected category | Apply the requested change |
 | Explicit null | Leave unclassified | Clear the classification |
 
-Tasks and series use null. Blocks use the reserved `unspecified` identity. An adopted plan retains its own Task Type. A Task link copies the current classification once, including an unclassified value. Inference never follows that link in either direction. Series propagation uses normal eligibility and override rules. Earlier Blocks stay independent under [ADR 0005](0005-task-type-copied-then-independent.md).
+Tasks and series use null. Blocks use the reserved `unspecified` identity. An adopted plan retains its own Task Type. Linked Planned Blocks always inherit their Task Type under [ADR 0005](0005-task-type-copied-then-independent.md). A later Task classification updates future unstarted plans without recordings. Series propagation uses normal eligibility and override rules. Independent Actual Blocks retain their saved classification.
 
 This supersedes the Day Ambient resolution step and narrowly amends the acceptance boundary in [ADR 0033](0033-shared-task-type-recommendations.md). Picker recommendations still require explicit acceptance. Agent omission delegates one best-effort decision after saving. No inferred ID is inserted into a draft or substituted for a reviewed ID. Tracking proposals carry the neutral ID for existing clients and record delegation separately. Confirmation must match the saved proposal. Quick Tracking, direct manual entry, imports, manual taxonomy management and historical reclassification remain outside this decision.
 

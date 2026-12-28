@@ -307,7 +307,7 @@ it('does not turn microsecond-separated canonical and pending actions into a dev
 it('snapshots a current plan offline, resumes explicitly, and expires suggestions without rewriting history', async () => {
   const at = '2026-09-11T10:00:00Z'
   const type = { id: 1, name: 'Writing', created_at: at, updated_at: at }
-  const plan = { id: 4, task_type_id: 1, task_id: 7, name: 'Chapter', note: 'Outline', start_at: at, end_at: '2026-09-11T11:00:00Z' }
+  const plan = { id: 4, task_type_id: 1, task_id: 7, task_title: 'Write paper', name: 'Chapter', note: 'Outline', start_at: at, end_at: '2026-09-11T11:00:00Z' }
   const initial = { protocol: 'activity-online-v1', offline_ready: true, cursor: 0, server_at: at, current: null, records: [], task_types: [type], plans: [plan] }
   let connected = true
   vi.stubGlobal('fetch', vi.fn(async () => { if (!connected) throw new Error('Offline'); return new Response(JSON.stringify(initial)) }))
@@ -318,7 +318,8 @@ it('snapshots a current plan offline, resumes explicitly, and expires suggestion
   const view = render(<ActivityTracking repository={repository} taskTypes={[type]} onChanged={() => {}} />)
   fireEvent.click(screen.getByRole('button', { name: 'Start tracking' }))
   await waitFor(() => expect(repository.state.snapshot?.current?.planned_block_id).toBe(4))
-  expect(repository.state.snapshot?.current).toMatchObject({ name: 'Chapter', task_id: 7, note: 'Outline' })
+  expect(repository.state.snapshot?.current).toMatchObject({ name: null, task_id: 7, note: 'Outline', task_title: 'Write paper' })
+  expect(screen.getByText('Write paper')).toBeInTheDocument()
   expect(screen.queryByText('Switch to planned activity')).not.toBeInTheDocument()
   view.unmount()
   const restored = new ActivityRepository(localStorage, work => work())
@@ -593,7 +594,7 @@ it.each([false, true])('uses linked task identity with unspecified type (focus=%
 
 
 it.each([
-  { name: 'Outline', title: 'Prepare launch', type: 'Writing', primary: 'Outline', secondary: 'Writing' },
+  { name: 'Outline', title: 'Prepare launch', type: 'Writing', primary: 'Prepare launch', secondary: 'Writing' },
   { name: null, title: 'Prepare launch', type: 'Writing', primary: 'Prepare launch', secondary: 'Writing' },
   { name: ' ', title: ' ', type: 'Writing', primary: 'Writing', secondary: null },
   { name: ' ', title: ' ', type: 'unspecified', primary: 'Unnamed activity', secondary: null },

@@ -380,7 +380,7 @@ class ActivityRepositoryTest {
 
     @Test fun planSnapshotSurvivesRestartAndExplicitSwitchClearsItsLinks() = runTest {
         val at = "2026-09-11T10:00:00Z"
-        val plan = ActivityPlanDto(4, 2, 7, "Chapter", "Outline", at, "2026-09-11T11:00:00Z")
+        val plan = ActivityPlanDto(4, 2, 7, "Chapter", "Outline", at, "2026-09-11T11:00:00Z", taskTitle = "Write paper")
         val initial = ActivitySnapshotDto(offlineReady = true, cursor = 0, serverAt = at, reportingTimezone = "UTC",
             current = null, records = emptyList(), taskTypes = listOf(TaskTypeDto(2, "Writing")), plans = listOf(plan))
         var durable: String? = null
@@ -402,6 +402,7 @@ class ActivityRepositoryTest {
         assertEquals(4, restored.state.value.snapshot?.current?.plannedBlockId)
         assertEquals(7, restored.state.value.snapshot?.current?.taskId)
         assertEquals("Outline", restored.state.value.snapshot?.current?.note)
+        assertEquals("Write paper", restored.state.value.snapshot?.current?.primaryIdentity())
         clock += 60_000
         assertTrue(restored.command(ActivityKind.Switch, 2, "Break"))
         assertNull(restored.state.value.snapshot?.current?.plannedBlockId)

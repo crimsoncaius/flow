@@ -18,9 +18,11 @@ const base: TimeBlock = {
 }
 
 describe('Block identity', () => {
-  it('puts a linked Block Name first and keeps the Task Type as context', () => {
+  it('follows the linked task through renames and preserves session context', () => {
     const named = { ...base, name: 'Outline session' }
-    expect(blockPrimaryIdentity(named)).toBe('Outline session')
+    expect(blockPrimaryIdentity(named)).toBe('Prepare launch')
+    expect(blockPrimaryIdentity({ ...named, task: { title: 'Ship launch' } })).toBe('Ship launch')
+    expect(named.name).toBe('Outline session')
     expect(blockSecondaryIdentity(named)).toBe('Deep work')
   })
 

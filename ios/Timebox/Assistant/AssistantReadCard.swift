@@ -75,7 +75,7 @@ struct AssistantReadCard: View {
         let actual = row["lane"] == "actual"
         let inside = row["minutes_in_date"].int ?? 0
         let total = row["duration_minutes"].int ?? inside
-        let title = [row["name"], row["task_title"], row["task_type"]].compactMap(\.string).first { !$0.isEmpty }
+        let title = [row["task_title"], row["name"], row["task_type"]].compactMap(\.string).first { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 3) {
             Text(title ?? "Activity").font(.subheadline.weight(.medium))
             if let start = TrackingTime.parse(row["start_at"]), let end = TrackingTime.parse(row["end_at"]) {

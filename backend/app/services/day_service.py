@@ -85,18 +85,13 @@ def _resolve_planned_block_task_type(
     task: Task | None,
     requested_task_type_id: int | None,
 ) -> TaskType:
-    """Resolve the Task Type behind the Planned Block creation interface.
-
-    Explicit values remain valid for older callers and intentional overrides. New
-    linked-task callers can omit the value: the Battle Plan Task's Task Type wins,
-    with one canonical fallback for untyped tasks.
-    """
+    """Older clients can send a cached selection. A linked Task always wins."""
 
     return _requested_planned_type(db, task, requested_task_type_id) or task_type_service.get_or_create_unspecified(db)
 
 
 def _requested_planned_type(db: Session, task: Task | None, type_id: int | None) -> TaskType | None:
-    if type_id is None and task is not None:
+    if task is not None:
         type_id = task.task_type_id
     if type_id is None:
         return None
@@ -104,6 +99,35 @@ def _requested_planned_type(db: Session, task: Task | None, type_id: int | None)
     if task_type is None:
         raise ValueError("Task type not found")
     return task_type
+
+
+def sync_future_plan_types(db: Session, task: Task) -> None:
+    """Run inside the Task mutation so sync and history see the same transaction."""
+    plans = db.scalars(
+        select(TimeBlock)
+        .where(
+            TimeBlock.lane == BlockLane.planned,
+            TimeBlock.task_id == task.id,
+            ~TimeBlock.completion_actuals.any(),
+        )
+        .order_by(TimeBlock.id)
+        .with_for_update()
+        .options(selectinload(TimeBlock.day))
+    ).all()
+    if not plans:
+        return
+    zone = planned_intervals.zone_name(db)
+    now = utc_now()
+    type_id = task.task_type_id
+    for plan in plans:
+        if planned_intervals.interval(plan, zone)[0] <= now:
+            continue
+        if type_id is None:
+            type_id = task_type_service.get_or_create_unspecified(db).id
+        if plan.task_type_id != type_id:
+            plan.task_type_id = type_id
+            plan.inference_token = None
+            _touch_day(plan.day)
 
 
 def _validate_recurrence_schedule(task: Task | None, day: Day) -> None:
@@ -519,12 +543,12 @@ def create_time_block(
         timezone = planned_intervals.zone_name(db)
         planned_intervals.assert_no_overlap(db, *interval, timezone)
     _validate_recurrence_schedule(task, day)
-    from app.services.task_type_inference import agent, preview_id
-    clear = agent(db) and "task_type_id" in body.model_fields_set and body.task_type_id is None
+    from app.services.task_type_inference import preview_id
+    owner = task if body.lane == BlockLane.planned else None
     task_type = _resolve_planned_block_task_type(
         db,
-        task=None if clear else task,
-        requested_task_type_id=preview_id(db, body),
+        task=owner,
+        requested_task_type_id=None if owner else preview_id(db, body),
     )
     note_val = (body.note or "").strip() or None
     block = TimeBlock(
@@ -578,9 +602,7 @@ def _validate_planning_session(db, placements, tasks):
         if task.is_blocked:
             raise ValueError(f"Task {task.id} is blocked")
         _validate_recurrence_schedule(task, Day(date=placement.date))
-        from app.services.task_type_inference import agent
-        clear = (agent(db) or "inference_commit" in db.info) and "task_type_id" in placement.model_fields_set and placement.task_type_id is None
-        task_type = _requested_planned_type(db, None if clear else task, placement.task_type_id)
+        task_type = _requested_planned_type(db, task, None)
         start, end = planned_intervals.grid_interval(
             placement.date, placement.start_minute, placement.end_minute, zone,
         )
@@ -717,7 +739,15 @@ def patch_time_block(
     if not exact and (target_date != day.date or "start_minute" in data or "end_minute" in data):
         _validate_minutes(start, end)
         _assert_no_overlap(target_day, block.lane, start, end, exclude_id=block.id)
-    if "task_type_id" in data:
+    if block.lane == BlockLane.planned and data.get("task_id", block.task_id) is not None:
+        if target_task is not None and target_task.id != block.task_id:
+            # A new link takes the Task's type, including the neutral fallback.
+            block.task_type_id = _resolve_planned_block_task_type(
+                db, task=target_task, requested_task_type_id=None,
+            ).id
+        elif "task_type_id" in data and data["task_type_id"] != block.task_type_id:
+            raise ValueError("Edit the Task Type on the linked Task.")
+    elif "task_type_id" in data:
         tid = task_type_service.resolve_task_type_id(db, data["task_type_id"])
         if tid is None:
             tid = task_type_service.get_or_create_unspecified(db).id

@@ -163,11 +163,13 @@ internal class PlannerProjection(state: BattlePlanDiskState) {
         if (kind != "block_delete") {
             val taskId = if ("task_id" in data) data.number("task_id") else old?.taskId
             val task = rows[taskId] ?: recurring[date]?.find { it.id == taskId }
-            val path = data.text("task_type_path")
-            val typeId = data.number("task_type_id") ?: old?.taskTypeId ?: task?.taskTypeId.takeIf { path == null }
+            val path = data.text("task_type_path").takeIf { taskId == null }
+            val typeId = if (task != null) task.taskTypeId else data.number("task_type_id")
             val unspecified = types.find { it.name == "unspecified" } ?: TaskTypeDto(0,"unspecified")
             // The server adds a new path with the block. Show its name without adding it to the catalog.
-            val type = if (data.number("task_type_id") == null && old != null) old.taskType
+            val sameLink = taskId != null && taskId == old?.taskId
+            val keepStandalone = taskId == null && "task_type_id" !in data && path == null
+            val type = if (old != null && (sameLink || keepStandalone)) old.taskType
                 else types.find { it.id == typeId } ?: path?.let { name ->
                     types.find { it.name == name } ?: TaskTypeDto(typeId ?: unspecified.id,name)
                 } ?: unspecified

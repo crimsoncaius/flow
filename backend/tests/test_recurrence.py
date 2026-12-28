@@ -345,7 +345,7 @@ def test_text_edit_customizes_generated_planned_block(client, patch, field, expe
     assert (planned[0]["start_minute"], planned[0]["end_minute"]) == (540, 600)
 
 
-def test_task_type_reassignment_customizes_generated_planned_block(client):
+def test_task_type_override_cannot_customize_generated_planned_block(client):
     today, template, block = _generated_preplanning_case(client)
     reassigned = client.post("/task-types", json={"name": "Reassigned work"}).json()
 
@@ -353,14 +353,9 @@ def test_task_type_reassignment_customizes_generated_planned_block(client):
         f"/days/{today.isoformat()}/blocks/{block['id']}",
         json={"task_type_id": reassigned["id"]},
     )
-    assert changed.status_code == 200, changed.text
-    _edit_preplanning_slot(client, template)
-
-    planned = client.get(f"/days/{today.isoformat()}").json()["planned_blocks"]
-    assert len(planned) == 1
-    assert planned[0]["id"] == block["id"]
-    assert planned[0]["task_type_id"] == reassigned["id"]
-    assert (planned[0]["start_minute"], planned[0]["end_minute"]) == (540, 600)
+    assert changed.status_code == 422, changed.text
+    assert "linked Task" in changed.json()["detail"]
+    assert client.get(f"/days/{today.isoformat()}").json()["planned_blocks"][0] == block
 
 
 def test_battle_plan_task_reassignment_customizes_generated_planned_block(client):

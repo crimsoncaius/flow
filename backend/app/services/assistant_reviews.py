@@ -45,7 +45,7 @@ def block_target(block, lane, start, end, timezone):
     return {
         "id": block.id,
         "lane": lane,
-        "name": block.name or (block.task.title if block.task else block.task_type.name),
+        "name": block.task.title if block.task else block.name or block.task_type.name,
         "date": local.date().isoformat(),
         "start_minute": local.hour * 60 + local.minute,
         "end_minute": None if not until else (1440 if until.date() != local.date() else until.hour * 60 + until.minute),
@@ -209,7 +209,8 @@ def execute_run(run_id: str, *, expected_cursor: int | None = None, day=False, p
             db.add(row)
             db.flush()
             result = {"status": "recorded", "review_id": row.id, "action": kind,
-                      "name": block.name or block.task_type.name, "at": after.acknowledgement.effective_at.isoformat()}
+                      "name": block.task.title if block.task else block.name or block.task_type.name,
+                      "at": after.acknowledgement.effective_at.isoformat()}
             if guarded:
                 result["undo_available"] = True
             if day:

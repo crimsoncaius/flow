@@ -114,16 +114,17 @@ def _scheduled(db, settings, now, tz):
             start, end = point(block.start_at, block.start_minute), point(block.end_at, block.end_minute)
             due = start - dt.timedelta(minutes=settings["lead"])
             if due <= now < end:
+                title = block.task.title if block.task else block.name or "Planned Block"
                 yield (
                     "block",
                     f"{block.id}:{start}",
                     due,
-                    block.name or "Planned Block",
+                    title,
                     f"Starts at {start.astimezone(tz):%H:%M}",
                     dict(
                         lane="planned",
                         id=block.id,
-                        name=block.name or "Planned Block",
+                        name=title,
                         date=str(date),
                         start_minute=block.start_minute,
                     ),

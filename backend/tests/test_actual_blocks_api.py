@@ -470,8 +470,8 @@ def test_retrospective_actual_correction_preserves_planned_data_and_corresponden
 def test_planned_interval_and_note_edits_preserve_link_but_primary_item_change_detaches(client):
     first_type = _task_type(client, "First kind")
     second_type = _task_type(client, "Second kind")
-    first_task = client.post("/tasks", json={"title": "First task"}).json()
-    second_task = client.post("/tasks", json={"title": "Second task"}).json()
+    first_task = client.post("/tasks", json={"title": "First task", "task_type_id": first_type["id"]}).json()
+    second_task = client.post("/tasks", json={"title": "Second task", "task_type_id": second_type["id"]}).json()
     planned = _planned_block(client, first_type["id"], task_id=first_task["id"])
     actual = client.post(
         "/actual-blocks",
@@ -501,6 +501,7 @@ def test_planned_interval_and_note_edits_preserve_link_but_primary_item_change_d
 
     assert changed_item.status_code == 200, changed_item.text
     day = changed_item.json()
+    assert day["planned_blocks"][0]["task_type_id"] == second_type["id"]
     assert day["planned_blocks"][0]["actual_block_id"] is None
     detached = day["actual_blocks"][0]["actual_block"]
     assert detached["id"] == actual["id"]
@@ -589,7 +590,7 @@ def test_detach_and_relink_preserve_blocks_and_reject_matched_target_atomically(
 
 def test_record_actual_as_planned_has_one_shot_exact_undo(client):
     task_type = _task_type(client, "Shortcut")
-    task = client.post("/tasks", json={"title": "Shortcut task"}).json()
+    task = client.post("/tasks", json={"title": "Shortcut task", "task_type_id": task_type["id"]}).json()
     planned = _planned_block(
         client,
         task_type["id"],
@@ -812,8 +813,8 @@ def test_openapi_and_day_commands_expose_no_legacy_time_completion(client):
 def test_actual_primary_item_change_detaches_without_changing_planned(client):
     first_type = _task_type(client, "Actual first")
     second_type = _task_type(client, "Actual second")
-    first_task = client.post("/tasks", json={"title": "First"}).json()
-    second_task = client.post("/tasks", json={"title": "Second"}).json()
+    first_task = client.post("/tasks", json={"title": "First", "task_type_id": first_type["id"]}).json()
+    second_task = client.post("/tasks", json={"title": "Second", "task_type_id": second_type["id"]}).json()
     planned = _planned_block(client, first_type["id"], task_id=first_task["id"])
     actual = client.post(
         "/actual-blocks",

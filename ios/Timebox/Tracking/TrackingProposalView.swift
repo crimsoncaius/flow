@@ -102,12 +102,10 @@ struct TrackingProposalView: View {
             let fields = step.fields
             let type = tracking.snapshot["task_types"].array.first { $0.id == fields["task_type_id"].int }
             let task = planner.tasks.first { $0.id == fields["task_id"].int }
-            let name = fields["name"].string ?? task?["title"].string ?? type?["name"].string ?? "Activity"
+            let title = task?["title"].string ?? proposal["task"]["title"].string
+            let name = title ?? fields["name"].string ?? type?["name"].string ?? "Activity"
             Text(name).font(.timeboxBody(16, weight: .medium))
             if let typeName = type?["name"].string, name != typeName { Text(typeName).foregroundStyle(Color.muted) }
-            if let title = task?["title"].string ?? proposal["task"]["title"].string, name != title {
-                Label(title, systemImage: "checklist")
-            }
             if let start = step.start {
                 LabeledContent("Start") { Text(start, format: .dateTime.month().day().hour().minute()) }
             } else { Text("Starts when confirmed") }

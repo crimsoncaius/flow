@@ -76,6 +76,31 @@ final class DayLayoutUITests: XCTestCase {
         XCTAssertLessThanOrEqual(start.frame.maxY, timeline.frame.minY)
         XCTAssertTrue(dock.isHittable)
         XCTAssertGreaterThan(dock.frame.minY, timeline.frame.midY)
+
+        // Alice's 9–10 plan may cover now. In either case, previewing must leave tracking stopped.
+        start.tap()
+        let confirm = app.buttons["tracking.save"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        if app.buttons["tracking.linkedTask"].exists {
+            XCTAssertFalse(app.textFields["tracking.name"].exists)
+        } else {
+            XCTAssertTrue(app.textFields["tracking.name"].exists)
+        }
+        if app.staticTexts["tracking.plannedRange"].exists {
+            let type = app.descendants(matching: .any).matching(identifier: "tracking.plannedType").firstMatch
+            XCTAssertTrue(type.exists)
+            XCTAssertNotEqual(type.elementType, .button)
+            XCTAssertEqual(type.label, "Task type")
+            XCTAssertFalse(app.buttons["Choose a Task"].exists)
+            XCTAssertFalse(app.buttons["Recording time"].exists)
+            XCTAssertFalse(app.staticTexts["Counts toward the selected Planned Block."].exists)
+            XCTAssertFalse(app.staticTexts["The timer will run until you stop or switch."].exists)
+            XCTAssertEqual(confirm.label, "Start tracking now")
+            XCTAssertTrue(app.buttons["Choose a time"].isHittable)
+        }
+        tap("Cancel")
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(start.isHittable)
         tap("day.plan")
         let rail = app.scrollViews["day.taskRail"]
         XCTAssertTrue(rail.waitForExistence(timeout: 5))

@@ -297,8 +297,8 @@ describe('TodayPage inspector rail', () => {
     fireEvent.change(note, { target: { value: values.note } })
     if (lane === 'planned') {
       fireEvent.click(editor.getByRole('button', { name: 'Plan untyped report' }))
-      fireEvent.change(type, { target: { value: 'site/visit' } })
-      fireEvent.click(editor.getByRole('option', { name: /Create .*Site.*Visit/i }))
+      expect(editor.queryByRole('combobox', { name: /Task type/i })).toBeNull()
+      expect(editor.getByLabelText('Task type')).toHaveTextContent('unspecified')
     } else {
       fireEvent.click(type)
       fireEvent.click(editor.getByRole('option', { name: 'beta' }))
@@ -307,16 +307,16 @@ describe('TodayPage inspector rail', () => {
     dragDraft(`Move draft ${lane} block`, 615, 645)
     dragDraft(`Resize draft block start (${laneLabel})`, 630, 620)
     dragDraft(`Resize draft block end (${laneLabel})`, 660, 675)
-    expect(name).toBeInTheDocument()
-    expect(name).toHaveValue(values.name)
+    if (lane === 'planned') expect(name).not.toBeInTheDocument()
+    else expect(name).toHaveValue(values.name)
     expect(note).toHaveValue(values.note)
-    expect(type).toHaveValue(lane === 'planned' ? 'site/visit' : 'beta')
+    if (lane === 'actual') expect(type).toHaveValue('beta')
     fireEvent.click(editor.getByRole('button', { name: 'Create block' }))
     await waitFor(() => expect(screen.queryByTestId('draft-block')).toBeNull())
     if (lane === 'planned') {
       const request = vi.mocked(fetch).mock.calls.find(([url, init]) => String(url).endsWith('/blocks') && init?.method === 'POST')
       expect(JSON.parse(String(request?.[1]?.body))).toEqual({
-        ...values, lane, task_id: 78, task_type_path: 'site/visit', start_minute: 620, end_minute: 675,
+        ...values, lane, task_id: 78, start_minute: 620, end_minute: 675,
       })
     } else {
       expect(activityFake.correct).toHaveBeenCalledExactlyOnceWith('add', null, expect.objectContaining({
@@ -481,7 +481,7 @@ describe('TodayPage inspector rail', () => {
 
     await user.click(screen.getAllByRole('button', { name: /Edit planned block/i })[0]!)
 
-    await expect(screen.findByLabelText('Task type', { exact: true })).resolves.toHaveValue('alpha')
+    await expect(screen.findByLabelText('Task type', { exact: true })).resolves.toHaveTextContent('alpha')
     expect(within(rail).getByLabelText('Task type', { exact: true })).toBeInTheDocument()
     expect(within(rail).getByRole('region', { name: 'Ready to Plan tasks' })).toBe(queue)
   })
@@ -499,7 +499,7 @@ describe('TodayPage inspector rail', () => {
     await user.keyboard('{Escape}')
     expect(popover).not.toBeInTheDocument()
     expect(trigger).toHaveFocus()
-    expect(screen.getByRole('textbox', { name: 'Name' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Note' })).toBeInTheDocument()
   })
 
   it('creates the first plan from an empty Day without requiring a Task Type', async () => {
@@ -539,7 +539,7 @@ describe('TodayPage inspector rail', () => {
 
   it('keeps a focused Note draft when the earlier Block Name PATCH returns a full day', async () => {
     const fallbackFetch = globalThis.fetch
-    let savedBlock = { ...dayPayload.time_blocks[0]!, name: 'Original name', note: 'Previously saved note' }
+    let savedBlock = { ...dayPayload.time_blocks[0]!, task: null, task_id: null, name: 'Original name', note: 'Previously saved note' }
     const snapshot = () => ({ ...dayPayload, time_blocks: [savedBlock, dayPayload.time_blocks[1]!] })
     let releaseName!: () => void
     const nameResponse = new Promise<void>((resolve) => { releaseName = resolve })
@@ -1180,7 +1180,7 @@ describe('TodayPage inspector rail', () => {
     await user.click(screen.getAllByRole('button', { name: /Edit planned block/i })[1]!)
 
     expect(confirmSpy).toHaveBeenCalled()
-    expect(screen.getByLabelText('Task type', { exact: true })).toHaveValue('alpha')
+    expect(screen.getByLabelText('Task type', { exact: true })).toHaveTextContent('alpha')
 
     confirmSpy.mockRestore()
   })
@@ -1230,7 +1230,7 @@ describe('TodayPage inspector rail', () => {
     await user.click(screen.getByTestId('day-nav'))
 
     expect(confirmSpy).toHaveBeenCalled()
-    expect(screen.getByLabelText('Task type', { exact: true })).toHaveValue('alpha')
+    expect(screen.getByLabelText('Task type', { exact: true })).toHaveTextContent('alpha')
 
     confirmSpy.mockRestore()
   })

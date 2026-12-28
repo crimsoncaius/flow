@@ -1130,7 +1130,7 @@ class DayViewModel(
                     if (result.undoToken != null) {
                         val token = result.undoToken
                         val title = input.page(date).day?.blocks?.firstOrNull { it.id == id }?.let { block ->
-                            block.name?.takeIf(String::isNotBlank) ?: block.task?.title
+                            block.task?.title ?: block.name?.takeIf(String::isNotBlank)
                                 ?: block.taskTypeName.takeUnless { it.equals("unspecified", ignoreCase = true) }
                         } ?: "Planned Block"
                         undoLifecycle.offer("day:$date", title, "$title recorded as Actual", targetId = id, undo = {

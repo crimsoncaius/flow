@@ -123,7 +123,7 @@ export function ActivityActualEditor({ actual, unavailable, draft, day, taskType
     <fieldset disabled={saving || readOnly} className="space-y-4" onChange={() => setError(null)}>
       <ActivityTimeField label="Start" value={start.value} onChange={start.change} timezone={zone} />
       {!running && <ActivityTimeField label="End" value={end.value} onChange={end.change} timezone={zone} />}
-      <label className="block">Block Name (optional)<input className="mt-1 block w-full rounded-lg border border-outline-variant bg-surface-container-lowest p-2 dark:border-dark-outline-variant dark:bg-dark-surface" maxLength={500} value={name.value} onChange={e => name.change(e.target.value)} /></label>
+      {!(actual?.task || actual?.task_id || draft?.task_id) && <label className="block">Block Name (optional)<input className="mt-1 block w-full rounded-lg border border-outline-variant bg-surface-container-lowest p-2 dark:border-dark-outline-variant dark:bg-dark-surface" maxLength={500} value={name.value} onChange={e => name.change(e.target.value)} /></label>}
       <TaskTypePathCombobox
         key={actual?.id ?? "new"} pendingPath={pendingPath} onPendingPath={actual ? undefined : setPendingPath} automatic={!actual && !draft?.task_id} recommendationName={name.value} recommendationLinkedTaskName={actual?.task?.title} recommendationEnabled={!saving && !actual?.planned_block_id}
         label="Task Type"
@@ -133,7 +133,7 @@ export function ActivityActualEditor({ actual, unavailable, draft, day, taskType
         onCreateTaskTypePath={onCreateTaskTypePath}
       />
       <label className="block">{running ? 'Supporting Note' : 'Note'}<textarea className="mt-1 block w-full rounded-lg border border-outline-variant bg-surface-container-lowest p-2 dark:border-dark-outline-variant dark:bg-dark-surface" value={note.value} onChange={e => note.change(e.target.value)} /></label>
-      {actual?.task ? <p>Task: {actual.task.title}</p> : null}
+      {(actual?.task || actual?.task_title) && <p>Task: {actual.task?.title ?? actual.task_title}</p>}
     </fieldset>
     {readOnly && <p>This Actual Block is linked to {actual?.task?.deleted_at ? 'a Task in Trash' : 'an archived Task'} and is read-only.</p>}
     {conflicts.length > 0 ? <div role="alert" className="space-y-2 rounded-lg bg-[#fbefd9] p-3 text-sm text-[#8a5300] dark:bg-[#33240f] dark:text-[#f0b86b]">

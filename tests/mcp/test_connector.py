@@ -293,7 +293,7 @@ class HostedConnectorTests(unittest.TestCase):
     def test_day_blocks_carry_local_times_in_the_reporting_time_zone(self):
         block = {"name": "Design review", "task_type": {"name": "work"}, "task_type_id": 3, "task": None,
                  "task_id": None, "start_at": "2026-12-02T08:00:00Z", "end_at": "2026-12-02T09:00:00Z"}
-        late = {**block, "name": "Late", "start_at": "2026-12-02T15:30:00Z", "end_at": "2026-12-02T16:30:00Z"}
+        late = {**block, "name": "Late", "task_id": 17, "task": {"title": "Review launch"}, "start_at": "2026-12-02T15:30:00Z", "end_at": "2026-12-02T16:30:00Z"}
         self.backend_response = httpx.Response(200, json={
             "date": "2026-12-02", "meta": {"timezone": "Asia/Singapore"}, "planned_minutes": 60,
             "actual_minutes": 0, "time_blocks": [{**block, "id": 1, "lane": "planned", "google_calendar": {"id": 7}}],
@@ -301,6 +301,7 @@ class HostedConnectorTests(unittest.TestCase):
                               {"actual_block": {**block, "id": 3, "end_at": None, "lane": "actual"}}],
         })
         day = self.call("get_day", day="2026-12-02")["structuredContent"]
+        self.assertEqual(day["actual_blocks"][0]["name"], "Review launch")
         planned = day["planned_blocks"][0]
         self.assertEqual((planned["start_local"], planned["end_local"]), ("16:00", "17:00"))
         self.assertEqual(planned["start_at"], "2026-12-02T08:00:00Z")

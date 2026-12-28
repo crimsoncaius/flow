@@ -230,7 +230,7 @@ def _task(row: _Row, other: _Row, task_id: int, zone: str) -> _Item:
 
 def _block(row: _Row, zone: str) -> _Item:
     label = "Actual Block" if row["lane"] == BlockLane.actual else "Planned Block"
-    subject = _name(label, row["name"] or row["task"] or row["task_type"])
+    subject = _name(label, row["task"] or row["name"] or row["task_type"])
     if row["start_at"] is None:
         time = _grid(row["start_minute"], row["end_minute"], row["date"])
     else:

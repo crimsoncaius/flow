@@ -106,7 +106,7 @@ struct DayFixtureTests {
         let type = try await request(.post, "task-types", token: other, body: ["name": "Synthetic routine"])
         let task = try await request(.post, "tasks", token: other,
                                      body: ["title": "Typed Task", "task_type_id": type["id"]])
-        var create = DayPlanning.typeSelection(nil, explicit: true, editing: nil, linked: true, types: [])
+        var create = DayPlanning.typeSelection(nil, explicit: true, editing: nil, linked: true)
         create["task_id"] = task["id"]
         create["start_minute"] = 480
         create["end_minute"] = 540
@@ -115,6 +115,6 @@ struct DayFixtureTests {
         _ = try await submit(command, token: other)
         let refreshed = try await request(.get, "days/\(today)", token: token)
         let typed = try #require(refreshed["time_blocks"].array.first { $0["task_id"] == task["id"] })
-        #expect(typed["task_type"]["name"] == "unspecified")
+        #expect(typed["task_type"]["name"] == "Synthetic routine")
     }
 }

@@ -313,6 +313,10 @@ private fun CalendarDetails(o: JsonObject, state: JsonObject, busy: Boolean, onA
     HorizontalDivider()
     Text("Local classification and notes", style = TimeboxTheme.type.body)
     if (creatingType) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else if (taskId != null) {
+        val linkedType = tasks.find { it.id.toString() == taskId }?.taskType?.name ?: "unspecified"
+        Text("Task Type: $linkedType")
+    }
     else if (busy) Text("Task Type: ${types.find { it.id.toString() == typeId }?.name ?: "unspecified"}")
     else TaskTypePicker(types, typeQuery, { typeQuery = it },
         selectedTypeId = typeId?.toIntOrNull() ?: types.find { it.name == "unspecified" }?.id,

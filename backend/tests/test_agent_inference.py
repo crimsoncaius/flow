@@ -270,7 +270,9 @@ def test_confirmed_assistant_start(tracking, jobs, explicit):
     assert tracking.get("/activity").json()["current"]["task_type_id"] == (3 if explicit else 1)
 
 
-def test_linked_copy_and_explicit_clear(client, jobs):
+def test_linked_plans_follow_task_even_with_stale_or_explicit_clear(client, jobs, monkeypatch):
+    import datetime as dt
+    monkeypatch.setattr("app.services.day_service.utc_now", lambda: dt.datetime(2027, 2, 17, tzinfo=dt.UTC))
     task = client.post("/tasks", headers=MCP, json={"title": "Run", "task_type_id": 2}).json()
     day = "/days/2027-02-18"
     for i, fields in enumerate([{}, {"task_type_id": None}, {"task_type_id": 1}]):
@@ -286,8 +288,9 @@ def test_linked_copy_and_explicit_clear(client, jobs):
             },
         ).raise_for_status()
     assert not jobs
+    assert [b["task_type_id"] for b in client.get(day).json()["time_blocks"]] == [2, 2, 2]
     client.patch("/tasks/" + str(task["id"]), headers=MCP, json={"task_type_id": 1}).raise_for_status()
-    assert [b["task_type_id"] for b in client.get(day).json()["time_blocks"]] == [2, 3, 1]
+    assert [b["task_type_id"] for b in client.get(day).json()["time_blocks"]] == [1, 1, 1]
 
 
 def test_first_capture_creates_one_root_then_reuses_it(client, pending_jobs, monkeypatch):

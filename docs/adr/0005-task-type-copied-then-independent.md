@@ -1,9 +1,19 @@
-# Copy Task Type onto new Blocks, then keep them independent
+# The Task owns the Task Type of linked Planned Blocks
 
-A Battle Plan Task or Recurring Task Series may have a Task Type; every Block must have one. Creating a Planned Block from a task copies that Task Type, or `unspecified` if the task is unclassified. After that the two diverge: changing the task does not retcon Blocks, and changing a Block does not write back to the task. Recurring Task Series type changes propagate to eligible Task Occurrences, not to existing Planned Blocks.
+Revised 2026-12-29. This replaces the previous rule that a Planned Block could override its Task after creation.
 
-A live shared classification (retcon or write-back) was rejected so historical time records stay stable and a one-off Block can be categorized without reclassifying the work item. Linked Actual Blocks still cannot diverge from their Planned Block while linked.
+## Decision
 
-## Amendment for agent captures
+A standalone Planned Block owns its Task Type. A linked Planned Block inherits the Task’s current type on creation or when linked to a different Task. An unclassified Task stays unclassified and supplies the reserved `unspecified` type to the block. Unlinking keeps the block’s saved type and makes it editable.
 
-[ADR 0035](0035-agent-task-type-inference.md) governs delegated classification after an authorized agent capture. It preserves linked copying and independent history, and replaces pre-confirmation resolution for new named Day Ambient Blocks.
+When a Task’s type changes, update its future, unstarted Planned Blocks in the same transaction. Compare the scheduled start to the current instant in the reporting time zone, including exact and overnight intervals. Skip any plan with a linked recording, even if recording started early. At the scheduled start the saved type becomes historical. Keep active and past plans, all Actual Blocks and their correspondence intact. Editing a recurring series follows the existing occurrence eligibility rules first.
+
+Do not sweep old overrides on deployment. Existing snapshots stay intact until a new link or an eligible Task type change. A note or time edit alone cannot change classification. New plans and links ignore stale type selections from older clients. Reject a direct attempt to change the type of an already linked plan. Block edits never write back to the Task.
+
+## Interaction
+
+Show the saved type as text on a linked Planned Block. Offer **Edit on task** for an editable Task. Standalone plans retain their picker. Starting from either plan uses the saved type without a picker. Unplanned tracking stays editable. Use the block Note for specific work within the same Task.
+
+## Related decisions
+
+[ADR 0035](0035-agent-task-type-inference.md) covers automatic classification. A linked plan never asks for separate inference. [ADR 0041](0041-linked-block-titles.md) covers names. The Task title remains live even where the historical type is fixed.

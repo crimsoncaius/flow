@@ -3,6 +3,19 @@ import Testing
 @testable import TimeboxCore
 
 struct DayPlanningTests {
+    @Test func linkedBlocksFollowTaskRenamesAndKeepSessionNotesSeparate() {
+        var row: JSON = ["name": "Old name", "note": "Review references", "task": ["title": "Write paper"]]
+        func label(_ kind: DayItem.Kind) -> String {
+            DayItem(kind: kind, record: row, sourceDate: "2026-12-22",
+                    interval: DateInterval(start: Date(), duration: 60)).title
+        }
+        #expect(label(.plan) == "Write paper")
+        row["task"] = ["title": "Revise paper"]
+        #expect(label(.actual) == "Revise paper")
+        row["task"] = .null
+        #expect(label(.plan) == "Old name")
+    }
+
     private let singapore = DayAxis(clock: ReportingClock(timeZone: TimeZone(identifier: "Asia/Singapore")!))
     private let newYork = DayAxis(clock: ReportingClock(timeZone: TimeZone(identifier: "America/New_York")!))
 
@@ -135,13 +148,13 @@ struct DayPlanningTests {
         #expect(DayPlanning.trackable(tasks, search: "invoice", historicalEnd: earlier).map(\.id) == [40])
     }
 
-    @Test func provisionalBlockTypeIsPartOfCreationAndNeverLeaksToTheCatalog() throws {
+    @Test func linkedBlockIgnoresProvisionalTypeAndInheritsFromTask() throws {
         let base: JSON = ["days": [["date": "2026-10-03"]], "task_types": [["id": 7, "name": "work"]],
                           "tasks": ["items": [["id": 2, "task_type_id": 7, "description": "Task notes"]]]]
         var journal = PlannerJournal()
         let value = DayPlanning.typeSelection(7, explicit: true, editing: nil, linked: true,
-                                              types: [], draftPath: "work/design")
-        #expect(value == ["task_type_path": "work/design"])
+                                              draftPath: "work/design")
+        #expect(value.object.isEmpty)
         let body = value.merging(["task_id": 2, "start_minute": 60, "end_minute": 90, "note": "Block notes"])
         let operation = try journal.append(["kind": "block_create", "date": "2026-10-03", "values": body])
         #expect(journal.operations.count == 1)
@@ -150,22 +163,21 @@ struct DayPlanningTests {
         #expect(projected.tasks.first?["description"] == "Task notes")
         let block = try #require(projected.days.first?["time_blocks"].array.first)
         #expect(block["note"] == "Block notes")
-        #expect(block["task_type"]["name"] == "work/design")
-        #expect(block["task_type_id"].isNull)
+        #expect(block["task_type"]["name"] == "work")
+        #expect(block["task_type_id"] == 7)
         journal.reject(operation.id, reason: "Overlap")
         let rejected = PlannerProjection(snapshot: base, journal: journal)
         #expect(rejected.types == base["task_types"].array)
         #expect(rejected.days.first?["time_blocks"].array.isEmpty == true)
     }
 
-    @Test func automaticSelectionDiffersFromClearingAndOverridingTaskDefaults() {
-        func value(explicit: Bool, linked: Bool = false, types: [JSON] = []) -> JSON {
-            DayPlanning.typeSelection(nil, explicit: explicit, editing: nil, linked: linked, types: types)
+    @Test func onlyStandalonePlansCanExplicitlyClearType() {
+        func value(explicit: Bool, linked: Bool = false) -> JSON {
+            DayPlanning.typeSelection(nil, explicit: explicit, editing: nil, linked: linked)
         }
         #expect(value(explicit: false).object.isEmpty)
         #expect(value(explicit: true) == ["task_type_id": .null])
-        #expect(value(explicit: true, linked: true) == ["task_type_path": "unspecified"])
-        #expect(value(explicit: true, linked: true, types: [["id": 5, "name": "unspecified"]]) == ["task_type_id": 5])
+        #expect(value(explicit: true, linked: true).object.isEmpty)
     }
 
     @Test func bothRepeatedHoursAndSkippedHour() throws {

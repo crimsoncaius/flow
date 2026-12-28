@@ -31,6 +31,7 @@ internal fun LogTimeForm(
     onName: (String) -> Unit, onNote: (String) -> Unit, onSave: () -> Unit, onDismiss: () -> Unit,
     pendingPath: String? = null,
     fromAppActivity: Boolean = false,
+    linkedTaskId: Int? = null,
 ) {
     val colors = TimeboxTheme.colors
     val range = runCatching {
@@ -64,7 +65,7 @@ internal fun LogTimeForm(
             Box(Modifier.weight(1f)) { ActivityTimeField("End", end, zone, compact = true, actual = true, enabled = !saving, onChange = onEnd) }
         }
         range.exceptionOrNull()?.let { SheetHelp(it.message ?: "Choose a valid time range.", color = colors.error) }
-        SheetTextField(name, onName, "Name", optional = true, placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("log-name-input"))
+        if (linkedTaskId == null) SheetTextField(name, onName, "Name", optional = true, placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("log-name-input"))
         TaskTypePicker(
             taskTypes, query, onQuery, selectedTypeId, onChooseType, onCreateType,
             rowLabel = "Task Type", pendingPath = pendingPath, automatic = true,

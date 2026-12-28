@@ -269,7 +269,8 @@ export function applyAction(view: Snapshot, action: Action, ids: number[], at: s
             ))
         )
           throw Error('Choose an available time for this Planned Block.')
-        const type = view.task_types.find((t) => t.id === (block.task_type_id ?? linked?.task_type_id)) ??
+        const typeId = linked ? (old?.task_id === linked.id ? old.task_type_id : linked.task_type_id) : block.task_type_id
+        const type = view.task_types.find((t) => t.id === typeId) ??
           view.task_types.find((t) => t.name === 'unspecified') ?? { ...timestamps, id: 0, name: 'unspecified' }
         Object.assign(block, {
           task: linked ?? (block.task_id ? old?.task : null),

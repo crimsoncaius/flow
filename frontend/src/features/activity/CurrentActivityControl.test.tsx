@@ -26,7 +26,7 @@ function response(body: unknown) { return new Response(JSON.stringify(body)) }
 
 async function openPanel(name: RegExp) {
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: /Current Activity: Draft a memo/ }))
+  await user.click(await screen.findByRole('button', { name: /Current Activity: (Draft a memo|Launch memo)/ }))
   await user.click(within(screen.getByRole('dialog', { name: 'Current Activity' })).getByRole('button', { name }))
   return user
 }

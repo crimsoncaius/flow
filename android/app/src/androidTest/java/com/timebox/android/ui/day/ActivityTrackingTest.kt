@@ -194,22 +194,45 @@ class ActivityTrackingTest {
         assertNull(repository.state.value.error)
     }
 
+    @Test fun standalonePlanOffersNameAndNoteWithoutTaskPicker() {
+        val plan = ActivityPlanDto(4, 2, null, "Reading", "Chapter one", "2026-09-11T10:00:00Z", "2026-09-11T11:00:00Z")
+        val type = TaskType(2, "Study", 0)
+        compose.setContent {
+            TimeboxTheme(darkTheme = false) {
+                StartTrackingSheet(
+                    taskTypes = listOf(type), selectedType = type, onTypeChange = {},
+                    name = plan.name.orEmpty(), onNameChange = {}, note = plan.note.orEmpty(), onNoteChange = {},
+                    enabled = true, busy = false, error = null, onDismiss = {}, onConfirm = {},
+                    history = null, plan = plan, linked = true, zone = java.time.ZoneOffset.UTC,
+                    taskId = null, onTaskChange = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("activity-name-input").assertTextContains("Reading")
+        compose.onNodeWithTag("activity-start-note").assertTextContains("Chapter one")
+        compose.onNode(hasText("Task type") and hasText("Study")).assertHasNoClickAction()
+        compose.onNodeWithText("No linked Task", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Choose a Task").assertDoesNotExist()
+        compose.onNodeWithText("Start tracking now").assertIsEnabled()
+    }
+
     @Test fun planStartAndExplicitResumePreserveLinkedActuals() {
         val at = "2026-09-11T10:00:00Z"
-        val plan = ActivityPlanDto(4, 2, 7, "Chapter", "Outline", at, "2026-09-11T11:00:00Z")
+        val plan = ActivityPlanDto(4, 2, 7, "Chapter", "Outline", at, "2026-09-11T11:00:00Z", taskTitle = "Write paper")
         var journal: String? = null
         val store = object : ActivityStorage {
             override fun load() = journal
             override fun save(value: String) { journal = value }
         }
         var saved = ActivitySnapshotDto(offlineReady = true, cursor = 0, serverAt = at, reportingTimezone = "UTC",
-            current = null, records = emptyList(), taskTypes = listOf(TaskTypeDto(2, "Writing")), plans = listOf(plan))
+            current = null, records = emptyList(), taskTypes = listOf(TaskTypeDto(2, "Writing")), plans = listOf(plan), startHistoryReady = true)
         val transport = object : ActivityTransport {
             override suspend fun read() = saved
             override suspend fun execute(command: ActivityCommandDto): ActivitySnapshotDto {
                 val current = if (command.kind == ActivityKind.Stop) null else ActualBlockDto(command.sequence, 2, TaskTypeDto(2, "Writing"),
                     startAt = command.actionAt, createdAt = at, updatedAt = at, name = command.name,
-                    taskId = command.taskId, plannedBlockId = command.plannedBlockId)
+                    taskId = command.taskId, plannedBlockId = command.plannedBlockId, note = command.note,
+                    task = command.taskId?.let { com.timebox.android.data.remote.LinkedTaskDto(it, "Write paper", "open") })
                 val records = saved.records.map { if (it.endAt == null) it.copy(endAt = command.actionAt) else it } + listOfNotNull(current)
                 saved = saved.copy(cursor = command.sequence, current = current, records = records,
                     acknowledgement = ActivityAcknowledgementDto(command.operationId, ActivityOutcome.Applied))
@@ -220,13 +243,28 @@ class ActivityTrackingTest {
         compose.setContent { TimeboxTheme(darkTheme = false) { ActivityTracking(emptyList(), {}, repository) } }
         compose.waitUntil(5000) { repository.state.value.snapshot != null }
         compose.onNodeWithContentDescription("Start tracking").performClick()
+        compose.onNodeWithTag("activity-name-input").assertDoesNotExist()
+        compose.onNodeWithText("Linked task", substring = true).assertExists()
+        compose.onNode(hasText("Task type") and hasText("Writing")).assertHasNoClickAction()
+        compose.onNodeWithContentDescription("Help: Recording time").assertDoesNotExist()
+        compose.onNodeWithText("Counts toward the selected Planned Block.").assertDoesNotExist()
+        compose.onNodeWithText("The timer will run until you stop or switch.").assertDoesNotExist()
+        compose.onNodeWithTag("activity-start-note").performTextReplacement("Walk")
+        compose.onNodeWithText("Cancel").performClick()
+        assertNull(repository.state.value.snapshot?.current)
+        compose.onNodeWithContentDescription("Start tracking").performClick()
+        compose.onNodeWithTag("activity-start-note").assertTextContains("Outline")
+        compose.onNodeWithTag("activity-start-note").performTextReplacement("Review references")
+        compose.onNodeWithText("Start tracking now").performClick()
         compose.waitUntil(5000) { repository.state.value.snapshot?.current?.plannedBlockId == 4 }
-        compose.onNodeWithText("Chapter").assertIsDisplayed()
+        assertEquals("Review references", repository.state.value.snapshot?.current?.note)
+        assertEquals("Outline", plan.note)
+        compose.onNodeWithText("Write paper").assertIsDisplayed()
         compose.onNodeWithText("Switch").performClick()
         chooseTaskType("writ", "Writing")
         compose.onNode(hasText("Switch now") and hasClickAction()).performClick()
         compose.waitUntil(5000) { repository.state.value.snapshot?.current?.plannedBlockId == null }
-        compose.onNodeWithText("Chapter · Writing planned at", substring = true).assertIsDisplayed().performClick()
+        compose.onNodeWithText("Write paper · Writing planned at", substring = true).assertIsDisplayed().performClick()
         compose.waitUntil(5000) { repository.state.value.snapshot?.records?.count { it.plannedBlockId == 4 } == 2 }
         compose.onNodeWithText("2 sessions ·", substring = true).assertDoesNotExist()
         compose.onNodeWithText("on this plan", substring = true).assertDoesNotExist()

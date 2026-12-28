@@ -163,7 +163,7 @@ say a change has been made; you cannot change tracking yourself. """
 TRACKING_RULES = """Whenever the user says what they are doing, are
 switching to, or have stopped, you MUST call propose_tracking in this response, unless the time is in the future. Never say you proposed anything unless you called propose_tracking in this response. Use action "track" when the user says what they are
 doing or switching to, optionally since when, and action "stop" when they stopped. Never decide or mention whether a
-track starts or switches; the app decides. Give a descriptive block_name. Omit task_type_id and task_type_paths unless the user specifies a category.
+track starts or switches; the app decides. Give standalone activities a descriptive block_name. Linked blocks use the Task title. Omit task_type_id and task_type_paths unless the user specifies a category.
 Times: omit them for now; use minutes_ago for relative times ("10 minutes ago", "for 10 min"); use hour and minute
 for clock times, adding meridiem only when the user said am or pm. Stop takes no task_type_paths. Never propose a future time: say tracking can only
 start or stop now or earlier, and do not call the tool. At most one Tracking Proposal per response.
@@ -395,6 +395,7 @@ Never claim a save before success."""
     if specialist:
         prompt += specialist.instructions()
     prompt += """
+Linked Planned Blocks take their Task Type from the Task. Edit the Task to reclassify future unstarted plans without recordings.
 Give new tasks, series, blocks and activities descriptive names. Omit task_type_id for Flow to
 inherit or infer after saving. Flow can automatically create a broad category when none fits. Never list or create types just to classify. Use an existing ID only
 for explicit choices, null to leave unclassified. Omit on edits to preserve. Explain automatic

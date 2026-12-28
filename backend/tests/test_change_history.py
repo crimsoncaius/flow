@@ -111,7 +111,8 @@ def test_agent_completion_groups_its_effects_and_acknowledges_once(client):
     assert response.is_success, response.text
     entry, *others = history(client)
     assert others == prior
-    assert "Draft" in str(entry) and "Writing time" in str(entry)
+    assert "Draft" in entry["summary"] and "Writing time" not in str(entry)
+    assert "Task “Draft”" in str(entry) and "09:30" in str(entry)
     assert entry["source"] == "mcp" and entry["needs_review"]
     assert history(client, needs_review=True) == [entry]
     for _ in range(2):
