@@ -43,7 +43,7 @@ final class PlannerPages {
     var day = Date.now
     var linkedDay = Date.now
     var assistantAnchor: Date?
-    var calendarMonth: Date?
+    var calendar = CalendarSelection()
     var trends = Trends()
     var appActivity = AppActivitySelection()
     var habitsWeek: Date?
@@ -80,7 +80,7 @@ final class PlannerPages {
         day = convert(day) ?? day
         linkedDay = convert(linkedDay) ?? linkedDay
         assistantAnchor = convert(assistantAnchor)
-        calendarMonth = convert(calendarMonth)
+        calendar.date = convert(calendar.date)
         appActivity.date = convert(appActivity.date)
         trends.anchor = convert(trends.anchor)
         trends.start = convert(trends.start)

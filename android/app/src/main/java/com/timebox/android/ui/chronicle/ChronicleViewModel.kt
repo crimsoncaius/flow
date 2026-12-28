@@ -2,7 +2,9 @@ package com.timebox.android.ui.chronicle
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.timebox.android.data.ArchivedDay
+import com.timebox.android.data.ActivityStorage
+import com.timebox.android.data.CalendarTrackerKind
+import com.timebox.android.data.CalendarView
 import com.timebox.android.data.TimeboxRepository
 import com.timebox.android.data.apiError
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,12 +13,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.YearMonth
 import com.timebox.android.data.remote.TrendsDto
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.ensureActive
 
-/** Chronicle's views: one past day at a time, Trends across many days, or Habits by week. */
 enum class ChronicleView(val label: String) { Calendar("Calendar"), Trends("Trends"), Habits("Habits"), TimeGoals("Time Goals") }
 
 internal fun canAdvanceTrendRange(report: TrendsDto, period: String): Boolean {
@@ -41,12 +48,8 @@ private fun customRangeError(state: ChronicleUiState): String? {
 
 data class ChronicleUiState(
     val view: ChronicleView = ChronicleView.Calendar,
-    val monthStart: LocalDate = LocalDate.now().withDayOfMonth(1),
-    val archived: Map<LocalDate, ArchivedDay> = emptyMap(),
+    val calendar: CalendarUiState = CalendarUiState(),
     val today: LocalDate = LocalDate.now(),
-    val loading: Boolean = true,
-    val hasCalendar: Boolean = archived.isNotEmpty(),
-    val error: String? = null,
     val trends: TrendsDto? = null,
     val trendsLoading: Boolean = false,
     val trendsError: String? = null,
@@ -72,62 +75,132 @@ data class TrendSelection(
 
 internal val ChronicleUiState.trendSelection get() = TrendSelection(period, anchor, customStart, customEnd)
 
-class ChronicleViewModel(private val repository: TimeboxRepository) : ViewModel() {
+class ChronicleViewModel(
+    private val repository: TimeboxRepository,
+    private val calendarTrackerStorage: ActivityStorage? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(ChronicleUiState())
     val state: StateFlow<ChronicleUiState> = _state.asStateFlow()
     private var trendsJob: Job? = null
     private var calendarJob: Job? = null
-    private var calendarInitialized = false
+    private val selectionWriter = Mutex()
+    private var selectionRestored = false
+    private var loadingPeriod: Pair<CalendarView, LocalDate?>? = null
 
     fun open(date: LocalDate? = null) {
-        if (date != null) {
-            calendarInitialized = true
-            val month = date.withDayOfMonth(1)
-            _state.update {
-                if (month == it.monthStart) it
-                else it.copy(monthStart = month, archived = emptyMap(), hasCalendar = false, loading = true, error = null)
-            }
-        }
+        if (date != null) selectCalendarDate(date)
         load()
     }
 
     fun load() {
-        if (_state.value.view == ChronicleView.Trends) loadTrends()
+        if (_state.value.view == ChronicleView.Trends) {
+            loadTrends()
+            return
+        }
+        val selected = _state.value.calendar
+        val period = selected.view to selected.date?.let(selected.view::start)
+        if (calendarJob?.isActive == true && loadingPeriod == period) return
         calendarJob?.cancel()
-        val requestedMonth = if (calendarInitialized) YearMonth.from(_state.value.monthStart).toString() else null
-        _state.update { it.copy(loading = !it.hasCalendar || it.error != null, error = null) }
+        loadingPeriod = period
+        updateCalendar { it.copy(loading = it.snapshot == null || it.error != null, error = null) }
         calendarJob = viewModelScope.launch {
-            val response = repository.chronicleMonth(requestedMonth)
+            restoreTrackerSelection()
+            val response = repository.calendar(selected.date, selected.view)
             ensureActive()
             response.fold(
-                onSuccess = { result ->
-                    calendarInitialized = true
-                    _state.update { current ->
-                        current.copy(
-                            monthStart = if (requestedMonth == null) result.today.withDayOfMonth(1) else current.monthStart,
-                            today = result.today,
-                            archived = result.days.associateBy { it.date },
-                            hasCalendar = true,
-                            loading = false,
-                            error = null,
-                        )
-                    }
+                onSuccess = { snapshot ->
+                    val selection = _state.value.calendar.trackerSelection
+                    _state.update { it.copy(today = snapshot.today, calendar = it.calendar.withSnapshot(snapshot)) }
+                    if (selection != _state.value.calendar.trackerSelection) persistTrackerSelection()
                 },
-                onFailure = { e ->
-                    _state.update { it.copy(loading = false, error = e.apiError.message) }
+                onFailure = { error ->
+                    updateCalendar { it.copy(loading = false, error = error.apiError.message) }
                 },
             )
         }
     }
 
-    /** Keeps today's marker honest even if the device sat open past midnight. */
     fun setToday(today: LocalDate) = _state.update { it.copy(today = today) }
 
-    fun shiftMonth(months: Long) {
-        val next = _state.value.monthStart.plusMonths(months)
-        if (next.isAfter(_state.value.today.withDayOfMonth(1))) return
-        open(next)
+    private fun updateCalendar(update: (CalendarUiState) -> CalendarUiState) {
+        _state.update { it.copy(calendar = update(it.calendar)) }
+    }
+
+    private fun selectCalendarDate(date: LocalDate, view: CalendarView = _state.value.calendar.view) {
+        updateCalendar {
+            val samePeriod = view == it.view && it.date?.let(view::start) == view.start(date)
+            if (samePeriod) it.copy(date = date)
+            else it.copy(date = date, view = view, snapshot = null, loading = true, error = null)
+        }
+    }
+
+    internal fun calendarAction(action: CalendarAction) {
+        val before = _state.value
+        val calendar = before.calendar
+        val date = calendar.date ?: before.today
+        when (action) {
+            is CalendarAction.Show -> {
+                if (calendar.date == null) updateCalendar { it.copy(view = action.view) }
+                else selectCalendarDate(date, action.view)
+            }
+            is CalendarAction.Move -> selectCalendarDate(calendar.view.shift(date, action.step))
+            CalendarAction.Today -> selectCalendarDate(before.today)
+            is CalendarAction.SelectDay -> {
+                selectCalendarDate(action.date)
+                if (action.trackerId != null) updateCalendar { it.copy(focusedId = action.trackerId) }
+            }
+            is CalendarAction.ToggleLayer -> updateCalendar {
+                val visible = action.layer !in it.layers
+                val kind = action.layer.kind
+                it.copy(
+                    layers = it.layers.toggle(action.layer),
+                    folded = if (visible && kind != null) it.folded - kind else it.folded,
+                    focusedId = it.focusedId.takeUnless { !visible && kind != null && calendar.activeTracker?.kind == kind },
+                )
+            }
+            is CalendarAction.Focus -> updateCalendar { it.copy(focusedId = action.trackerId) }
+            is CalendarAction.SetTrackers -> updateCalendar {
+                val selected = it.trackerSelection[action.kind].orEmpty()
+                val next = if (action.shown) action.ids.toSet() + selected else selected - action.ids.toSet()
+                val count = it.trackers.count { tracker -> tracker.kind == action.kind && tracker.id in next }
+                it.copy(
+                    trackerSelection = it.trackerSelection + (action.kind to next),
+                    focusedId = it.focusedId?.takeUnless { id -> !action.shown && id in action.ids },
+                    folded = if (action.shown) it.folded - action.kind else it.folded,
+                    expanded = if (count <= 3) it.expanded - action.kind else it.expanded,
+                )
+            }
+            is CalendarAction.Fold -> updateCalendar { it.copy(folded = it.folded.toggle(action.kind)) }
+            is CalendarAction.Expand -> updateCalendar { it.copy(expanded = it.expanded.toggle(action.kind)) }
+        }
+        val next = _state.value.calendar
+        if (calendar.trackerSelection != next.trackerSelection) persistTrackerSelection()
+        val nextPeriod = next.date?.let(next.view::start)
+        if (next.view != calendar.view || nextPeriod != null && nextPeriod != calendar.view.start(date)) {
+            load()
+        }
+    }
+
+    private suspend fun restoreTrackerSelection() {
+        if (selectionRestored) return
+        val storage = calendarTrackerStorage
+        val saved = if (storage == null) null else withContext(ioDispatcher) {
+            runCatching { storage.load()?.let { Json.decodeFromString<Map<CalendarTrackerKind, Set<String>>>(it) } }.getOrNull()
+        }
+        if (saved != null) updateCalendar { it.copy(trackerSelection = saved) }
+        selectionRestored = true
+    }
+
+    private fun persistTrackerSelection() {
+        val storage = calendarTrackerStorage ?: return
+        viewModelScope.launch {
+            selectionWriter.withLock {
+                val selection = _state.value.calendar.trackerSelection
+                withContext(ioDispatcher) { runCatching { storage.save(Json.encodeToString(selection)) } }
+            }
+        }
     }
 
     fun selectView(view: ChronicleView, selection: TrendSelection? = null) {
@@ -196,10 +269,9 @@ class ChronicleViewModel(private val repository: TimeboxRepository) : ViewModel(
             val range = it.trends?.let { report -> TrendHighlightRange(it.period, LocalDate.parse(report.start), LocalDate.parse(report.end)) }
             it.copy(view = ChronicleView.Calendar, highlightedDays = days, highlightedType = path, highlightedRange = range)
         }
-        open(latest)
+        selectCalendarDate(latest, CalendarView.Month)
     }
 
     fun clearHighlights() = _state.update { it.copy(highlightedDays = emptyMap(), highlightedType = null, highlightedRange = null) }
 
-    fun goToThisMonth() = open(_state.value.today)
 }

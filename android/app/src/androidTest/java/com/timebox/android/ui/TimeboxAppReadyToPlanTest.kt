@@ -368,8 +368,8 @@ private class ControllableTimeboxApi(initialReady: Boolean = false) {
             COROUTINE_SUSPENDED
         } else {
             val value: Any? = when (method.name) {
-                "chronicleMonth" -> com.timebox.android.data.remote.ChronicleMonthDto(
-                    args?.firstOrNull() as? String ?: "2026-09", meta.today, emptyList())
+                "calendar" -> com.timebox.android.data.remote.CalendarDto(
+                    meta.today, "2026-09-01", "2026-09-30", emptyList(), emptyList())
                 "getDay" -> day(args?.firstOrNull() as? String ?: meta.today)
                 "getDayPreview" -> preview(args?.firstOrNull() as? String ?: meta.today)
                 "getDaySummary" -> DaySummaryDto(meta.today, 0, 0, emptyList(), meta)

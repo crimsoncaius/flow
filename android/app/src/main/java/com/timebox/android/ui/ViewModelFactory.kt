@@ -96,7 +96,7 @@ internal fun timeboxViewModelFactory(
                 injectedUndoLifecycle = undoLifecycle,
             )
         }
-        initializer { ChronicleViewModel(repository) }
+        initializer { ChronicleViewModel(repository, accountStorage?.calendarTrackers) }
         initializer { TypesViewModel(repository) }
         initializer { SettingsViewModel(repository) }
         initializer {

@@ -121,22 +121,6 @@ data class DayListItemDto(
 )
 
 @Serializable
-data class ChronicleDayDto(
-    val date: String,
-    @SerialName("planned_count") val plannedCount: Int,
-    @SerialName("actual_count") val actualCount: Int,
-    @SerialName("has_completion") val hasCompletion: Boolean,
-    @SerialName("actual_blocks") val actualBlocks: List<ActualBlockDayProjectionDto> = emptyList(),
-)
-
-@Serializable
-data class ChronicleMonthDto(
-    val month: String,
-    val today: String,
-    val days: List<ChronicleDayDto>,
-)
-
-@Serializable
 data class DaySummaryRowDto(
     @SerialName("task_type_id") val taskTypeId: Int,
     @SerialName("task_type_name") val taskTypeName: String,

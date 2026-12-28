@@ -336,7 +336,7 @@ fun TimeboxApp(
         AppRoutes.DayPattern -> dayViewModel.state.value.date
         AppRoutes.Habits -> habitsViewModel.state.value.week?.weekStart
         AppRoutes.TimeGoals -> goalsViewModel.state.value.goals?.weekStart
-        AppRoutes.Chronicle -> chronicleViewModel.state.value.monthStart
+        AppRoutes.Chronicle -> chronicleViewModel.state.value.calendar.date
         else -> null
     }
     fun saveAssistantPosition() {
@@ -757,7 +757,7 @@ fun TimeboxApp(
         AssistantPage.day -> dayState.date.toString()
         AssistantPage.habits -> habitDate
         AssistantPage.goals -> goalsState.goals?.weekStart?.toString()
-        AssistantPage.chronicle -> chronicleState.monthStart.toString()
+        AssistantPage.chronicle -> chronicleState.calendar.date?.toString()
         AssistantPage.trends -> chronicleState.trendStart
         else -> null
     }

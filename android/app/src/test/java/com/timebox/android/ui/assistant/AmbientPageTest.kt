@@ -1,6 +1,8 @@
 package com.timebox.android.ui.assistant
 
-import com.timebox.android.data.ArchivedDay
+import com.timebox.android.data.CalendarBlock
+import com.timebox.android.data.CalendarDay
+import com.timebox.android.data.CalendarSnapshot
 import com.timebox.android.data.Day
 import com.timebox.android.data.Lane
 import com.timebox.android.data.TimeBlock
@@ -14,7 +16,7 @@ import com.timebox.android.data.TaskType
 import com.timebox.android.data.TimeGoal
 import com.timebox.android.data.TimeGoalsWeek
 import com.timebox.android.data.TimeboxRepository
-import com.timebox.android.data.remote.ChronicleMonthDto
+import com.timebox.android.data.remote.CalendarDto
 import com.timebox.android.data.remote.TimeboxApi
 import com.timebox.android.data.remote.TrendNodeDto
 import com.timebox.android.data.remote.TrendsDto
@@ -24,6 +26,7 @@ import com.timebox.android.ui.battleplan.BattlePlanScope
 import com.timebox.android.ui.battleplan.BattlePlanUiState
 import com.timebox.android.ui.battleplan.RecurringUiState
 import com.timebox.android.ui.battleplan.task
+import com.timebox.android.ui.chronicle.CalendarUiState
 import com.timebox.android.ui.chronicle.ChronicleUiState
 import com.timebox.android.ui.chronicle.ChronicleView
 import com.timebox.android.ui.chronicle.ChronicleViewModel
@@ -91,7 +94,7 @@ class AmbientPageTest {
     @Test fun `dated navigation respects the destination granularity`() {
         assertEquals(monday, navigation("habits")?.anchorDate)
         assertEquals(monday, navigation("goals")?.anchorDate)
-        assertEquals(monday.withDayOfMonth(1), navigation("chronicle")?.anchorDate)
+        assertEquals(monday.plusDays(2), navigation("chronicle")?.anchorDate)
         assertEquals(monday.plusDays(2), navigation("day")?.anchorDate)
         assertEquals(monday.plusDays(2), navigation("trends")?.anchorDate)
         assertNull(navigation("settings")?.anchorDate)
@@ -148,9 +151,13 @@ class AmbientPageTest {
 
     @Test fun `calendar dates and Trends report boundaries are independent`() {
         val dates = listOf(monday.plusDays(1), monday)
-        val state = ChronicleUiState(monthStart = monday.withDayOfMonth(1), anchor = monday.plusDays(2), trends = report,
-            archived = dates.associateWith { ArchivedDay(it, 1, 0, false) })
-        assertEquals(AssistantScreenContext(AssistantPage.chronicle, "2026-09-01",
+        val plan = CalendarBlock(1, "Planning", 480.0, 540.0, 60.0, emptySet())
+        val start = monday.withDayOfMonth(1)
+        val end = start.plusMonths(1).minusDays(1)
+        val days = dates.associateWith { CalendarDay(it, listOf(plan), emptyList(), emptyList()) }
+        val calendar = CalendarUiState(date = monday, snapshot = CalendarSnapshot(monday, start, end, days, emptyList()))
+        val state = ChronicleUiState(calendar = calendar, anchor = monday.plusDays(2), trends = report)
+        assertEquals(AssistantScreenContext(AssistantPage.chronicle, "2026-09-01", end_date = "2026-09-30",
             rows = dates.sorted().map { Row(it.toString(), "1 planned") }), state.calendarContext())
         assertEquals(AssistantScreenContext(AssistantPage.trends, report.start, end_date = report.end,
             rows = listOf(Row("work", "Work"))), state.trendsContext())
@@ -165,7 +172,7 @@ class AmbientPageTest {
             val api = Proxy.newProxyInstance(TimeboxApi::class.java.classLoader, arrayOf(TimeboxApi::class.java)) { _, method, args ->
                 calls += args!!.dropLast(1)
                 when (method.name) {
-                    "chronicleMonth" -> ChronicleMonthDto("2026-09", "2026-10-02", emptyList())
+                    "calendar" -> CalendarDto("2026-10-02", "2026-09-01", "2026-09-30", emptyList(), emptyList())
                     "trends" -> report
                     else -> error(method.name)
                 }
@@ -173,8 +180,8 @@ class AmbientPageTest {
             val model = ChronicleViewModel(TimeboxRepository(api, dispatcher))
             model.open(monday)
             advanceUntilIdle()
-            assertEquals(listOf("2026-09"), calls.single())
-            assertEquals(monday.withDayOfMonth(1), model.state.value.monthStart)
+            assertEquals(listOf(monday.toString(), "month"), calls.single())
+            assertEquals(monday, model.state.value.calendar.date)
             model.openRange(monday, monday.plusDays(6))
             advanceUntilIdle()
             val saved = model.state.value.trendSelection

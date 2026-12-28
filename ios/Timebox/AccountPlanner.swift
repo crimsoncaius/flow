@@ -348,7 +348,7 @@ struct AccountPlanner: View {
             switch pages.selection {
             case .day: PlannerDayView(model: dayModel, date: $pages.day)
             case .battlePlan: BattlePlanView(planner: planner, tracking: tracking)
-            case .calendar: ChronicleView(planner: planner)
+            case .calendar: CalendarView(planner: planner)
             case .trends: TrendsView(planner: planner)
             case .appActivity:
                 AppActivityView(clock: planner.clock, tracking: tracking, selection: $pages.appActivity) {
