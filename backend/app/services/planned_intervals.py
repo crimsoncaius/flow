@@ -11,6 +11,7 @@ from sqlalchemy.orm import contains_eager, joinedload, object_session
 
 from app.core.time import get_zone
 from app.models.activity import ActivityState
+from app.models.battle_plan import Task
 from app.models.day import Day
 from app.models.time_block import BlockLane, TimeBlock
 
@@ -50,11 +51,21 @@ def rows(db):
 def daily_minutes(
     db, first: dt.date, last: dt.date, timezone: str,
 ) -> Iterator[tuple[dt.date, float]]:
+    for _, day, minutes in daily_plans(db, first, last, timezone):
+        yield day, minutes
+
+
+def daily_plans(
+    db, first: dt.date, last: dt.date, timezone: str, *, with_titles: bool = False,
+) -> Iterator[tuple[TimeBlock, dt.date, float]]:
     start, _ = bounds(first, timezone)
     _, end = bounds(last, timezone)
     zone = get_zone(timezone)
+    options = [contains_eager(TimeBlock.day)]
+    if with_titles:
+        options.extend([joinedload(TimeBlock.task_type), joinedload(TimeBlock.task).load_only(Task.title)])
     plans = db.scalars(
-        select(TimeBlock).join(TimeBlock.day).options(contains_eager(TimeBlock.day)).where(
+        select(TimeBlock).join(TimeBlock.day).options(*options).where(
             TimeBlock.lane == BlockLane.planned,
             or_(
                 and_(TimeBlock.start_at.is_(None), Day.date.between(first, last)),
@@ -65,14 +76,14 @@ def daily_minutes(
     for plan in plans:
         left, right = interval(plan, timezone)
         if plan.start_at is None:
-            yield plan.day.date, max(0, (right - left).total_seconds() / 60)
+            yield plan, plan.day.date, max(0, (right - left).total_seconds() / 60)
             continue
         left, right = max(left, start), min(right, end)
         while left < right:
             date = left.astimezone(zone).date()
             _, day_end = bounds(date, timezone)
             split = min(right, day_end)
-            yield date, (split - left).total_seconds() / 60
+            yield plan, date, (split - left).total_seconds() / 60
             left = split
 
 

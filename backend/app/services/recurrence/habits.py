@@ -8,12 +8,14 @@ day (ADR 0015); ticking an item day checks that occurrence's Subtask (ADR 0016).
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from sqlalchemy import exists, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import Settings
 from app.core.time import get_zone, today_in_tz, utc_now
@@ -333,8 +335,7 @@ def _item_rows(habit: _Habit, days: list[dt.date]) -> list[HabitItemRead]:
     return [row for row in rows if any(cell.state not in {"not_due", "excused"} for cell in row.days)]
 
 
-def _to_read(habit: _Habit, week_start: dt.date, items: list[HabitItemRead]) -> HabitRead:
-    days = [week_start + dt.timedelta(days=offset) for offset in range(7)]
+def _to_read(habit: _Habit, days: list[dt.date], items: list[HabitItemRead]) -> HabitRead:
     cells, total = (_scheduled_row if habit.scheduled else _quota_row)(habit, days)
     template = habit.template
     return HabitRead(
@@ -354,21 +355,58 @@ def _to_read(habit: _Habit, week_start: dt.date, items: list[HabitItemRead]) -> 
     )
 
 
+def _tracked_templates(db: Session):
+    tracked_item = exists().where(
+        RecurringChecklistItem.template_id == RecurringTemplate.id,
+        RecurringChecklistItem.track_as_habit.is_(True),
+    )
+    return db.scalars(
+        select(RecurringTemplate)
+        .options(selectinload(RecurringTemplate.checklist_items))
+        .where(or_(RecurringTemplate.track_as_habit.is_(True), tracked_item))
+        .order_by(RecurringTemplate.position, RecurringTemplate.id)
+    ).all()
+
+
+def calendar_rows(
+    db: Session, start: dt.date, end: dt.date, tz: str, today: dt.date,
+) -> Iterator[HabitRead]:
+    """Read existing occurrences once per series, without generating tasks for a browsed date."""
+    first, last = _monday(start), _monday(end)
+    weeks = [first + dt.timedelta(days=i) for i in range(0, (last - first).days + 1, 7)]
+    dates = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+    for template in _tracked_templates(db):
+        habit = _Habit.load(db, template, last + dt.timedelta(days=6), tz, today)
+        if not any(habit.visible_in(week) for week in weeks):
+            continue
+        if habit.scheduled or template.frequency == RecurrenceFrequency.daily:
+            row = _row(habit, dates)
+            if row is not None:
+                yield row
+            continue
+        if template.frequency == RecurrenceFrequency.weekly:
+            spans = [(week, 7) for week in weeks]
+        else:
+            spans = [(month, calendar.monthrange(month.year, month.month)[1])
+                     for month in sorted({start.replace(day=1), end.replace(day=1)})]
+        for day, length in spans:
+            yield _to_read(habit, [day + dt.timedelta(days=i) for i in range(length)], [])
+
+
+def _row(habit: _Habit, days: list[dt.date]) -> HabitRead | None:
+    items = _item_rows(habit, days)
+    if habit.template.track_as_habit or items:
+        return _to_read(habit, days, items)
+    return None
+
+
 def read_week(
     db: Session, week: dt.date | None, settings: Settings, *, today: dt.date | None = None
 ) -> HabitsWeekRead:
     tz = settings.app_timezone
     today = today or today_in_tz(tz)
     synchronize(db, settings, today=today)
-    tracked_item = exists().where(
-        RecurringChecklistItem.template_id == RecurringTemplate.id,
-        RecurringChecklistItem.track_as_habit.is_(True),
-    )
-    templates = db.scalars(
-        select(RecurringTemplate)
-        .where(or_(RecurringTemplate.track_as_habit.is_(True), tracked_item))
-        .order_by(RecurringTemplate.position, RecurringTemplate.id)
-    ).all()
+    templates = _tracked_templates(db)
     current = _monday(today)
     earliest = min([_monday(_habit_start(t)) for t in templates] + [current])
     week_start = min(max(_monday(week or today), earliest), current)
@@ -379,10 +417,9 @@ def read_week(
         habit = _Habit.load(db, template, through, tz, today)
         if not habit.visible_in(week_start):
             continue
-        items = _item_rows(habit, days)
-        # A series that is not a Habit only appears to head its tracked items.
-        if template.track_as_habit or items:
-            habits.append(_to_read(habit, week_start, items))
+        row = _row(habit, days)
+        if row is not None:
+            habits.append(row)
     return HabitsWeekRead(today=today, week_start=week_start, earliest_week_start=earliest, habits=habits)
 
 

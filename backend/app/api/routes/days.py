@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import datetime as dt
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import day_date
+from app.api.deps import day_date, utc_clock_seam
 from app.api.errors import domain_http_error
 from app.core.config import Settings, get_settings
 from app.core.time import today_in_tz
 from app.db.session import get_db
+from app.schemas.calendar import CalendarRead
 from app.schemas.day import (
     ChronicleMonthRead,
     DayListItem,
@@ -20,7 +22,7 @@ from app.schemas.day import (
     PlanningCommitRead,
 )
 from app.schemas.time_block import PlannedBlockCreate, TimeBlockPatch
-from app.services import activity_service, chronicle_service, day_service
+from app.services import activity_service, calendar_service, chronicle_service, day_service
 
 router = APIRouter(prefix="/days", tags=["days"])
 
@@ -75,6 +77,23 @@ def chronicle_month(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Invalid Chronicle month") from exc
     return chronicle_service.read_month(db, first, settings, include_planned_minutes=True)
+
+
+calendar_now = utc_clock_seam()
+
+
+@router.get("/calendar", response_model=CalendarRead)
+def read_calendar(
+    date: dt.date | None = None,
+    view: Literal["month", "week"] = "month",
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_reporting_settings),
+    now: dt.datetime = Depends(calendar_now),
+) -> CalendarRead:
+    try:
+        return calendar_service.read(db, date, view, settings.app_timezone, now)
+    except OverflowError as exc:
+        raise HTTPException(status_code=422, detail="Calendar date out of range") from exc
 
 
 @router.get("/{date}", response_model=DayRead)
