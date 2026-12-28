@@ -318,11 +318,15 @@ The surface for one calendar date's Planned Blocks and Actual Blocks. Day Planni
 _Avoid_: Today view, timeline page
 
 **Chronicle**:
-The retrospective surface for dates through Today with Planned Blocks, Actual Blocks, or Task Completion. On Android, Calendar (one month at a time) and Trends are separate destinations in the Navigation Menu. On web it contains Calendar and Trends.
+The historical index of dates through Today with Planned Blocks, Actual Blocks or Task Completions. Assistant and connector reads use this index.
+_Avoid_: Calendar for the historical index
+
+**Calendar**:
+The Month or Week view of Planned Blocks, Actual Blocks, Habits and Time Goals. It includes future plans. The two views share the same selection of visible layers and individual trackers. Selecting a date previews it before opening Day.
 _Avoid_: History, Analytics tab
 
 **Trends**:
-The Chronicle view that presents activity by Task Type over a selected preset or custom time frame. It describes activity without judging it against goals.
+The view that presents activity by Task Type over a selected preset or custom time frame. It describes activity without judging it against goals.
 _Avoid_: Analytics, Insights, Reports
 
 **Habits**:
