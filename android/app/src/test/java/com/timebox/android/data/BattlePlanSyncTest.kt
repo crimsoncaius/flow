@@ -624,6 +624,22 @@ class BattlePlanSyncTest {
         assertEquals(1, server.receipts.size)
     }
 
+    @Test fun `quiet waits still repair missed changes and explicit refresh interrupts immediately`() = runTest {
+        val server = Server().apply { changed = false }
+        server.remoteTask(1, "First")
+        val sync = sync(server)
+        backgroundScope.launch { sync.foreground() }
+        runCurrent()
+        server.remoteTask(1, "Missed")
+        advanceTimeBy(3_001)
+        assertEquals(1, server.checkpoints.size)
+        advanceTimeBy(1_000)
+        assertEquals("Missed", sync.row().title)
+        sync.requestSnapshot()
+        runCurrent()
+        assertEquals(3, server.checkpoints.size)
+    }
+
     @Test fun `poll catches remote writes and an expired checkpoint requests a full snapshot`() = runTest {
         val server = Server()
         server.remoteTask(1, "Remote original")
@@ -666,6 +682,7 @@ class BattlePlanSyncTest {
         val sync = sync(server)
         backgroundScope.launch { sync.foreground() }
         runCurrent()
+        server.changed = false
         server.serverNow = server.serverNow.plusSeconds(1)
         advanceTimeBy(1_001)
         assertEquals(listOf(null, null), server.checkpoints)
@@ -852,9 +869,10 @@ class BattlePlanSyncTest {
         var beforeCommand: (JsonObject) -> Unit = {}
         var afterCommit: suspend (JsonObject) -> Unit = {}
 
+        var changed = true
         override suspend fun battlePlanChanges(revision: Long): Boolean {
             kotlinx.coroutines.delay(1000)
-            return true
+            return changed
         }
 
         override suspend fun battlePlanSnapshot(body: JsonObject, base: String?): BattlePlanSnapshotDto {

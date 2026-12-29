@@ -76,6 +76,19 @@ internal class WorkoutService {
 }
 
 class WorkoutStoreTest {
+    @Test fun workoutHintChecksItsOwnRevisionAndIgnoresLateHints() = runTest {
+        val service = WorkoutService()
+        var reads = 0
+        val store = WorkoutStore({ reads++; service.read() }, service::post, JournalStorage())
+        store.refresh()
+        service.snapshot = initial.copy(enabled = false, revision = 3)
+        store.observeRevision(3)
+        assertFalse(store.state.value.snapshot!!.enabled)
+        store.observeRevision(2)
+        store.observeRevision(3)
+        assertEquals(2, reads)
+    }
+
     @Test fun offlinePushSurvivesRestartAndPreservesFirstCompletionTimes() = runTest {
         val service = WorkoutService()
         val storage = JournalStorage()

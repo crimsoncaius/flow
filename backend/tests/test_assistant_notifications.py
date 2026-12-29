@@ -278,3 +278,17 @@ def test_late_first_poll_keeps_the_finish_time(chat, monkeypatch):
     finished = utc_now()
     monkeypatch.setattr(inbox, "utc_now", lambda: finished + dt.timedelta(days=31))
     assert not inbox.snapshot()["items"]
+
+
+def test_quiet_poll_preserves_anchor_and_detects_newly_bound_command(chat, monkeypatch):
+    first = inbox.snapshot(connected=True)
+    assert first["items"] == []
+    with monkeypatch.context() as patch:
+        patch.setattr(inbox, "utc_now", lambda: dt.datetime.fromisoformat(first["anchor"]["server_time"]))
+        patch.setattr(inbox, "_items", lambda *a, **kw: pytest.fail("projected a quiet inbox"))
+        assert inbox.snapshot(connected=True) == first
+    run = create(chat, "Check this", status="queued")
+    updated = inbox.snapshot(connected=True)
+    assert updated["items"][0]["run_id"] == run
+    assert updated["revision"] > first["revision"]
+    assert updated["workout_revision"] == 0

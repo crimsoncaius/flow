@@ -143,7 +143,26 @@ export class WorkoutStore {
     if (previous && previous.current !== snapshot.current) this.onActivityChanged()
   }
 
+  private lastHint = 0
+  private lastPoll = 0
+
+  observeRevision = (revision?: number) => {
+    if (revision === undefined || !Number.isSafeInteger(revision) || revision < 0) return
+    this.lastHint = Date.now()
+    if (!this.syncing && revision > (this.saved.snapshot?.revision ?? -1)) void this.refresh()
+  }
+
+  poll = () => {
+    const now = Date.now()
+    // Disabled workouts rarely change. Keep the old cadence without a live
+    // signal, or when a pending write or failed read needs recovery.
+    if (this.saved.snapshot?.enabled === false && !this.saved.queue.length && !this.state.error &&
+        now - this.lastHint < 6000 && now - this.lastPoll < 30_000) return
+    void this.refresh()
+  }
+
   refresh = async () => {
+    this.lastPoll = Date.now()
     this.requested = true
     if (this.syncing) return
     this.syncing = true

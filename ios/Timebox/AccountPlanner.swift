@@ -392,7 +392,7 @@ struct AccountPlanner: View {
         }
         .task(id: activeAccount) {
             while activeAccount && !Task.isCancelled {
-                await assistant.refreshInbox()
+                await assistant.refreshInbox(workouts: workouts)
                 do { try await Task.sleep(for: .milliseconds(2300)) } catch { return }
             }
         }

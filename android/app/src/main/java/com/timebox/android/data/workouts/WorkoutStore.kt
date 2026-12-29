@@ -172,6 +172,10 @@ internal class WorkoutStore(
         return id
     }
 
+    suspend fun observeRevision(revision: Int) {
+        if (revision > (state.value.snapshot?.revision ?: -1)) refresh()
+    }
+
     suspend fun refresh() {
         if (!network.tryLock()) return
         try {

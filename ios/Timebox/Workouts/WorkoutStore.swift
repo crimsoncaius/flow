@@ -194,6 +194,12 @@ final class WorkoutStore {
         try await account.data(TimeboxRequest(.get, "activity/workouts/export.csv"))
     }
 
+    func observeRevision(_ revision: Int) {
+        guard !syncing, revision > (journal.confirmed?["revision"].int ?? -1) else { return }
+        reload = true
+        schedule()
+    }
+
     func refresh() async {
         reload = true
         schedule()

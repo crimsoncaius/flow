@@ -43,6 +43,16 @@ def habit_rows(db, day):
     return rows
 
 
+def due_tasks(now):
+    return select(Task).where(
+        Task.reminder_at <= now,
+        Task.status != TaskStatus.completed,
+        Task.archived_at.is_(None),
+        Task.deleted_at.is_(None),
+        Task.reminder_skipped_at.is_(None),
+    )
+
+
 def _scheduled(db, settings, now, tz):
     local = now.astimezone(tz)
     day = local.date()
@@ -51,16 +61,7 @@ def _scheduled(db, settings, now, tz):
     def instant(time):
         return dt.datetime.combine(day, dt.time.fromisoformat(time), tz).astimezone(dt.UTC)
 
-    tasks = db.scalars(
-        select(Task).where(
-            Task.reminder_at <= now,
-            Task.status != TaskStatus.completed,
-            Task.archived_at.is_(None),
-            Task.deleted_at.is_(None),
-            Task.reminder_skipped_at.is_(None),
-        )
-    )
-    for task in tasks:
+    for task in db.scalars(due_tasks(now)):
         at = as_utc(task.reminder_at)
         if task.reminder_delivered_at and now - at > dt.timedelta(days=1):
             continue

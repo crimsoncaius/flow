@@ -11,6 +11,7 @@ private final class PlannerSyncFixture: AuthenticatedAccountFixture, @unchecked 
         var now = Date(timeIntervalSince1970: 1_797_782_398) // 23:59:58 in Singapore
         var tasks: [JSON] = [["id": 1, "title": "One", "description": "First"], ["id": 2, "title": "Two"]]
         var revision = 1
+        var waits = 0
         var writes = true
         var checkpointError: Int?
         var hold = false
@@ -63,6 +64,11 @@ private final class PlannerSyncFixture: AuthenticatedAccountFixture, @unchecked 
     override func receive(_ url: URL, body: JSON) {
         let result: (JSON, Int)? = Self.server.withLock { state in
             switch url.path {
+            case "/sync/battle-plan/changes":
+                state.waits += 1
+                if state.waits == 1 { state.writes = false }
+                if state.waits > 4 { return nil }
+                return (.bool(false), 200)
             case "/sync/battle-plan/snapshot":
                 let base = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                     .queryItems?.first { $0.name == "base" }?.value
@@ -102,6 +108,20 @@ struct PlannerSyncTests {
         await planner.refresh()
         try #require(planner.writesEnabled && planner.tasks.count == 2)
         try await exercise(session, planner)
+    }
+
+    @Test func quietWaitsStillRecheckWriteAccess() async throws {
+        try await run { _, planner in
+            let observer = Task { await planner.observeChanges() }
+            defer { observer.cancel() }
+            for _ in 0..<200 where planner.writesEnabled {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(!planner.writesEnabled)
+            #expect(PlannerSyncFixture.server.withLock { $0.waits } >= 4)
+            // Fixture bootstrap, observer resume, then one periodic snapshot.
+            #expect(PlannerSyncFixture.server.withLock { $0.snapshots.count } == 3)
+        }
     }
 
     @Test func newTaskDraftReopensOnlyInItsOwnAccountAndNeverEntersSyncUntilSave() async throws {

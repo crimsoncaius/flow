@@ -653,7 +653,14 @@ internal class BattlePlanSync(
             failures = if (result.isSuccess) 0 else failures + 1
             if (staged != null || !resumed.value) continue
             if (failures == 0) {
-                val waiting = attempt { awaitChanges() }
+                val waiting = attempt {
+                    // A fresh wait probes the revision again. Bound quiet runs for write access checks.
+                    for (count in 1..4) {
+                        if (awaitChanges() || !resumed.value || count == 4) break
+                        val current = checkNotNull(disk)
+                        if (current.operations.isNotEmpty() || current.needsWindow(now())) break
+                    }
+                }
                 if (waiting.isFailure) failures++
                 // Group title acknowledgements and their Postgres wakeups.
                 // Keep creates and structured commands immediate for dependent IDs.
@@ -672,9 +679,9 @@ internal class BattlePlanSync(
         val revision = checkNotNull(disk?.revision)
         val wake = async { api.battlePlanChanges(revision) }
         try {
-            select<Unit> {
-                refresh.onReceive { }
-                wake.onAwait { }
+            select<Boolean> {
+                refresh.onReceive { true }
+                wake.onAwait { it }
             }
         } finally {
             wake.cancel()
@@ -704,17 +711,19 @@ internal class BattlePlanSync(
     // only for transport, never for display, queue retirement or persistence.
     private data class TransferWindow(val state: BattlePlanDiskState, val token: String)
 
+    private fun BattlePlanDiskState.needsWindow(clientNow: Instant): Boolean {
+        val captured = capturedAt?.let(Instant::parse) ?: return true
+        val age = Duration.between(captured, clientNow)
+        if (age.isNegative || age.seconds >= 60) return true
+        val zone = ZoneId.of(tasks?.timezone ?: return true)
+        return serverNow(clientNow).atZone(zone).toLocalDate() != serverNow(captured).atZone(zone).toLocalDate()
+    }
+
     private suspend fun syncSnapshot(firstRead: Boolean, staged: TransferWindow?): TransferWindow? {
         val (saved, token) = transaction { load() to snapshotToken }
         val current = staged?.state ?: saved
-        val clientNow = now()
-        val age = current.capturedAt?.let { Duration.between(Instant.parse(it), clientNow) }
-        val crossedDate = current.tasks?.let {
-            val zone = ZoneId.of(it.timezone)
-            current.serverNow(clientNow).atZone(zone).toLocalDate() != current.serverNow(Instant.parse(current.capturedAt)).atZone(zone).toLocalDate()
-        } ?: true
         val checkpoint = current.revision.takeUnless {
-            (firstRead && current.days.isEmpty()) || crossedDate || age == null || age.isNegative || age.seconds >= 60
+            (firstRead && current.days.isEmpty()) || current.needsWindow(now())
         }
         val ids = saved.operations.filter { it.pending && it.receipt == null }.map(BattlePlanRecord::operationId)
         val base = (staged?.token ?: token).takeIf { checkpoint != null }

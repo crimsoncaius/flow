@@ -460,6 +460,19 @@ struct WorkoutStoreTests {
         }
     }
 
+    @Test func workoutHintsFollowTheirOwnRevisionAndIgnoreOlderReplies() async throws {
+        try await withStore { store in
+            configureElsewhere(["rest_seconds": 210])
+            store.observeRevision(2)
+            for _ in 0..<200 where store.syncing { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(store.snapshot.revision == 2)
+            #expect(store.snapshot.settings["rest_seconds"] == 210)
+            store.observeRevision(1)
+            store.observeRevision(2)
+            #expect(!store.syncing)
+        }
+    }
+
     @Test func anOpenSettingsFormHoldsNewerChoicesForReviewAfterABackgroundSync() async throws {
         try await withStore { store in
             configureElsewhere(["rest_seconds": 90])

@@ -607,7 +607,8 @@ fun TimeboxApp(
     key(inbox) {
         ObserveNotifications(inbox, assistant, commandServer, unlocked, inboxList, open = {
             inbox.entry = navController.currentBackStackEntry?.id
-        }, onChange = { dayViewModel.refreshAfterTaskCompletion(); battlePlanViewModel.refreshAfterTaskCompletion() })
+        }, onChange = { dayViewModel.refreshAfterTaskCompletion(); battlePlanViewModel.refreshAfterTaskCompletion() },
+            onWorkoutRevision = { workoutStore?.observeRevision(it) })
     }
     if (systemDelivery != null) com.timebox.android.ui.assistant.ObserveDelivery(systemDelivery, inbox, inboxList, unlocked, notificationsAllowed)
     var menuOpen by remember { mutableStateOf(false) }

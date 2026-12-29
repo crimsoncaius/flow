@@ -120,7 +120,7 @@ internal val LocalInbox = compositionLocalOf<NotificationInbox?> { null }
 @Composable
 internal fun ObserveNotifications(
     inbox: NotificationInbox, assistant: AssistantController, server: String, active: Boolean,
-    list: LazyListState, open: () -> Unit, onChange: () -> Unit,
+    list: LazyListState, open: () -> Unit, onChange: () -> Unit, onWorkoutRevision: suspend (Int) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     suspend fun refresh() {
@@ -130,6 +130,9 @@ internal fun ObserveNotifications(
             val atTop = inbox.showing && !list.canScrollBackward && !list.isScrollInProgress
             val previous = inbox.items.firstOrNull()?.id
             inbox.receive(response)
+            response.field("workout_revision")?.toIntOrNull()?.let { revision ->
+                scope.launch { onWorkoutRevision(revision) }
+            }
             (response["anchor"] as? JsonObject)?.let { assistant.local?.reconcile(it, transport) }
             // Keep the top visible when a new Running section is inserted above the old first key.
             if (atTop && previous != inbox.items.firstOrNull()?.id) list.requestScrollToItem(0)

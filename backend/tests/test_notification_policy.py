@@ -192,3 +192,27 @@ def test_import_once_and_exceptions(sim, monkeypatch):
     config = {**policy.DEFAULT, "quiet": True, "exceptions": ["task"]}
     assert not policy.silenced(config, dict(status="task", updated_at=at), at, dt.UTC)
     assert policy.silenced(config, dict(status="habit", updated_at=at), at, dt.UTC)
+
+
+def test_quiet_poll_renews_presence_and_wakes_for_due_task(sim, client, monkeypatch):
+    from app.models.assistant import AssistantDevice
+
+    installation = setup(sim, monkeypatch)
+    inbox.snapshot(installation, connected=True)
+    task = create_task(client, reminder_at=(sim.now + dt.timedelta(minutes=1)).isoformat())
+    sim.now += dt.timedelta(seconds=20)
+    assert not inbox.snapshot(installation, connected=True)["items"]
+    with Session(get_engine()) as db:
+        assert db.get(AssistantDevice, str(installation)).seen_at.replace(tzinfo=dt.UTC) == sim.now
+    sim.now += dt.timedelta(seconds=41)
+    assert inbox.snapshot(installation, connected=True)["alert"]["targets"][0]["id"] == task["id"]
+
+
+def test_connected_poll_wakes_for_planning_without_a_task(sim, client, monkeypatch):
+    sim.now = sim.now.replace(hour=8, minute=59, second=0)
+    installation = setup(sim, monkeypatch)
+    assert not inbox.snapshot(installation, connected=True)["items"]
+    option(sim, "planning", True)
+    assert not inbox.snapshot(installation, connected=True)["items"]
+    sim.now += dt.timedelta(minutes=1)
+    assert [row["status"] for row in inbox.snapshot(installation, connected=True)["items"]] == ["planning"]

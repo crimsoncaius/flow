@@ -67,11 +67,12 @@ final class NotificationInbox {
 }
 
 extension AssistantSession {
-    func refreshInbox() async {
+    func refreshInbox(workouts: WorkoutStore? = nil) async {
         do {
             let data = try await request("notifications")
             try Task.checkCancellation()
             inbox.receive(data)
+            if let revision = data["workout_revision"].int { workouts?.observeRevision(revision) }
             try await planner.localCommands.reconcile(data["anchor"], session: self)
             await AssistantDelivery.shared.reconcile(inbox)
         } catch { if !Task.isCancelled { inbox.offline = true } }
