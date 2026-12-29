@@ -121,7 +121,6 @@ struct WorkoutSettingsView: View {
         typeSection
         Section("Logging") {
             Picker("Weight unit", selection: $draft.unit) { unitOptions }
-            TextField("Workout names (comma-separated)", text: $draft.names, axis: .vertical)
             LabeledContent("Weight increment") {
                 TextField("Increment", text: $draft.increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
             }

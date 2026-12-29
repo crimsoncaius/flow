@@ -7,13 +7,13 @@ import UserNotifications
 struct WorkoutRest: Codable, Equatable {
     let workout: String
     var deadline: Date
+    var setID: String?
 }
 
 struct WorkoutJournal: Codable {
     var confirmed: JSON?
     var pending: [WorkoutChange] = []
     var rest: WorkoutRest?
-    var lastSet: JSON?
 
     var snapshot: WorkoutSnapshot {
         var current = WorkoutSnapshot(fields: confirmed ?? .null)
@@ -39,7 +39,6 @@ final class WorkoutStore {
     private(set) var issue: String?
     var linkedRequest: String?
     var rest: WorkoutRest? { journal.rest }
-    var lastSet: JSON? { journal.lastSet }
     private(set) var snapshot = WorkoutSnapshot(fields: .null)
     var loaded: Bool { journal.confirmed != nil }
     var pending: [WorkoutChange] { journal.pending }
@@ -85,6 +84,10 @@ final class WorkoutStore {
             var command = fields
             command["operation_id"] = .string(id)
             command["at"] = at.workoutTimestamp
+            guard snapshot.acceptsTemplateVersion(command) else {
+                issue = "This template changed. Open its latest version or save a new template."
+                return nil
+            }
             if command["action"] == "log", command["sets"].array.contains(where: { $0["id"].isNull }) {
                 command["sets"] = .array(command["sets"].array.map { proposed in
                     var entry = proposed
@@ -97,19 +100,25 @@ final class WorkoutStore {
             let first = next.pending.first
             let unblocksSync = enabling && !source.enabled &&
                 (first?.enablesWorkouts != true || first?.rejection != nil)
-            // An open set editor holds the version it loaded. A sync since then is a conflict to review.
+            // Check the exact set shown when the action was taken, even if sync has since changed it.
             let expected = command["expected_set"]
             let baseline = expected.isNull ? (seen ?? (unblocksSync ? source : snapshot)).guardFor(command) : expected
             let change = WorkoutChange(command: command, baseline: baseline)
             if unblocksSync { next.pending.insert(change, at: 0) }
             else { next.pending.append(change) }
-            if command["action"] == "log",
-               let workout = command["workout"].string, let set = command["sets"].array.last,
-               set["done"].bool != false, let setID = set["id"].string {
-                next.lastSet = ["workout": .string(workout), "exercise": command["exercise"], "set_id": .string(setID)]
-                if snapshot.settings["auto_rest"].bool == true, snapshot.workout(workout)?.active == true {
-                    let duration = restDuration(for: command["exercise"].string)
-                    next.rest = WorkoutRest(workout: workout, deadline: at.addingTimeInterval(Double(duration)))
+            let editing = command["action"] == "edit"
+            let completing = editing && expected["done"] == false && command["sets"].array.first?["done"] == true
+            let setID = editing ? command["set_id"].string : command["sets"].array.last?["id"].string
+            let logging = command["action"] == "log" && command["sets"].array.last?["done"] != false
+            if completing || logging, let workout = command["workout"].string, let setID,
+               snapshot.settings["auto_rest"].bool == true, snapshot.workout(workout)?.active == true {
+                let duration = restDuration(for: command["exercise"].string)
+                next.rest = WorkoutRest(workout: workout, deadline: at.addingTimeInterval(Double(duration)), setID: setID)
+            }
+            if (command["action"] == "delete" || (editing && command["sets"].array.first?["done"] == false)),
+               let setID = command["set_id"].string {
+                if next.rest?.workout == command["workout"].string, next.rest?.setID == setID {
+                    next.rest = nil
                 }
             }
             if command["action"] == "finish" || command["action"] == "discard" {
@@ -138,7 +147,7 @@ final class WorkoutStore {
 
     /// Sends the change only while the saved work still matches the reviewed version. Otherwise it is held again.
     func retry(_ review: WorkoutReview) {
-        guard let first = journal.pending.first, first.id == review.id, first.rejection != nil else { return }
+        guard let first = journal.pending.first, first.id == review.id, first.rejection != nil, review.canRetry else { return }
         do {
             var next = journal
             let source = review.seen
@@ -167,9 +176,10 @@ final class WorkoutStore {
         do {
             var next = journal
             next.pending.removeFirst()
-            if change.command["sets"].array.contains(where: { $0["id"] == next.lastSet?["set_id"] }) {
-                next.lastSet = nil
-                if next.rest?.workout == change.command["workout"].string { next.rest = nil }
+            if let rest = next.rest, rest.workout == change.command["workout"].string, let setID = rest.setID,
+               change.command["sets"].array.contains(where: { $0["id"].string == setID }) ||
+               (change.action == "edit" && change.command["set_id"].string == setID) {
+                next.rest = nil
             }
             try save(next)
             scheduleRest()
@@ -177,17 +187,13 @@ final class WorkoutStore {
         } catch { issue = message(error) }
     }
 
-    func undoSet(in workout: String) {
-        guard let last = journal.lastSet, last["workout"].string == workout else { return }
-        let exercise = snapshot.workout(workout)?.exercises.first { $0.id == last["exercise"].string }
-        guard let set = exercise?.sets.first(where: { $0.id == last["set_id"].string }) else { return }
-        if submit(["action": "delete", "workout": last["workout"], "exercise": last["exercise"],
-                   "set_id": last["set_id"], "expected_set": set.fields]) != nil {
-            var next = journal
-            next.lastSet = nil
-            if next.rest?.workout == workout { next.rest = nil }
-            do { try save(next); scheduleRest() } catch { issue = message(error) }
-        }
+    func uncheck(_ set: WorkoutSet, in workout: String, exercise: String) {
+        guard set.done else { return }
+        var fields = set.fields.object
+        fields.removeValue(forKey: "completed")
+        fields["done"] = false
+        submit(["action": "edit", "workout": .string(workout), "exercise": .string(exercise),
+                "set_id": .string(set.id), "expected_set": set.fields, "sets": [.object(fields)]])
     }
 
     func exportCSV() async throws -> Data {

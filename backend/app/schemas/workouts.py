@@ -69,26 +69,29 @@ class RecordedSet(Set):
     completed: AwareDatetime | None = None
 
 
+Action = Literal[
+    "configure",
+    "start",
+    "historical",
+    "finish",
+    "discard",
+    "merge",
+    "relink",
+    "create",
+    "add",
+    "remove",
+    "move",
+    "log",
+    "edit",
+    "delete",
+    "update",
+]
+
+
 class Command(Fields):
     operation_id: UUID
     revision: int = Field(ge=0)
-    action: Literal[
-        "configure",
-        "start",
-        "historical",
-        "finish",
-        "discard",
-        "merge",
-        "relink",
-        "create",
-        "add",
-        "remove",
-        "move",
-        "log",
-        "edit",
-        "delete",
-        "update",
-    ]
+    action: Action
     settings: Configuration | None = None
     workout: Name | None = None
     exercise: Name | None = None
@@ -136,4 +139,32 @@ class Command(Fields):
             raise ValueError("Resume an interrupted session or repeat its exercises.")
         if self.action == "historical" and not (self.start and self.end and self.start < self.end):
             raise ValueError("Provide a completed time range.")
+        return self
+
+
+class AppCommand(Command):
+    """Template changes are app actions. Keep the Assistant's reviewed command schema separate."""
+
+    action: Action | Literal["save_template", "replace"]
+    template_id: Name | None = None
+    template_version: int | None = Field(None, gt=0)
+    planned_ids: list[UUID] | None = Field(None, max_length=10000)
+    replacement: Name | None = None
+    performed_only: bool = False
+
+    @model_validator(mode="after")
+    def validate_template(self):
+        if (self.template_id is None) != (self.template_version is None):
+            raise ValueError("Choose a template and its version together.")
+        if self.template_id and self.action not in ("start", "save_template"):
+            raise ValueError("Choose a template when starting or saving a workout.")
+        if self.action == "save_template" and (not self.workout or bool(self.name) == bool(self.template_id)):
+            raise ValueError("Name a new template or choose the template to update.")
+        starting = self.action == "start" and self.template_id is not None
+        if starting != (self.planned_ids is not None) or (starting and (self.repeat or self.resume)):
+            raise ValueError("Start from one template with a fresh ID for each planned set.")
+        if self.performed_only and (self.action != "start" or not self.repeat):
+            raise ValueError("Choose a workout to repeat.")
+        if (self.action == "replace") != (self.replacement is not None):
+            raise ValueError("Choose a replacement exercise.")
         return self

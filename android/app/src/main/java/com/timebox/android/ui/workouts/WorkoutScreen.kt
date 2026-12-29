@@ -12,7 +12,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
@@ -48,7 +51,6 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
-import kotlinx.serialization.json.*
 
 private enum class WorkoutPage(val title: String) {
     Overview("Overview"), History("History"), Exercises("Exercises"),
@@ -80,8 +82,10 @@ internal fun WorkoutScreen(
     }
 
     var settings by rememberSaveable { mutableStateOf(false) }
-    var start by rememberSaveable { mutableStateOf(false) }
-    var repeat by rememberSaveable { mutableStateOf<String?>(null) }
+    var startPicker by rememberSaveable { mutableStateOf<WorkoutStartPicker?>(null) }
+    var repeatFromDetail by rememberSaveable { mutableStateOf<String?>(null) }
+    var switch by remember { mutableStateOf<WorkoutStartIntent?>(null) }
+    var starting by remember { mutableStateOf(false) }
     var historical by rememberSaveable { mutableStateOf(false) }
     var pastWorkoutDay by rememberSaveable { mutableStateOf<String?>(null) }
     fun logPast(day: String? = null) {
@@ -90,9 +94,10 @@ internal fun WorkoutScreen(
     }
     var exerciseDetail by rememberSaveable { mutableStateOf<String?>(null) }
     var compare by rememberSaveable { mutableStateOf<String?>(null) }
-    var summary by rememberSaveable { mutableStateOf<String?>(null) }
     val actions = workoutActions(store)
     val selected = snapshot?.workouts?.get(selection)
+    // History replaces the workout in this composition. Restore its draft rows and scroll position on Back.
+    val detailState = key(selection) { rememberSaveableStateHolder() }
     val definition = snapshot?.library?.get(exerciseDetail)
     fun browse() {
         autoOpened = true
@@ -130,6 +135,24 @@ internal fun WorkoutScreen(
         }
         return
     }
+    fun submitStart(intent: WorkoutStartIntent) {
+        if (starting) return
+        starting = true
+        actions("start", intent.fields, null, intent.seen) { receipt ->
+            starting = false
+            if (receipt != null) {
+                browse()
+                selection = intent.resumeId ?: receipt
+            }
+        }
+    }
+
+    fun startWorkout(intent: WorkoutStartIntent?) {
+        startPicker = null
+        if (intent == null || starting) return
+        if (intent.requiresSwitch) switch = intent else submitStart(intent)
+    }
+
     if (selected != null || definition != null) {
         HideNavigate()
         BackHandler { leaveDetail() }
@@ -139,13 +162,18 @@ internal fun WorkoutScreen(
         when {
             definition != null && exerciseDetail != null ->
                 ExerciseHistory(snapshot, exerciseDetail!!, definition, ::leaveDetail, ::showWorkout)
-            selected != null -> WorkoutDetail(snapshot, selected, state, store, actions, ::leaveDetail,
-                { onOpenDay(snapshot.day(selected), selected.activity?.takeIf { it > 0 }) },
-                { repeat = selected.id; start = true },
-                { compare = selected.id },
-                { id -> exerciseDetail = id },
-                onFinish = { summary = selected.id },
-            )
+            selected != null -> detailState.SaveableStateProvider(selected.id) {
+                WorkoutDetail(snapshot, selected, state, store, actions, ::leaveDetail,
+                    { onOpenDay(snapshot.day(selected), selected.activity?.takeIf { it > 0 }) },
+                    {
+                        repeatFromDetail = selected.id
+                        startPicker = WorkoutStartPicker.Repeat
+                    },
+                    { compare = selected.id },
+                    { id -> exerciseDetail = id },
+                    onFinish = ::browse,
+                )
+            }
             else -> {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Workouts", Modifier.weight(1f).semantics { heading() }, style = TimeboxTheme.type.screenTitle)
@@ -162,8 +190,10 @@ internal fun WorkoutScreen(
                 tabState.SaveableStateProvider(page.name) {
                     when (page) {
                         WorkoutPage.Overview -> WorkoutOverview(snapshot,
-                            onStart = { repeat = null; start = true },
-                            onRepeat = { repeat = it.id; start = true },
+                            starting = starting,
+                            onStart = { startWorkout(snapshot.startIntent()) },
+                            onRepeat = { startWorkout(snapshot.startIntent(repeat = it)) },
+                            onChooseStart = { repeatFromDetail = null; startPicker = it },
                             onOpen = ::showWorkout, onLogPast = { logPast() },
                             onDay = {
                                 historyDay = it.toString()
@@ -186,10 +216,19 @@ internal fun WorkoutScreen(
         }
     }
     if (settings) WorkoutSettingsPane(store, state, { settings = false }, onOpenTypes)
-    if (start) WorkoutStartSheet(snapshot, repeat, { start = false }, actions) { id ->
-        start = false
-        autoOpened = true
-        selection = id
+    startPicker?.let { picker ->
+        WorkoutStartChoices(snapshot, picker, repeatFromDetail = snapshot.workouts[repeatFromDetail],
+            close = { startPicker = null; repeatFromDetail = null }, onSelect = {
+                repeatFromDetail = null
+                startWorkout(it)
+            })
+    }
+    switch?.let { intent ->
+        TimeboxDialog("Switch to workout?", "This stops the current timer and starts recording the workout.",
+            { switch = null }, SheetPrimary.Action("Switch to workout") {
+                switch = null
+                submitStart(intent)
+            })
     }
     if (historical) HistoricalWorkoutSheet(snapshot, pastWorkoutDay?.let(LocalDate::parse), { historical = false }, actions) {
         historical = false
@@ -198,8 +237,6 @@ internal fun WorkoutScreen(
     }
     val comparison = snapshot.workouts[compare]
     if (comparison != null) WorkoutCompare(snapshot, comparison, { compare = null }, ::showWorkout)
-    val finished = snapshot.workouts[summary]
-    if (finished != null) WorkoutDetailsSheet(snapshot, finished, "Workout summary", actions, { summary = null })
 }
 
 private const val RecentLimit = 5
@@ -208,11 +245,14 @@ private val workoutTimeLabel = DateTimeFormatter.ofPattern("HH:mm")
 
 private data class RecentRecord(val workout: Workout, val exercise: WorkoutExercise)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WorkoutOverview(
     snapshot: WorkoutSnapshot,
+    starting: Boolean,
     onStart: () -> Unit,
     onRepeat: (Workout) -> Unit,
+    onChooseStart: (WorkoutStartPicker) -> Unit,
     onOpen: (Workout) -> Unit,
     onLogPast: () -> Unit,
     onDay: (LocalDate) -> Unit,
@@ -231,8 +271,33 @@ private fun WorkoutOverview(
         item {
             val active = snapshot.active
             if (active == null) {
-                WorkoutButton("Start workout", enabled = snapshot.settings.taskTypeIds.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(), onClick = onStart)
+                val ready = !starting && snapshot.linkedWorkoutTypes.isNotEmpty()
+                WorkoutButton("Start empty workout", enabled = ready, modifier = Modifier.fillMaxWidth(), onClick = onStart)
+                val choices = WorkoutStartPicker.entries.filter { it.availableIn(snapshot) }
+                if (choices.isNotEmpty()) Surface(
+                    shape = TimeboxShapes.card, color = colors.card, modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Column {
+                        choices.forEachIndexed { index, choice ->
+                            if (index > 0) HorizontalDivider(Modifier.padding(start = 48.dp), color = colors.onVariant.copy(alpha = .15f))
+                            TextButton(
+                                enabled = ready, onClick = { onChooseStart(choice) },
+                                colors = ButtonDefaults.textButtonColors(contentColor = colors.accent),
+                                modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp),
+                            ) {
+                                val icon = when (choice) {
+                                    WorkoutStartPicker.Template -> Icons.AutoMirrored.Outlined.ListAlt
+                                    WorkoutStartPicker.Repeat -> Icons.Outlined.Replay
+                                    WorkoutStartPicker.Plan -> Icons.Outlined.CalendarToday
+                                    WorkoutStartPicker.Resume -> Icons.Outlined.PlayArrow
+                                }
+                                Icon(icon, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text(choice.title, Modifier.weight(1f), style = TimeboxTheme.type.label)
+                            }
+                        }
+                    }
+                }
             } else {
                 val duration = active.elapsed(now)
                 Button(
@@ -274,7 +339,7 @@ private fun WorkoutOverview(
                         Icon(Icons.Outlined.Replay, "Repeat workout", tint = colors.accent, modifier = Modifier.size(18.dp))
                         Column {
                             Text(workout.name, style = TimeboxTheme.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(snapshot.exercisePreview(workout), style = TimeboxTheme.type.bodySmall, color = colors.onVariant,
+                            Text(snapshot.exercisePreview(workout.performedExercises), style = TimeboxTheme.type.bodySmall, color = colors.onVariant,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -331,8 +396,10 @@ internal fun WorkoutTotals(totals: List<WorkoutTotal>, compact: Boolean = false)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 totals.forEach { total ->
                     Column(total.semantics(Modifier.weight(1f))) {
-                        Text(total.value, style = TimeboxTheme.type.display.copy(fontSize = if (compact) 19.sp else 24.sp,
-                            lineHeight = if (compact) 25.sp else 30.sp, fontFeatureSettings = "tnum"))
+                        val typography = TimeboxTheme.type
+                        Text(total.value, color = if (compact) TimeboxTheme.colors.done else LocalContentColor.current,
+                            style = if (compact) typography.label.copy(fontSize = 16.sp, lineHeight = 21.sp, fontFeatureSettings = "tnum")
+                            else typography.display.copy(fontSize = 24.sp, lineHeight = 30.sp, fontFeatureSettings = "tnum"))
                         Text(total.label, color = TimeboxTheme.colors.onVariant, style = TimeboxTheme.type.bodySmall)
                     }
                 }
@@ -400,7 +467,7 @@ private fun WorkoutHistory(
 }
 
 @Composable
-private fun WorkoutWeekHeader() {
+internal fun WorkoutWeekHeader() {
     Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
         DayOfWeek.entries.forEach { day ->
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -412,7 +479,7 @@ private fun WorkoutWeekHeader() {
 }
 
 @Composable
-private fun CalendarWeek(
+internal fun CalendarWeek(
     first: LocalDate,
     today: LocalDate,
     byDay: Map<LocalDate, List<Workout>>,
@@ -545,59 +612,4 @@ private fun WorkoutHistoryPreview(training: HistoryTraining, unit: String) {
 @Composable
 internal fun WorkoutBack(onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-}
-
-@Composable
-private fun WorkoutStartSheet(
-    snapshot: WorkoutSnapshot, repeatId: String?, close: () -> Unit, action: WorkoutAction, opened: (String) -> Unit,
-) {
-    var repeat by remember(repeatId) { mutableStateOf(snapshot.workouts[repeatId]?.takeIf { it.canRepeat }) }
-    var name by remember(repeatId) { mutableStateOf(snapshot.workouts[repeatId]?.name.orEmpty()) }
-    var resume by remember { mutableStateOf<Workout?>(null) }
-    var plan by remember { mutableStateOf<WorkoutPlan?>(null) }
-    var typeId by remember { mutableStateOf(snapshot.settings.taskTypeIds.firstOrNull()) }
-    var confirm by remember { mutableStateOf(false) }
-    val matchingTypes = snapshot.types.filter { it.id in snapshot.settings.taskTypeIds }
-    fun send() {
-        val fields = buildJsonObject {
-            put("name", name.trim().ifBlank { "Workout" })
-            typeId?.let { put("task_type_id", it) }
-            plan?.let { put("planned_block_id", it.id) }
-            resume?.let { put("resume", it.id) }
-            repeat?.let { put("repeat", it.id) }
-            put("expected_current", snapshot.current?.let(::JsonPrimitive) ?: JsonNull)
-        }
-        val reopen = resume?.id
-        action.send("start", fields) { opened(reopen ?: it) }
-    }
-    WorkoutSheet("Start workout", close, footer = {
-        WorkoutButton(if (resume != null) "Resume workout" else "Start workout", name.length <= 100 && typeId != null, recorded = true,
-            onClick = { if (snapshot.current != null && snapshot.active?.activity != snapshot.current) confirm = true else send() })
-    }) {
-        WorkoutInput("Workout name", name, { name = it; resume = null })
-        Column {
-            snapshot.settings.names.forEach { shortcut ->
-                TextButton(onClick = { name = shortcut; repeat = null; resume = null; plan = null }) { Text(shortcut) }
-            }
-            TextButton(onClick = { name = ""; repeat = null; resume = null; plan = null }) { Text("Empty workout") }
-        }
-        WorkoutChoiceMenu(matchingTypes.find { it.id == typeId }?.name ?: "Task Type", matchingTypes, { it.name }) {
-            typeId = it.id; plan = null; resume = null
-        }
-        if (snapshot.plans.isNotEmpty()) WorkoutChoiceMenu(plan?.name ?: "Use planned workout", snapshot.plans, { it.name }) {
-            plan = it; typeId = it.taskTypeId; name = it.name; resume = null; repeat = null
-        }
-        val repeats = snapshot.history.filter { it.canRepeat }
-        if (repeats.isNotEmpty()) WorkoutChoiceMenu(repeat?.let { "Repeat ${it.name}" } ?: "Repeat workout",
-            repeats, { "${it.name} · ${snapshot.day(it)}" }) {
-            repeat = it; resume = null; plan = null; name = it.name
-        }
-        val resumable = snapshot.history.filter { it.resumable }
-        if (resumable.isNotEmpty()) WorkoutChoiceMenu(resume?.let { "Resume ${it.name}" } ?: "Resume interrupted workout",
-            resumable, { "${it.name} · ${snapshot.day(it)}" }) {
-            resume = it; plan = null; repeat = null; name = it.name; typeId = it.taskTypeId ?: typeId
-        }
-    }
-    if (confirm) TimeboxDialog("Switch to workout?", "This stops the current timer and starts recording the workout.",
-        { confirm = false }, SheetPrimary.Action("Switch to workout") { confirm = false; send() })
 }

@@ -2,6 +2,8 @@ package com.timebox.android.ui.workouts
 
 import com.timebox.android.data.workouts.ExerciseDefinition
 import com.timebox.android.data.workouts.Workout
+import com.timebox.android.data.workouts.WorkoutChoice
+import com.timebox.android.data.workouts.WorkoutSettings
 import com.timebox.android.data.workouts.WorkoutExercise
 import com.timebox.android.data.workouts.WorkoutMetrics
 import com.timebox.android.data.workouts.WorkoutSet
@@ -12,24 +14,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkoutPresentationTest {
-    @Test fun quickRepeatKeepsTheLatestSessionOfEachNameAndHidesDuringRecording() {
-        val exercises = listOf(
-            WorkoutExercise("bench", metrics = WorkoutMetrics(count = 3)),
-            WorkoutExercise("press"),
-            WorkoutExercise("plank"),
-        )
+    @Test fun historySummaryAddsVolumeOnlyWhenAUnitIsProvided() {
+        val metrics = WorkoutMetrics(count = 1, reps = 2, volume = 100.0)
+        assertEquals("1 set · 2 reps", metrics.description())
+        assertEquals("1 set · 2 reps · 100 kg volume", metrics.description("kg"))
+    }
+
+    @Test fun workoutStartKeepsOnlyAvailableLinkedTypesInSettingsOrder() {
+        val snapshot = WorkoutSnapshot(1, settings = WorkoutSettings(listOf(14, 12)),
+            types = listOf(WorkoutChoice(12, "Gym"), WorkoutChoice(14, "Home"), WorkoutChoice(17, "Other")))
+        val choices = snapshot.linkedWorkoutTypes
+        assertEquals(12, choices.startType(12))
+        assertEquals(14, choices.startType(17))
+        assertEquals(12, snapshot.copy(settings = WorkoutSettings(listOf(12))).linkedWorkoutTypes.startType(null))
+        assertNull(snapshot.copy(settings = WorkoutSettings(listOf(42))).linkedWorkoutTypes.startType(12))
+    }
+
+    @Test fun quickRepeatGroupsExercisesAndTemplatesSeparatelyFromNames() {
+        val bench = WorkoutExercise("bench", sets = listOf(WorkoutSet(weight = "30", reps = 6, kind = "warm-up")))
+        val press = WorkoutExercise("press", sets = listOf(WorkoutSet(weight = "15", reps = 12)))
+        val plan = WorkoutExercise("plank", sets = listOf(WorkoutSet(seconds = 15, done = false)))
         val workouts = listOf(
-            workout("old", "PUSH", 1, exercises),
-            workout("pull", "Pull", 2, exercises),
-            workout("legs", "Legs", 3, exercises),
-            workout("upper", "Upper", 4, exercises),
-            workout("latest", " Push ", 5, exercises),
-            workout("empty", "Empty", 6, emptyList()),
+            workout("old", "Named workout", 1, listOf(bench, press)),
+            workout("other", "Morning Workout", 2, listOf(press)),
+            workout("template-old", "Template workout", 3, listOf(bench)).copy(templateId = "template"),
+            workout("template", "Template workout", 4, listOf(press)).copy(templateId = "template"),
+            workout("latest", "Morning Workout", 5, listOf(press, plan, bench)),
+            workout("empty", "Empty", 6, listOf(plan)),
         )
         val state = snapshot(workouts)
-        assertEquals(listOf("latest", "upper", "legs"), state.quickRepeats().map { it.id })
-        assertEquals("Barbell bench press · Shoulder press · +1", state.exercisePreview(workouts[4]))
-        val active = workout("running", "Workout", 7, exercises, status = "active")
+        assertEquals(listOf("latest", "template", "other"), state.quickRepeats().map { it.id })
+        assertEquals("Shoulder press · Barbell bench press", state.exercisePreview(workouts[4].performedExercises))
+        val active = workout("running", "Workout", 7, listOf(bench), status = "active")
         assertTrue(snapshot(workouts + active).quickRepeats().isEmpty())
     }
 
@@ -74,7 +90,7 @@ class WorkoutPresentationTest {
         assertEquals("16 kg × 10/side", set("16", reps = 10).compactMeasurement("unilateral"))
     }
 
-    @Test fun previousSetMatchingSkipsWarmUpsUnfinishedRowsAndNonEarlierSessions() {
+    @Test fun previousSetMatchingKeepsUncheckedSlotsAndSkipsWarmUpsAndUnfinishedHistory() {
         val first = set("60", "lb", reps = 8)
         val second = set("70", "lb", reps = 7, kind = "drop")
         val third = set("75", "lb", reps = 6)
@@ -89,10 +105,10 @@ class WorkoutPresentationTest {
         val current = workout("current", "Push", 3, listOf(exercise), status = "active")
         val future = workout("future", "Push", 4, sameTime.exercises)
         val previous = snapshot(listOf(future, earlier, warmUp, sameTime, current)).previous(current, "bench")
-        val matched = exercise.matchPreviousSets(previous)
+        val matched = exercise.sets.matchPreviousSets(previous)
 
-        assertEquals(listOf(null, first, null, second), matched.recorded)
-        assertEquals(third, matched.next)
+        assertEquals(listOf(null, first, second, third), matched)
+        assertEquals(matched, exercise.sets.map { it.copy(done = true) }.matchPreviousSets(previous))
         val copy = second.copy(id = "known", notes = "Old note", completed = "2026-12-01T10:10:00Z").copyForNewSet()
         assertEquals(WorkoutSet(weight = "70", unit = "lb", reps = 7), copy)
     }

@@ -10,11 +10,12 @@ struct WorkoutsView: View {
         case workout(String), exercise(String)
     }
     enum Sheet: Identifiable {
-        case start, repeatSession(WorkoutSession), resume(WorkoutSession), history, settings, sync
+        case templates, repeatPrevious, planned, resume(WorkoutSession), history, settings, sync
         var id: String {
             switch self {
-            case .start: "start"
-            case .repeatSession(let session): "repeat-\(session.id)"
+            case .templates: "templates"
+            case .repeatPrevious: "repeat"
+            case .planned: "planned"
             case .resume(let session): "resume-\(session.id)"
             case .history: "history"
             case .settings: "settings"
@@ -31,6 +32,7 @@ struct WorkoutsView: View {
     @State private var month = Date.now
     @State private var date: Date?
     @State private var entered = false
+    @State private var switchCommand: JSON?
     private var snapshot: WorkoutSnapshot { store.snapshot }
     private var dates: WorkoutDates { WorkoutDates(calendar: snapshot.calendar) }
 
@@ -74,10 +76,12 @@ struct WorkoutsView: View {
         .sheet(item: $sheet) { presented in
             NavigationStack {
                 switch presented {
-                case .start:
-                    WorkoutStartView(store: store, tracking: tracking) { open($0) }
-                case .repeatSession(let session):
-                    WorkoutStartView(store: store, tracking: tracking, repeatWorkout: session) { open($0) }
+                case .templates:
+                    WorkoutStartView(store: store, tracking: tracking, choice: .templates) { open($0) }
+                case .repeatPrevious:
+                    WorkoutStartView(store: store, tracking: tracking, choice: .previous) { open($0) }
+                case .planned:
+                    WorkoutStartView(store: store, tracking: tracking, choice: .planned) { open($0) }
                 case .resume(let session):
                     WorkoutStartView(store: store, tracking: tracking, resumeWorkout: session) { open($0) }
                 case .history:
@@ -90,6 +94,7 @@ struct WorkoutsView: View {
             }
             .tint(Color.planned)
         }
+        .workoutSwitchConfirmation(command: $switchCommand, tracking: tracking) { saveStart($0) }
         .task {
             guard !entered else { return }
             entered = true
@@ -118,6 +123,19 @@ struct WorkoutsView: View {
             workoutAction
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
+        }
+        if snapshot.active == nil {
+            Section {
+                if !snapshot.templates.isEmpty {
+                    Button("Start from template", systemImage: "list.clipboard") { sheet = .templates }
+                }
+                if snapshot.workouts.contains(where: \.canRepeat) {
+                    Button("Repeat previous workout", systemImage: "repeat") { sheet = .repeatPrevious }
+                }
+                if !snapshot.plans.isEmpty {
+                    Button("Use planned workout", systemImage: "calendar") { sheet = .planned }
+                }
+            }
         }
         if let resumable = snapshot.workouts.first(where: \.resumable), snapshot.active == nil {
             Section {
@@ -148,7 +166,7 @@ struct WorkoutsView: View {
         if !repeatable.isEmpty {
             Section("Quick repeat") {
                 ForEach(repeatable) { workout in
-                    Button { sheet = .repeatSession(workout) } label: {
+                    Button { start(repeatWorkout: workout) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "repeat").foregroundStyle(Color.planned).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
@@ -200,8 +218,8 @@ struct WorkoutsView: View {
     }
 
     private func quickRepeatPreview(_ workout: WorkoutSession) -> String {
-        let names = workout.exercises.prefix(2).map { snapshot.definition($0.id).name }
-        let remaining = workout.exercises.count - names.count
+        let names = workout.performedExercises.prefix(2).map { snapshot.definition($0.id).name }
+        let remaining = workout.performedExercises.count - names.count
         return (names + (remaining > 0 ? ["+\(remaining)"] : [])).joined(separator: " · ")
     }
 
@@ -221,10 +239,21 @@ struct WorkoutsView: View {
             }
             .buttonStyle(TimeboxPrimaryButton(fullWidth: true, accent: .actual, onAccent: .onActual))
         } else {
-            Button { sheet = .start } label: { Label("Start workout", systemImage: "play.fill") }
+            Button { start() } label: { Label("Start empty workout", systemImage: "play.fill") }
                 .buttonStyle(TimeboxPrimaryButton(fullWidth: true))
+                .disabled(snapshot.startType(preferred: nil) == nil)
                 .accessibilityIdentifier("workouts.start")
         }
+    }
+
+    private func start(repeatWorkout: WorkoutSession? = nil) {
+        guard let command = snapshot.startCommand(repeating: repeatWorkout) else { return }
+        if snapshot.current != nil || snapshot.active != nil || tracking.current != nil { switchCommand = command }
+        else { saveStart(command) }
+    }
+
+    private func saveStart(_ command: JSON) {
+        if let id = store.submit(command) { open(id) }
     }
 
     @ViewBuilder private var history: some View {
@@ -397,12 +426,13 @@ private struct WorkoutWeekTotals: View {
     }
 }
 
-private struct WorkoutCalendar: View {
+struct WorkoutCalendar: View {
     let dates: WorkoutDates
     let days: [Date]
     let recorded: [Date]
     let selected: Date?
     var month: Date?
+    var recordedLabel = "Workout recorded"
     let choose: (Date) -> Void
 
     var body: some View {
@@ -441,7 +471,7 @@ private struct WorkoutCalendar: View {
         }
         .disabled(!inMonth || calendar.compare(day, to: .now, toGranularity: .day) == .orderedDescending)
         .accessibilityLabel(dates.format(day, .dateTime.weekday(.wide).day().month().year()))
-        .accessibilityValue([today ? "Today" : nil, logged ? "Workout recorded" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([today ? "Today" : nil, logged ? recordedLabel : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(picked ? .isSelected : [])
     }
 }
@@ -489,158 +519,128 @@ struct WorkoutRow: View {
 }
 
 struct WorkoutStartView: View {
+    enum Choice: Equatable {
+        case templates, previous, planned
+
+        var title: String {
+            switch self {
+            case .templates: "Start from template"
+            case .previous: "Repeat previous workout"
+            case .planned: "Use planned workout"
+            }
+        }
+    }
+
     let store: WorkoutStore
     let tracking: TrackingStore
+    var choice: Choice?
     var historical = false
     var historicalDate: Date?
     var repeatWorkout: WorkoutSession?
     var resumeWorkout: WorkoutSession?
     let open: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var type: Int?
-    @State private var repeatID: String?
-    @State private var resumeID: String?
     @State private var planID: Int?
     @State private var start = Date.now.addingTimeInterval(-3600)
     @State private var end = Date.now
     @State private var switchCommand: JSON?
     private var snapshot: WorkoutSnapshot { store.snapshot }
-    private var linkedTypes: [JSON] {
-        snapshot.settings["task_type_ids"].array.compactMap { id in snapshot.types.first { $0["id"] == id } }
-    }
+    private var selectedPlan: JSON? { snapshot.plans.first { $0.id == planID } }
 
     var body: some View {
         Form {
-            Section {
-                TextField("Workout name", text: $name).disabled(resumeID != nil)
-                    .accessibilityIdentifier("workouts.start.name")
-                if linkedTypes.count > 1 {
-                    Picker("Task Type", selection: $type) {
-                        ForEach(linkedTypes, id: \.id) { row in
-                            Text(row["name"].string ?? "").tag(Optional(row.id))
-                        }
-                    }
-                }
-                if historical {
-                    DatePicker("Start", selection: $start, in: ...Date.now)
-                    DatePicker("End", selection: $end, in: ...Date.now)
-                }
-            }
-            if !historical {
-                Section("Quick start") {
-                    ForEach(snapshot.settings["names"].array.compactMap(\.string), id: \.self) { item in
-                        Button(item) { name = item; repeatID = nil; planID = nil; resumeID = nil }
-                    }
-                    Button("Empty workout") { name = ""; repeatID = nil; planID = nil; resumeID = nil }
-                }
-                if !snapshot.plans.isEmpty {
-                    Section("Planned now") {
-                        ForEach(snapshot.plans, id: \.id) { plan in
-                            Button {
-                                name = plan["name"].string ?? ""
-                                planID = plan.id
-                                type = plan["task_type_id"].int ?? type
-                                repeatID = nil
-                                resumeID = nil
-                            } label: {
-                                Label(plan["name"].string ?? "Planned workout",
-                                      systemImage: plan.id == planID ? "checkmark.circle.fill" : "calendar")
-                            }
-                        }
-                    }
-                }
-                let previous = snapshot.workouts.filter(\.canRepeat)
-                if !previous.isEmpty {
-                    let recent = Array(previous.prefix(10))
-                    let preselected = previous.filter { workout in
-                        workout.id == repeatID && !recent.contains { $0.id == workout.id }
-                    }
-                    Section("Repeat exercises") {
-                        ForEach(recent + preselected) { workout in
-                            Button {
-                                repeatID = workout.id
-                                name = workout.name
-                                planID = nil
-                                resumeID = nil
-                            } label: {
-                                Label(workout.name, systemImage: repeatID == workout.id ? "checkmark.circle.fill" : "repeat")
-                            }
-                        }
-                    }
-                }
-                if snapshot.active == nil {
-                    Section {
-                        ForEach(snapshot.workouts.filter(\.resumable)) { workout in
-                            Button {
-                                name = workout.name
-                                resumeID = workout.id
-                                repeatID = nil
-                                planID = nil
-                            } label: {
-                                Label("Resume \(workout.name)",
-                                      systemImage: resumeID == workout.id ? "checkmark.circle.fill" : "arrow.clockwise")
-                            }
-                            .accessibilityAddTraits(resumeID == workout.id ? .isSelected : [])
-                        }
+            if !historical && choice != .planned && resumeWorkout == nil && !snapshot.plans.isEmpty {
+                Picker("Use planned workout", selection: $planID) {
+                    Text("No planned workout").tag(Optional<Int>.none)
+                    ForEach(snapshot.plans, id: \.id) { plan in
+                        Text(plan["name"].string ?? "Planned workout").tag(Optional(plan.id))
                     }
                 }
             }
-            Section {
-                Button(historical ? "Save workout" : resumeID == nil ? "Start workout" : "Resume workout") {
-                    var command: JSON = ["action": historical ? "historical" : "start",
-                                         "name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Workout" : name)]
-                    if let type { command["task_type_id"] = .int(type) }
-                    if let repeatID { command["repeat"] = .string(repeatID) }
-                    if let resumeID { command["resume"] = .string(resumeID) }
-                    if let planID { command["planned_block_id"] = .int(planID) }
-                    if historical {
-                        command["start"] = start.workoutTimestamp
-                        command["end"] = end.workoutTimestamp
-                    }
-                    prepare(command)
+            if historical {
+                DatePicker("Start", selection: $start, in: ...Date.now)
+                DatePicker("End", selection: $end, in: ...Date.now)
+                Button("Save workout", action: saveHistorical)
+                    .disabled(end <= start || snapshot.startType(preferred: nil) == nil)
+                    .accessibilityIdentifier("workouts.start.save")
+            } else if let choice {
+                choices(choice)
+            } else if let workout = resumeWorkout ?? repeatWorkout {
+                workoutDetails(workout, exercises: resumeWorkout == nil ? workout.performedExercises : workout.exercises)
+                Button(resumeWorkout == nil ? "Repeat workout" : "Resume workout") {
+                    prepare(snapshot.startCommand(repeating: repeatWorkout, resuming: resumeWorkout, plan: selectedPlan))
                 }
-                .disabled(historical && end <= start)
                 .accessibilityIdentifier("workouts.start.save")
             }
-            if let issue = store.issue { Text(issue).foregroundStyle(.secondary) }
+            if let issue = store.issue { Text(issue).foregroundStyle(Color.muted) }
         }
-        .navigationTitle(historical ? "Past Workout" : "Start Workout")
+        .navigationTitle(historical ? "Past Workout" : choice?.title ?? (resumeWorkout == nil ? "Repeat Workout" : "Resume Workout"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         .environment(\.calendar, snapshot.calendar)
         .environment(\.timeZone, snapshot.calendar.timeZone)
         .onAppear {
-            let original = resumeWorkout ?? repeatWorkout
-            name = original?.name ?? ""
-            type = linkedTypes.first { $0.id == original?.taskType }?.id ?? linkedTypes.first?.id
-            repeatID = repeatWorkout?.id
-            resumeID = resumeWorkout?.id
             if historical {
                 let range = WorkoutDates(calendar: snapshot.calendar).historicalRange(on: historicalDate)
                 start = range.start
                 end = range.end
             }
         }
-        .confirmationDialog("Switch from the current activity?", isPresented: Binding(
-            get: { switchCommand != nil }, set: { if !$0 { switchCommand = nil } }), titleVisibility: .visible) {
-                if let command = switchCommand {
-                    Button("Switch to workout") { save(command) }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { Text(tracking.current.map(TrackingLabel.title) ?? "Your current timer will stop.") }
+        .workoutSwitchConfirmation(command: $switchCommand, tracking: tracking) { save($0) }
     }
 
-    private func prepare(_ proposed: JSON) {
-        var command = proposed
-        if !historical {
-            command["expected_current"] = snapshot.current.map(JSON.int) ?? .null
-            if snapshot.current != nil && snapshot.active == nil {
-                switchCommand = command
-                return
+    @ViewBuilder private func choices(_ choice: Choice) -> some View {
+        switch choice {
+        case .templates:
+            if snapshot.templates.isEmpty {
+                Text("Save a finished workout as a template to use it here.").foregroundStyle(Color.muted)
+            }
+            ForEach(snapshot.templates) { template in
+                Button { prepare(snapshot.startCommand(template: template, plan: selectedPlan)) } label: {
+                    details(title: template.name, exercises: template.exercises)
+                }
+            }
+        case .previous:
+            let previous = snapshot.workouts.filter(\.canRepeat)
+            if previous.isEmpty { Text("Your recorded workouts will appear here.").foregroundStyle(Color.muted) }
+            ForEach(previous) { workout in
+                Button { prepare(snapshot.startCommand(repeating: workout, plan: selectedPlan)) } label: {
+                    workoutDetails(workout, exercises: workout.performedExercises)
+                }
+            }
+        case .planned:
+            ForEach(snapshot.plans, id: \.id) { plan in
+                Button { prepare(snapshot.startCommand(plan: plan)) } label: {
+                    Label(plan["name"].string ?? "Planned workout", systemImage: "calendar")
+                }
             }
         }
-        save(command)
+    }
+
+    private func workoutDetails(_ workout: WorkoutSession, exercises: [WorkoutExercise]) -> some View {
+        let date = WorkoutDates(calendar: snapshot.calendar).format(workout.date, .dateTime.day().month().year())
+        return details(title: "\(workout.name) · \(date)", exercises: exercises)
+    }
+
+    private func details(title: String, exercises: [WorkoutExercise]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).foregroundStyle(Color.ink)
+            if !exercises.isEmpty {
+                Text(exercises.map { snapshot.definition($0.id).name }.joined(separator: " · "))
+                    .font(.footnote).foregroundStyle(Color.muted).lineLimit(2)
+            }
+        }
+    }
+
+    private func saveHistorical() {
+        guard let type = snapshot.startType(preferred: nil) else { return }
+        save(["action": "historical", "task_type_id": .int(type), "start": start.workoutTimestamp, "end": end.workoutTimestamp])
+    }
+
+    private func prepare(_ command: JSON?) {
+        guard let command else { return }
+        if snapshot.current != nil || snapshot.active != nil || tracking.current != nil { switchCommand = command }
+        else { save(command) }
     }
 
     private func save(_ command: JSON) {
@@ -648,5 +648,19 @@ struct WorkoutStartView: View {
             dismiss()
             open(command["resume"].string ?? id)
         }
+    }
+}
+
+private extension View {
+    func workoutSwitchConfirmation(command: Binding<JSON?>, tracking: TrackingStore,
+                                   save: @escaping (JSON) -> Void) -> some View {
+        confirmationDialog("Switch from the current activity?", isPresented: Binding(
+            get: { command.wrappedValue != nil }, set: { if !$0 { command.wrappedValue = nil } }),
+            titleVisibility: .visible, presenting: command.wrappedValue) { proposed in
+                Button("Switch to workout") { save(proposed) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text(tracking.current.map(TrackingLabel.title) ?? "Your current timer will stop.")
+            }
     }
 }

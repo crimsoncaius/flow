@@ -46,6 +46,8 @@ final class RecurringUITests: XCTestCase {
         XCTAssertTrue(app.buttons["recurring.create"].waitForExistence(timeout: 5))
         tap("shortcut.more")
         tap("more.habits")
+        XCTAssertTrue(app.buttons["habits.existing"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["habits.existing"].label, "Track an existing task")
         tap("habits.add")
         let name = app.descendants(matching: .any).matching(identifier: "recurring.title").firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 5))

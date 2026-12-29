@@ -11,7 +11,6 @@ struct WorkoutSettingsDraft {
     var create: Bool
     var types: [Int]
     var unit: String
-    var names: String
     var increment: String
     var rest: String
     var autoRest: Bool
@@ -25,7 +24,6 @@ struct WorkoutSettingsDraft {
         types = settings["task_type_ids"].array.compactMap(\.int)
         create = types.isEmpty
         unit = settings["unit"].string ?? "kg"
-        names = settings["names"].array.compactMap(\.string).joined(separator: ", ")
         increment = (settings["increment"].double ?? 2.5)
             .formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
         rest = String(settings["rest_seconds"].int ?? 90)
@@ -50,7 +48,6 @@ struct WorkoutSettingsDraft {
         update(nil, \.create, in: &self)
         update("task_type_ids", \.types, in: &self)
         update("unit", \.unit, in: &self)
-        update("names", \.names, in: &self)
         update("increment", \.increment, in: &self)
         update("rest_seconds", \.rest, in: &self)
         update("auto_rest", \.autoRest, in: &self)
@@ -71,9 +68,6 @@ struct WorkoutSettingsDraft {
         return next == value ? nil : String(next)
     }
 
-    private var shortcuts: [String] {
-        names.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-    }
     private var parsedIncrement: Double? {
         Double(increment.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 && $0 <= 10_000 ? $0 : nil }
     }
@@ -82,14 +76,13 @@ struct WorkoutSettingsDraft {
     var valid: Bool {
         !types.isEmpty && parsedIncrement != nil && Self.number(rest, in: Self.restRange) != nil &&
             overrides.values.allSatisfy { Self.number($0, in: Self.restRange) != nil } &&
-            (habit == nil || Self.number(habitMinutes, in: Self.habitRange) != nil) &&
-            shortcuts.count <= 50 && shortcuts.allSatisfy { $0.unicodeScalars.count <= 100 }
+            (habit == nil || Self.number(habitMinutes, in: Self.habitRange) != nil)
     }
 
     private var values: [String: JSON] {
         var values: [String: JSON] = [
             "task_type_ids": .array(types.map(JSON.int)), "unit": .string(unit),
-            "names": .array(shortcuts.map(JSON.string)), "auto_rest": .bool(autoRest),
+            "auto_rest": .bool(autoRest),
             "rest_overrides": .object(overrides.compactMapValues { Self.number($0, in: Self.restRange).map(JSON.int) }),
             "habit_id": habit.map(JSON.int) ?? .null, "habit_time_only": .bool(habitTimeOnly)
         ]

@@ -253,6 +253,21 @@ struct HabitsView: View {
         } message: { Text(model.message ?? "") }
     }
 
+    private var recordingHelp: some View {
+        Button("Record habits", systemImage: "info.circle") { help = true }
+            .labelStyle(.iconOnly).font(.system(size: 20))
+            .foregroundStyle(Color.muted).frame(width: 48, height: 48)
+            .popover(isPresented: $help) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Record habits").font(.timeboxBody(13.5, weight: .medium))
+                    Text("Tap a day to record it. To remove a session, press and hold the day.")
+                        .font(.timeboxBody(13.5)).foregroundStyle(Color.muted)
+                }
+                .padding(16).frame(maxWidth: 290)
+                .presentationCompactAdaptation(.popover)
+            }
+    }
+
     @ViewBuilder private func week(_ first: Date, stacked: Bool) -> some View {
         let habits = rows
         if habits.isEmpty && first == current {
@@ -270,22 +285,11 @@ struct HabitsView: View {
                     ForEach(habits.indices, id: \.self) { index in
                         group(habits[index], stacked: stacked).id(habits[index]["template_id"].int ?? 0)
                     }
-                    Button("Record habits", systemImage: "info.circle") { help = true }
-                        .labelStyle(.iconOnly).font(.system(size: 20))
-                        .foregroundStyle(Color.muted).frame(width: 48, height: 48)
-                        .popover(isPresented: $help) {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("Record habits").font(.timeboxBody(13.5, weight: .medium))
-                                Text("Tap a day to record it. Long-press a quota day to remove a session.")
-                                    .font(.timeboxBody(13.5)).foregroundStyle(Color.muted)
-                            }
-                            .padding(16).frame(maxWidth: 290)
-                            .presentationCompactAdaptation(.popover)
-                        }
                 }
                 VStack(alignment: .leading, spacing: 0) { addButtons(empty: false) }
                     .padding(.top, 16)
             } header: {
+                if stacked { recordingHelp }
                 dates(first, stacked: stacked)
             }
         }
@@ -301,7 +305,7 @@ struct HabitsView: View {
         .buttonStyle(TimeboxPrimaryButton(height: empty ? 48 : 44))
         .accessibilityIdentifier("habits.add")
         Button { panel = .existing } label: {
-            Text("Track a recurring task or checklist item")
+            Text("Track an existing task")
                 .font(.timeboxBody(13.5, weight: .medium)).foregroundStyle(Color.muted)
                 .padding(.horizontal, 12).frame(minHeight: 48).contentShape(Rectangle())
         }
@@ -354,8 +358,8 @@ struct HabitsView: View {
     private static let totalWidth: CGFloat = 47
 
     private func dates(_ first: Date, stacked: Bool) -> some View {
-        HStack(alignment: .bottom, spacing: 3) {
-            if !stacked { Color.clear.frame(width: Self.titleWidth, height: 1) }
+        HStack(alignment: .center, spacing: 3) {
+            if !stacked { recordingHelp.frame(width: Self.titleWidth, alignment: .leading) }
             ForEach(axis.week(first), id: \.self) { date in
                 let today = axis.clock.dateKey(for: date) == read.value["today"].string
                 VStack(spacing: 1) {
@@ -657,7 +661,7 @@ private struct HabitPicker: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Track an existing task")
                 .font(.heading(27, weight: .ultraLight)).tracking(-1.2).accessibilityAddTraits(.isHeader)
-            Text("Choose a recurring task or checklist item. Past completions count.")
+            Text("Choose a task that repeats or an item on its checklist. Past completions count.")
                 .font(.timeboxBody(12)).foregroundStyle(Color.muted)
             Picker("Status", selection: $status) {
                 Text("Active").tag("active")

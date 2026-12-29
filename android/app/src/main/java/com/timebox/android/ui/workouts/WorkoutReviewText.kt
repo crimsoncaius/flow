@@ -23,7 +23,9 @@ internal val WorkoutReview.target: String? get() {
 }
 
 internal val WorkoutReview.notice: String? get() = when {
-    !canRetry -> "Enable Workouts to see the latest saved version."
+    !seen.enabled && action != "configure" -> "Enable Workouts to see the latest saved version."
+    !seen.templateVersionMatches(command) -> "This template changed. Dismiss this change to use its latest version."
+    action == "replace" && !canRetry -> "The exercise is no longer available to replace."
     command.text("workout") != null && workout == null -> "This workout is no longer available."
     else -> null
 }
@@ -44,7 +46,9 @@ internal val WorkoutReview.contents: List<WorkoutContents> get() = when (action)
 }
 
 internal val WorkoutReview.effect: String get() {
-    val name = command.text("name") ?: "Workout"
+    val repeated = seen.workouts[command.text("repeat")]?.takeIf { command.flag("performed_only") == true }
+    val name = seen.templates[command.text("template_id") ?: repeated?.templateId]?.name ?: command.text("name")
+        ?: (command.text("start") ?: command.text("at"))?.let(seen::defaultName) ?: "Workout"
     return when (action) {
         "discard" -> if (command.flag("delete_time") == true)
             "Discard and delete time. Retrying will delete this workout and permanently delete its recorded time."
@@ -54,6 +58,8 @@ internal val WorkoutReview.effect: String get() {
         "start" -> (if (seen.current == null) "Retrying will start " else "Retrying will switch the Current Activity to ") + "$name."
         "historical" -> "Retrying will log $name, ${seen.recordDate(command.text("start"))} – ${seen.recordDate(command.text("end"))}."
         "finish" -> "Retrying will finish this workout."
+        "replace" -> "Retrying will replace ${seen.exerciseName(command.text("exercise"))} with ${seen.exerciseName(command.text("replacement"))}."
+        "save_template" -> "Retrying will save the performed sets to $name."
         "log" -> "Retrying will add ${sets.joinToString("; ") { it.reviewDetails(seen.mode(command.text("exercise"))) }}."
         "add" -> {
             val ids = (command["exercises"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()

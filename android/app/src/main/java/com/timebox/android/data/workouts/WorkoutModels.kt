@@ -24,11 +24,17 @@ internal data class WorkoutSnapshot(
     val current: Int? = null,
     val library: Map<String, ExerciseDefinition> = emptyMap(),
     val workouts: Map<String, Workout> = emptyMap(),
+    val templates: Map<String, WorkoutTemplate> = emptyMap(),
 ) {
     val active get() = workouts.values.firstOrNull { it.status == "active" }
     val history get() = workouts.values.filter { it.status != "active" }.sortedByDescending { it.startedAt }
     val zone get() = ZoneId.of(timezone)
     fun day(workout: Workout): LocalDate = workout.startedAt.atZone(zone).toLocalDate()
+    fun defaultName(start: String): String = when (parseActivityInstant(start).atZone(zone).hour) {
+        in 0..11 -> "Morning Workout"
+        in 12..17 -> "Afternoon Workout"
+        else -> "Evening Workout"
+    }
     fun linked(blockId: Int): Workout? = workouts.values.firstOrNull {
         it.activity == blockId || it.intervals.any { interval -> interval.id == blockId }
     }
@@ -85,15 +91,42 @@ internal data class Workout(
     @SerialName("duration_seconds") val durationSeconds: Long = 0,
     val resumable: Boolean = false,
     val exercises: List<WorkoutExercise> = emptyList(),
+    @SerialName("template_id") val templateId: String? = null,
+    @SerialName("template_version") val templateVersion: Int? = null,
+    @SerialName("planned_ids") val plannedIds: List<String> = emptyList(),
 ) {
     val startedAt get() = parseActivityInstant(start)
     val loggedExercises get() = exercises.filter { it.metrics.count > 0 }
-    val canRepeat get() = status != "active" && loggedExercises.isNotEmpty()
+    val performedExercises get() = exercises.filter { it.sets.any(WorkoutSet::done) }
+    val canRepeat get() = status != "active" && performedExercises.isNotEmpty()
     val completedSets get() = exercises.sumOf { it.sets.count(WorkoutSet::done) }
 
     fun elapsed(now: Instant): Long = if (intervals.isEmpty()) durationSeconds else intervals.sumOf {
         Duration.between(parseActivityInstant(it.start), it.end?.let(::parseActivityInstant) ?: now).seconds.coerceAtLeast(0)
     }
+}
+
+@Serializable
+internal data class WorkoutTemplate(
+    val id: String,
+    val name: String,
+    val version: Int,
+    val exercises: List<WorkoutExercise>,
+) {
+    fun plannedExercises(ids: List<String>): List<WorkoutExercise> {
+        val entries = ids.iterator()
+        return exercises.map { exercise ->
+            WorkoutExercise(exercise.id, sets = exercise.sets.map { set ->
+                set.copy(id = entries.next(), done = false, completed = null)
+            })
+        }
+    }
+}
+
+internal fun Workout.templateExercises() = performedExercises.map { exercise ->
+    WorkoutExercise(exercise.id, sets = exercise.sets.filter(WorkoutSet::done).map { set ->
+        set.copy(id = "", notes = "", completed = null, done = false)
+    })
 }
 
 @Serializable

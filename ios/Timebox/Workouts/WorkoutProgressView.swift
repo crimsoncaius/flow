@@ -1,9 +1,47 @@
 import Charts
 import SwiftUI
+import TimeboxCore
+
+struct PerformedExerciseDay: Identifiable {
+    let date: Date
+    let workout: WorkoutSession
+    let exercise: WorkoutExercise
+    var id: String { "\(workout.id)/\(date.timeIntervalSinceReferenceDate)" }
+}
+
+extension WorkoutSnapshot {
+    func performedExerciseDays(_ exerciseID: String) -> [PerformedExerciseDay] {
+        workouts.flatMap { workout -> [PerformedExerciseDay] in
+            guard let exercise = workout.exercises.first(where: { $0.id == exerciseID }) else { return [] }
+            let intervals = workout.fields["intervals"].array.compactMap { row -> (Date, Date?)? in
+                guard let start = TrackingTime.parse(row["start"]) else { return nil }
+                return (start, TrackingTime.parse(row["end"]))
+            }
+            let groups = Dictionary(grouping: exercise.sets.filter(\.done)) { set in
+                // A backfill or late correction can carry a timestamp outside the recorded workout.
+                if let completed = TrackingTime.parse(set.fields["completed"]),
+                   intervals.contains(where: { start, end in completed >= start && completed <= (end ?? .distantFuture) }) {
+                    return calendar.startOfDay(for: completed)
+                }
+                return calendar.startOfDay(for: workout.date)
+            }
+            return groups.map { date, sets in
+                var fields = exercise.fields
+                fields["sets"] = .array(sets.map(\.fields))
+                return PerformedExerciseDay(date: date, workout: workout, exercise: WorkoutExercise(fields: fields))
+            }
+        }.sorted { ($0.date, $0.workout.date, $0.workout.id) > ($1.date, $1.workout.date, $1.workout.id) }
+    }
+}
 
 struct WorkoutProgressView: View {
+    private enum Page: String, CaseIterable { case history = "History", progress = "Progress" }
+
     let store: WorkoutStore
     let exercise: String
+    @State private var page = Page.history
+    @State private var historyMonth = Date.now
+    @State private var historyDate: Date?
     @State private var period = 3
     @State private var chosenMetric: WorkoutChartMetric?
     @State private var weight: Double?
@@ -42,10 +80,117 @@ struct WorkoutProgressView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            Picker("Exercise details", selection: $page) {
+                ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).padding(.horizontal, 16).padding(.vertical, 8)
+            switch page {
+            case .history: List { history }
+            case .progress: List { progress }
+            }
+        }
+        .environment(\.calendar, snapshot.calendar)
+        .environment(\.timeZone, snapshot.calendar.timeZone)
+        .navigationTitle(definition.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .onChange(of: period) { resetChartSelection() }
+        .onChange(of: metric) { resetChartSelection() }
+        .onChange(of: weight) { resetChartSelection() }
+    }
+
+    @ViewBuilder private var history: some View {
+        let calendar = dates.calendar
+        let entries = snapshot.performedExerciseDays(exercise)
+        let trainingDays = Set(entries.map(\.date))
+        let daysThisMonth = trainingDays.filter { calendar.isDate($0, equalTo: .now, toGranularity: .month) }.count
+        let last = entries.first?.date
+        let monthEntries = entries.filter { calendar.isDate($0.date, equalTo: historyMonth, toGranularity: .month) }
+        let visible = historyDate.map { date in monthEntries.filter { $0.date == date } } ?? monthEntries
+        Section {
+            LabeledContent("Last performed", value: last.map { dates.format($0, .dateTime.day().month().year()) } ?? "–")
+            LabeledContent("This month", value: daysThisMonth == 1 ? "1 day" : "\(daysThisMonth) days")
+            if let last, !calendar.isDate(last, equalTo: historyMonth, toGranularity: .month) {
+                Button("Show last performed") {
+                    historyMonth = last
+                    historyDate = last
+                }
+            }
+        }
+        Section {
+            HStack {
+                monthButton(-1, name: "Previous month", icon: "chevron.left")
+                Text(dates.format(historyMonth, .dateTime.month(.wide).year()))
+                    .font(.headline).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+                monthButton(1, name: "Next month", icon: "chevron.right")
+                    .disabled(calendar.compare(historyMonth, to: .now, toGranularity: .month) != .orderedAscending)
+            }
+            WorkoutCalendar(dates: dates, days: dates.month(containing: historyMonth), recorded: Array(trainingDays),
+                            selected: historyDate, month: historyMonth, recordedLabel: "Exercise performed") { date in
+                historyDate = historyDate == date ? nil : date
+            }
+        }
+        Section {
+            if visible.isEmpty {
+                Text(entries.isEmpty ? "No sets recorded for this exercise yet." :
+                        historyDate == nil ? "No sets recorded this month." : "No sets recorded on this day.")
+                    .foregroundStyle(Color.muted)
+            }
+            ForEach(visible) { entry in
+                NavigationLink {
+                    WorkoutLinkedDetail(session: entry.workout.id, store: store)
+                } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(entry.workout.name + (entry.workout.partial ? " · Partial" : "")).font(.subheadline.weight(.medium))
+                        let day = dates.format(entry.date, .dateTime.weekday(.abbreviated).day().month().year())
+                        let time = calendar.isDate(entry.date, inSameDayAs: entry.workout.date)
+                            ? " · " + dates.format(entry.workout.date, .dateTime.hour().minute()) : ""
+                        Text(day + time).font(.caption).foregroundStyle(Color.muted)
+                        if let best = entry.exercise.topSet(in: definition.mode, unit: snapshot.unit) {
+                            Text("Best set · \(best.measurement(for: definition.mode, compact: true))")
+                                .font(.subheadline).foregroundStyle(Color.actual)
+                        }
+                        ForEach(Array(entry.exercise.sets.enumerated()), id: \.element.id) { index, set in
+                            let measurements = set.measurement(for: definition.mode)
+                            let kind = set.fields["kind"].string ?? "working"
+                            let details = [measurements, kind == "working" ? nil : kind, set.fields["notes"].string]
+                                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                            Text("Set \(index + 1) · \(details)").font(.caption).foregroundStyle(Color.muted)
+                        }
+                    }
+                }
+            }
+        } header: {
+            HStack {
+                Text(historyDate.map { dates.format($0, .dateTime.weekday(.abbreviated).day().month().year()) } ?? "Workouts this month")
+                    .accessibilityAddTraits(.isHeader)
+                if historyDate != nil {
+                    Spacer()
+                    Button("Show month") { historyDate = nil }.buttonStyle(.borderless)
+                }
+            }
+        }
+    }
+
+    private func monthButton(_ step: Int, name: String, icon: String) -> some View {
+        Button(name, systemImage: icon) {
+            if let next = dates.calendar.date(byAdding: .month, value: step, to: historyMonth) {
+                historyMonth = next
+                historyDate = nil
+            }
+        }
+        .labelStyle(.iconOnly).buttonStyle(.borderless)
+        .frame(minWidth: 44, minHeight: 44)
+    }
+
+    @ViewBuilder private var progress: some View {
         let weights = metric == .weightReps ? self.weights : []
         let selectedWeight = weight.flatMap { weights.contains($0) ? $0 : nil }
         let plotted = points(weight: selectedWeight ?? weights.first)
-        List {
+        Group {
             Section("Progress") {
                 Picker("Period", selection: $period) {
                     Text("1M").accessibilityLabel("1 month").tag(1)
@@ -79,7 +224,7 @@ struct WorkoutProgressView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(occurrence.exercise.records.joined(separator: " · ")).foregroundStyle(Color.actual)
                                 WorkoutRow(session: occurrence.workout)
-                                Text(occurrence.exercise.sets.filter(\.done)
+                                Text(occurrence.exercise.workingSets
                                     .map { $0.measurement(for: definition.mode) }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(Color.muted)
                             }
@@ -87,32 +232,7 @@ struct WorkoutProgressView: View {
                     }
                 }
             }
-            Section("Exercise history") {
-                if occurrences.isEmpty {
-                    Text("No finished workouts with working sets in this period.").foregroundStyle(Color.muted)
-                }
-                ForEach(occurrences) { occurrence in
-                    NavigationLink {
-                        WorkoutLinkedDetail(session: occurrence.workout.id, store: store)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            WorkoutRow(session: occurrence.workout)
-                            ForEach(occurrence.exercise.sets) {
-                                Text($0.measurement(for: definition.mode)).font(.caption).foregroundStyle(Color.muted)
-                            }
-                        }
-                    }
-                }
-            }
         }
-        .environment(\.calendar, snapshot.calendar)
-        .environment(\.timeZone, snapshot.calendar.timeZone)
-        .navigationTitle(definition.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .onChange(of: period) { resetChartSelection() }
-        .onChange(of: metric) { resetChartSelection() }
-        .onChange(of: weight) { resetChartSelection() }
     }
 
     private func resetChartSelection() {
@@ -287,8 +407,8 @@ struct WorkoutComparisonView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Done") { dismiss() } }
         .onAppear {
-            let name = snapshot.workout(session)?.name
-            other = (candidates.first { $0.name == name } ?? candidates.first)?.id
+            let group = snapshot.workout(session)?.repeatGroup
+            other = (candidates.first { $0.repeatGroup == group } ?? candidates.first)?.id
         }
         .onChange(of: other) { focus = nil }
     }

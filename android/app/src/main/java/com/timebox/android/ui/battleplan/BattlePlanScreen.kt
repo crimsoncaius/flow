@@ -59,6 +59,9 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.activity.compose.BackHandler
+import com.timebox.android.ui.components.LocalScreenBack
+import com.timebox.android.ui.components.TimeboxTopBar
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -160,31 +163,41 @@ internal fun BattlePlanScreen(
         var projectOrderOpen by remember { mutableStateOf(false) }
         if (projectOrderOpen) ProjectOrderDialog(state.projects, state.projectOrderSaving, state.error, projectActions.reorder) { projectOrderOpen = false }
         val colors = TimeboxTheme.colors
-        when {
-            state.loading -> LoadingState()
-            state.error != null && state.tasks.isEmpty() -> ErrorState(state.error, onRetry)
-            else -> Column(Modifier.fillMaxSize()) {
-                syncNotice()
-                if (state.collection == TaskCollection.Active) {
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                        MobileKanbanBoard(
-                            state = state,
-                            filterActions = filterActions,
-                            taskActions = taskActions,
-                            projectActions = projectActions,
-                            removalActions = removalActions,
-                            onShowComposer = composerActions.show,
-                            onOpenRecurring = onOpenRecurring,
+        Column(Modifier.fillMaxSize()) {
+            if (state.collection == TaskCollection.Active) {
+                TimeboxTopBar("Tasks", compact = true)
+            } else {
+                val backToBoard = { filterActions.selectCollection(TaskCollection.Active) }
+                BackHandler(onBack = backToBoard)
+                androidx.compose.runtime.CompositionLocalProvider(LocalScreenBack provides backToBoard) {
+                    TimeboxTopBar(if (state.collection == TaskCollection.Archived) "Archive" else "Trash", compact = true)
+                }
+            }
+            when {
+                state.loading -> LoadingState()
+                state.error != null && state.tasks.isEmpty() -> ErrorState(state.error, onRetry)
+                else -> Column(Modifier.fillMaxSize()) {
+                    syncNotice()
+                    if (state.collection == TaskCollection.Active) {
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            MobileKanbanBoard(
+                                state = state,
+                                filterActions = filterActions,
+                                taskActions = taskActions,
+                                projectActions = projectActions,
+                                removalActions = removalActions,
+                                onShowComposer = composerActions.show,
+                                onOpenRecurring = onOpenRecurring,
+                            )
+                        }
+                    } else {
+                        UtilityTaskList(
+                            state,
+                            removalActions.restoreArchived,
+                            removalActions.restoreTrashed,
+                            removalActions.requestPermanentDelete,
                         )
                     }
-                } else {
-                    UtilityTaskList(
-                        state,
-                        onBackToBoard = { filterActions.selectCollection(TaskCollection.Active) },
-                        removalActions.restoreArchived,
-                        removalActions.restoreTrashed,
-                        removalActions.requestPermanentDelete,
-                    )
                 }
             }
         }
@@ -1125,20 +1138,11 @@ private fun MobileTaskDragPreview(
 @Composable
 private fun UtilityTaskList(
     state: BattlePlanUiState,
-    onBackToBoard: () -> Unit,
     onRestoreArchived: (BattleTask) -> Unit,
     onRestoreTrashed: (BattleTask) -> Unit,
     onPermanentDelete: (BattleTask) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBackToBoard) { Text("← Board") }
-            Text(
-                if (state.collection == TaskCollection.Archived) "Archive" else "Trash",
-                style = TimeboxTheme.type.sectionTitle,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
         var search by remember(state.collection) { mutableStateOf("") }
         OutlinedTextField(
             value = search, onValueChange = { search = it }, singleLine = true,

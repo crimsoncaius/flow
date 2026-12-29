@@ -90,6 +90,8 @@ class WorkoutStoreTest {
         time = firstDay.plusSeconds(120)
         store.enqueue("log", sets(workout, "bench", "70", 10, 9, 8))
         store.enqueue("log", sets(workout, "press", "20", 10, 9))
+        store.rest("press")
+        assertNotNull(store.state.value.rest)
         time = firstDay.plusSeconds(600)
         store.enqueue("finish", buildJsonObject { put("workout", workout) })
 
@@ -97,6 +99,7 @@ class WorkoutStoreTest {
         assertTrue(reopened.hasPendingChanges())
         reopened.refresh()
         val offline = reopened.state.value
+        assertNull(offline.rest)
         assertEquals(5, offline.pending)
         assertTrue(offline.offline)
         assertEquals("finished", offline.snapshot!!.workouts.getValue(workout).status)
@@ -240,6 +243,73 @@ class WorkoutStoreTest {
         assertEquals(1, store.state.value.pending)
         assertNotNull(store.state.value.issue)
         assertEquals(externallyChanged, service.snapshot.workouts[target.id])
+    }
+
+    @Test fun uncheckingOfflineKeepsSetValuesAndOnlyCancelsItsOwnRest() = runTest {
+        val service = WorkoutService()
+        service.snapshot = initial.copy(settings = initial.settings.copy(autoRest = true))
+        val storage = JournalStorage()
+        fun open() = WorkoutStore(service::read, service::post, storage, now = { firstDay })
+        val store = open()
+        store.refresh()
+        service.online = false
+        val workout = store.enqueue("start", buildJsonObject { put("name", "Push"); put("expected_current", JsonNull) })!!
+        store.enqueue("add", buildJsonObject { put("workout", workout); put("exercise", "bench") })
+        store.enqueue("log", sets(workout, "bench", "70", 10, 9, 8), autoRest = "bench")
+        val logged = store.state.value.snapshot!!.active!!.exercises.single().sets
+        suspend fun uncheck(set: WorkoutSet) {
+            store.enqueue("edit", buildJsonObject {
+                put("workout", workout)
+                put("exercise", "bench")
+                put("set_id", set.id)
+                put("expected_set", workoutJson.encodeToJsonElement(WorkoutSet.serializer(), set))
+                put("sets", JsonArray(listOf(set.copy(done = false).payload())))
+            })
+        }
+        uncheck(logged[1])
+        assertEquals(logged.last().id, store.state.value.rest?.setId)
+        uncheck(logged.last())
+        assertNull(store.state.value.rest)
+        val reopened = open()
+        reopened.refresh()
+        val exercise = reopened.state.value.snapshot!!.active!!.exercises.single()
+        assertEquals(logged.mapIndexed { index, set ->
+            if (index == 0) set else set.copy(done = false, completed = null)
+        }, exercise.sets)
+        assertEquals(1, exercise.metrics.count)
+    }
+
+    @Test fun deletingASingleSetOfflineKeepsItsNeighborsAndOnlyCancelsItsOwnRest() = runTest {
+        val service = WorkoutService()
+        service.snapshot = initial.copy(settings = initial.settings.copy(autoRest = true))
+        val storage = JournalStorage()
+        fun open() = WorkoutStore(service::read, service::post, storage, now = { firstDay })
+        val store = open()
+        store.refresh()
+        service.online = false
+        val workout = store.enqueue("start", buildJsonObject { put("name", "Push"); put("expected_current", JsonNull) })!!
+        store.enqueue("add", buildJsonObject { put("workout", workout); put("exercise", "bench") })
+        store.enqueue("log", sets(workout, "bench", "70", 10, 9, 8), autoRest = "bench")
+        val logged = store.state.value.snapshot!!.active!!.exercises.single().sets
+        suspend fun remove(set: WorkoutSet) {
+            store.enqueue("delete", buildJsonObject {
+                put("workout", workout)
+                put("exercise", "bench")
+                put("set_id", set.id)
+                put("expected_set", workoutJson.encodeToJsonElement(WorkoutSet.serializer(), set))
+            })
+        }
+        remove(logged[1])
+        assertEquals(logged.last().id, store.state.value.rest?.setId)
+        val reopened = open()
+        reopened.refresh()
+        assertEquals(listOf(logged.first(), logged.last()), reopened.state.value.snapshot!!.active!!.exercises.single().sets)
+        remove(logged.last())
+        assertNull(store.state.value.rest)
+        store.rest("bench")
+        remove(logged.first())
+        assertNotNull(store.state.value.rest)
+        assertTrue(store.state.value.snapshot!!.active!!.exercises.single().sets.isEmpty())
     }
 
     @Test fun autoRestRetainsOriginalDeadlineAcrossRestartAndCanBeAdjustedOrSkipped() = runTest {

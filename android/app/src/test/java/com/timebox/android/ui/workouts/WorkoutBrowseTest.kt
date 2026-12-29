@@ -40,7 +40,7 @@ class WorkoutBrowseTest {
 
         assertEquals(listOf("second", "first"), snapshot.exerciseHistory("bench").map { it.first.id })
         assertEquals("70", snapshot.exerciseHistory("bench").first().second.sets.single().weight)
-        assertFalse(warmUpOnly.canRepeat)
+        assertTrue(warmUpOnly.canRepeat)
         assertFalse(active.canRepeat)
         assertTrue(firstBench.canRepeat)
     }
