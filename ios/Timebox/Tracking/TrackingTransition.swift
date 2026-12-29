@@ -33,7 +33,6 @@ struct TrackingTransitionTimeline: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var window: TrackingTransitionWindow
     @State private var showingTime = false
-    @State private var showingHelp = false
     @State private var blocks: [Block] = []
     @State private var dragY: CGFloat?
     @GestureState private var dragging = false
@@ -89,19 +88,7 @@ struct TrackingTransitionTimeline: View {
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
                 : AnyLayout(HStackLayout(spacing: 0))
             layout {
-                HStack(spacing: 2) {
-                    Text(question).fixedSize(horizontal: false, vertical: true)
-                    Button { showingHelp = true } label: {
-                        Image(systemName: "info.circle").font(.system(size: 19))
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .foregroundStyle(Color.muted).accessibilityLabel("Choosing a time")
-                    .popover(isPresented: $showingHelp) {
-                        Text("Tap the timeline or drag the line to a nearby block boundary. Hold the line near an edge to scroll. Tap the time to set an exact date and time.")
-                            .font(.timeboxBody(13.5)).padding().frame(maxWidth: 310)
-                            .presentationCompactAdaptation(.popover)
-                    }
-                }
+                Text(question).fixedSize(horizontal: false, vertical: true)
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 2) }
                 Button {
                     showingTime = true

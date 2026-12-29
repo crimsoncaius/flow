@@ -6,7 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
@@ -90,7 +90,7 @@ internal fun GoogleCalendarSettings(
             } else Icon(
                 when {
                     loadError != null -> Icons.Outlined.CloudOff
-                    syncError != null || !configured -> Icons.Outlined.Info
+                    syncError != null || !configured -> Icons.Outlined.Warning
                     connected -> Icons.Outlined.CheckCircle
                     else -> Icons.Outlined.Event
                 }, contentDescription = null, tint = if (loadError != null || syncError != null) colors.error else colors.onVariant,

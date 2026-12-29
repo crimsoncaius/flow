@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.timebox.android.ui.components.ContextualHelp
 import com.timebox.android.data.TaskType
 import com.timebox.android.data.parseActivityInstant
 import com.timebox.android.data.remote.ActualBlockDto
@@ -98,11 +97,7 @@ internal fun SwitchActivityTimeline(
                 starting -> "When did this start?"
                 else -> "When did this change happen?"
             }
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(question, Modifier.weight(1f, fill = false), style = type.label, color = colors.on)
-                if (stopping) ContextualHelp("Stop time", "Drag the line or tap a time. Nearby block boundaries snap into place.")
-                else ContextualHelp(if (starting) "Start time" else "Change time", "Drag the line. Hold near an edge to keep scrolling.")
-            }
+            Text(question, Modifier.weight(1f), style = type.label, color = colors.on)
             Text(if (selected == now) "Now · $label" else label, style = type.button, color = colors.actual)
         }
         HorizontalDivider(color = colors.hairline)

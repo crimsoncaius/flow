@@ -66,9 +66,7 @@ class GoogleCalendarSettingsTest {
         compose.onNodeWithText("Home").performScrollTo().performClick()
         compose.onNodeWithText("Home").assertIsOn()
         compose.onNodeWithText("Hold and drag", substring = true).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Help: Calendar priority").performScrollTo().performClick()
-        compose.onNodeWithText("Hold and drag", substring = true).assertExists()
-        com.timebox.android.ui.components.dismissContextualHelp(compose)
+        compose.onNodeWithContentDescription("Help: Calendar priority").assertDoesNotExist()
         compose.onNodeWithText("Home").performScrollTo().assertIsOn()
         compose.runOnIdle { assertEquals(0, reviews); offline = true }
         compose.onNodeWithText("Home").performScrollTo().assertIsOn().assertIsNotEnabled()

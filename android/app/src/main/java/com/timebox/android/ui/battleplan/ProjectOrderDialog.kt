@@ -1,6 +1,5 @@
 package com.timebox.android.ui.battleplan
 
-import com.timebox.android.ui.components.ContextualHelp
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -46,7 +45,7 @@ internal fun ProjectOrderDialog(
     }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Row(verticalAlignment = Alignment.CenterVertically) { Text("Reorder projects", Modifier.weight(1f)); ContextualHelp("Project order", "Hold a drag handle to move a project, or use the arrows.") } },
+        title = { Text("Reorder projects") },
         text = {
             Column {
                 if (saving) Text("Saving project order…")

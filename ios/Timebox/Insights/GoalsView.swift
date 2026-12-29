@@ -433,7 +433,6 @@ private struct GoalEditor: View {
         }
     }
     @State private var field: Field?
-    @State private var showingHelp = false
     private var cadence: String { interval == 1 ? "every \(unit)" : "every \(interval) \(unit)s" }
     private var duration: String { target.map { InsightLabel.target(.int($0)) } ?? "Set duration" }
     private var startLabel: String { dates.label(start, "d MMM yyyy") }
@@ -472,15 +471,6 @@ private struct GoalEditor: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { if dirty { discard = true } else { dismiss() } }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showingHelp = true } label: { Image(systemName: "info.circle") }
-                    .accessibilityLabel("Help: Goal progress")
-                    .popover(isPresented: $showingHelp) {
-                        Text("Actual Blocks in this Task Type and its descendants count, including existing recorded time. Extra time does not carry forward.")
-                            .font(.timeboxBody(13.5)).padding(16).frame(maxWidth: 300)
-                            .presentationCompactAdaptation(.popover)
-                    }
             }
         }
         .disabled(saving)

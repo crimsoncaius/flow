@@ -34,7 +34,6 @@ struct ContributingDaysView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
-    @State private var showingHelp = false
     @State private var showingSaved = false
     @State private var clearedHighlight = false
 
@@ -50,24 +49,8 @@ struct ContributingDaysView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     calendar
                     InsightStatus(report: report, planner: planner, retry: load)
-                    Button { showingHelp = true } label: {
-                        Image(systemName: "info.circle")
-                            .font(.system(size: 21)).foregroundStyle(Color.muted)
-                            .frame(width: 48, height: 48).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("Help: Contributing days")
-                    .padding(.top, 20)
-                    .popover(isPresented: $showingHelp) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Contributing days").font(.timeboxBody(13.5, weight: .medium)).foregroundStyle(Color.ink)
-                            Text("A dot means time was recorded. Tap any date to open Day.")
-                                .font(.timeboxBody(13.5)).foregroundStyle(Color.muted)
-                            Button(listTitle) { showingHelp = false; showingSaved = true }
-                                .frame(minHeight: 44)
-                        }
-                        .frame(idealWidth: 258, maxWidth: 288).padding(16)
-                        .presentationCompactAdaptation(.popover)
-                    }
+                    Button(listTitle) { showingSaved = true }
+                        .frame(minHeight: 48).padding(.top, 20)
                 }
                 .padding(.horizontal, 12)
             }

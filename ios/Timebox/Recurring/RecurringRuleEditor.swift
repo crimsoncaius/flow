@@ -46,7 +46,6 @@ struct RecurringRuleEditor: View {
     @Binding private var saved: RecurringDraft
     @State private var draft: RecurringDraft
     @State private var discarding = false
-    @State private var showingOverdueHelp = false
     @State private var dateTarget: DateTarget?
     let planningOnly: Bool
     let creating: Bool
@@ -239,22 +238,7 @@ struct RecurringRuleEditor: View {
             Stepper("Cycles · \(draft.cycles)", value: $draft.cycles, in: 1...10_000)
         }
         if !draft.quota {
-            HStack(spacing: 0) {
-                Text("Keep unfinished occurrences overdue")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityHidden(true)
-                Button { showingOverdueHelp = true } label: {
-                    Image(systemName: "info.circle").font(.system(size: 18)).foregroundStyle(Color.muted)
-                        .frame(width: 44, height: 44).contentShape(Circle())
-                }
-                .accessibilityLabel("About unfinished occurrences")
-                .popover(isPresented: $showingOverdueHelp) {
-                    Text("After each period, unfinished tasks leave current work unless you keep them overdue or link them to a future Planned Block.")
-                        .font(.timeboxBody(13.5)).padding(16).frame(maxWidth: 300)
-                        .presentationCompactAdaptation(.popover)
-                }
-                Toggle("Keep unfinished occurrences overdue", isOn: $draft.keepOverdue).labelsHidden()
-            }
+            Toggle("Keep unfinished occurrences overdue", isOn: $draft.keepOverdue)
         }
     }
 

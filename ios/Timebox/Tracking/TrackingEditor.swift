@@ -211,7 +211,6 @@ struct TrackingEditor: View {
         }
     }
 
-    @State private var showRecordingHelp = false
     @State private var expanded = false
     @State private var contentHeight: CGFloat = 584
     @State private var footerHeight: CGFloat = 76
@@ -570,21 +569,6 @@ struct TrackingEditor: View {
 
     private var recordingDetails: some View {
         HStack(spacing: 8) {
-            Button { showRecordingHelp = true } label: {
-                Label("Recording time", systemImage: "info.circle")
-                    .labelStyle(.iconOnly).font(.system(size: 19))
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .foregroundStyle(Color.muted)
-            .popover(isPresented: $showRecordingHelp) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Recording time").font(.timeboxBody(13.5, weight: .medium))
-                    Text("Recording time does not change Task Completion.")
-                    Text("Reporting Time Zone · \(store.timeZone.identifier)")
-                }
-                .font(.timeboxBody(12)).foregroundStyle(Color.ink)
-                .padding(16).frame(maxWidth: 300).presentationCompactAdaptation(.popover)
-            }
             if !selected["planned_block_id"].isNull && !planning {
                 Text("Counts toward the selected Planned Block.")
                     .font(.timeboxBody(12)).foregroundStyle(Color.muted)

@@ -37,7 +37,6 @@ import com.timebox.android.data.Day
 import com.timebox.android.data.Lane
 import com.timebox.android.data.TaskType
 import com.timebox.android.data.TimeBlock
-import com.timebox.android.ui.components.ContextualHelp
 import com.timebox.android.ui.components.CardLink
 import com.timebox.android.ui.components.LinkedTaskRow
 import com.timebox.android.ui.components.RelatedCard
@@ -140,7 +139,6 @@ fun BlockSheet(
                 ) { start, end ->
                     onChangeTimes(block.id, start, end)
                 }
-                ContextualHelp("Adjust block time", "Drag the block on the timeline to move it, or pull its grooves to resize.")
             } else {
                 GoogleEventMove(block, ZoneId.of(state.sheetDay?.timezone ?: "UTC"), !state.saving && allowComplete,
                     onOpenGoogleSettings, onGoogleMoveChanged)
@@ -359,7 +357,6 @@ private fun PlannedRecordingCards(
                 title = label?.range ?: "${hhmm(linked.startMinute)} – ${hhmm(linked.endMinute)}",
             ) {
                 CardLink("Open actual", Lane.Actual, { onOpenActual(linked.id) })
-                ContextualHelp("Plan notes", "A recording starts with a copy of this note. Later edits stay with each block.")
             }
         }
         PlannedRecordingKind.Override -> {

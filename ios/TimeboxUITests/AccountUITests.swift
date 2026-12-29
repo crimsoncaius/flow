@@ -642,6 +642,7 @@ final class AccountUITests: XCTestCase {
                 tap("goal-task-type")
                 let search = app.textFields["task-type-search"]
                 XCTAssertTrue(search.waitForExistence(timeout: 5))
+                XCTAssertFalse(app.buttons["Help: Task Type Paths"].exists)
                 let initial = search.frame
                 app.collectionViews["task-type-results"].swipeDown()
                 XCTAssertEqual(search.frame.minY, initial.minY, accuracy: 1)

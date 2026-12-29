@@ -11,7 +11,6 @@ struct TrackingFocus: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var showingOptions = false
-    @State private var wakeHelp = false
     @State private var nextPanel: TrackingPanel?
 
     var body: some View {
@@ -134,22 +133,9 @@ struct TrackingFocus: View {
                     .accessibilityLabel("Activity actions")
                     .disabled(!store.ready)
                 }
-                HStack(spacing: 8) {
-                    Text("Keep display awake in Focus").frame(maxWidth: .infinity, alignment: .leading)
-                    Button { wakeHelp = true } label: {
-                        Image(systemName: "info.circle").font(.system(size: 19)).frame(width: 44, height: 44)
-                            .foregroundStyle(Color.muted)
-                    }
-                    .accessibilityLabel("About keeping the display awake")
-                    .popover(isPresented: $wakeHelp) {
-                        Text("The display stays awake while Focus is active. You can still lock your iPhone.")
-                            .font(.timeboxBody(13.5)).padding(16).frame(maxWidth: 280)
-                            .presentationCompactAdaptation(.popover)
-                    }
-                    Toggle("Keep display awake in Focus", isOn: Binding(
-                        get: { store.keepAwake }, set: { store.configureFocus(wake: $0) }
-                    )).labelsHidden().tint(Color.planned)
-                }
+                Toggle("Keep display awake in Focus", isOn: Binding(
+                    get: { store.keepAwake }, set: { store.configureFocus(wake: $0) }
+                )).tint(Color.planned)
                 .padding(14).frame(minHeight: 76).background(Color.field, in: RoundedRectangle(cornerRadius: 14))
                 Button("Done") { showingOptions = false }
                     .frame(maxWidth: .infinity, minHeight: 48).foregroundStyle(Color.muted)

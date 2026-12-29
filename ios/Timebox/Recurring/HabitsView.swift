@@ -197,7 +197,6 @@ struct HabitsView: View {
     }
 
     @Environment(\.dynamicTypeSize) private var textSize
-    @State private var help = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -253,21 +252,6 @@ struct HabitsView: View {
         } message: { Text(model.message ?? "") }
     }
 
-    private var recordingHelp: some View {
-        Button("Record habits", systemImage: "info.circle") { help = true }
-            .labelStyle(.iconOnly).font(.system(size: 20))
-            .foregroundStyle(Color.muted).frame(width: 48, height: 48)
-            .popover(isPresented: $help) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Record habits").font(.timeboxBody(13.5, weight: .medium))
-                    Text("Tap a day to record it. To remove a session, press and hold the day.")
-                        .font(.timeboxBody(13.5)).foregroundStyle(Color.muted)
-                }
-                .padding(16).frame(maxWidth: 290)
-                .presentationCompactAdaptation(.popover)
-            }
-    }
-
     @ViewBuilder private func week(_ first: Date, stacked: Bool) -> some View {
         let habits = rows
         if habits.isEmpty && first == current {
@@ -289,7 +273,6 @@ struct HabitsView: View {
                 VStack(alignment: .leading, spacing: 0) { addButtons(empty: false) }
                     .padding(.top, 16)
             } header: {
-                if stacked { recordingHelp }
                 dates(first, stacked: stacked)
             }
         }
@@ -359,7 +342,7 @@ struct HabitsView: View {
 
     private func dates(_ first: Date, stacked: Bool) -> some View {
         HStack(alignment: .center, spacing: 3) {
-            if !stacked { recordingHelp.frame(width: Self.titleWidth, alignment: .leading) }
+            if !stacked { Spacer().frame(width: Self.titleWidth) }
             ForEach(axis.week(first), id: \.self) { date in
                 let today = axis.clock.dateKey(for: date) == read.value["today"].string
                 VStack(spacing: 1) {

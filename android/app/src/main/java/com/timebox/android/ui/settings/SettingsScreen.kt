@@ -5,7 +5,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Icon
 import com.timebox.android.ui.LocalAccountPlanner
-import com.timebox.android.ui.components.ContextualHelp
 import com.timebox.android.ui.components.LocalNavigationDockInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -197,7 +196,7 @@ fun SettingsScreen(
             }
         }
 
-        if (page == SettingsPage.Calendar) SettingsGroup(title = "Google Calendar", scope = "All devices", help = "Calendar access is separate from Google sign-in. Bring commitments into your plan without changing Google events.") {
+        if (page == SettingsPage.Calendar) SettingsGroup(title = "Google Calendar", scope = "All devices") {
             com.timebox.android.ui.calendar.GoogleCalendarPanel()
         }
 
@@ -216,7 +215,6 @@ fun SettingsScreen(
             SettingsGroup(
                 title = "Reminders",
                 scope = "This device",
-                help = "Delivery may be delayed by battery restrictions.",
                 description = if (notificationsAllowed) {
                     null
                 } else {
@@ -253,7 +251,6 @@ fun SettingsScreen(
         if (page == SettingsPage.Voice) SettingsGroup(title = "Quick Tracking & voice", scope = if (onSignOut == null) "This device" else "This session") {
             val context = LocalContext.current
             SettingRow(title = "Voice entry points") {
-                ContextualHelp("Voice entry points", "Use the Quick Settings tile or default digital assistant to start Quick Tracking.")
                 TextButton(onClick = {
                     context.startActivity(android.content.Intent(context, com.timebox.android.quicktracking.QuickTrackingActivity::class.java).putExtra("setup", true).putExtra("source", "app"))
                 }) { Text("Set up") }
@@ -289,7 +286,6 @@ fun SettingsScreen(
             SettingsGroup(
                 title = "Advanced",
                 scope = "This device",
-                help = "Set the Flow server address for this device. An API key is required only when your server uses authenticated access.",
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp),
@@ -336,7 +332,6 @@ internal fun SettingsGroup(
     title: String,
     scope: String,
     description: String? = null,
-    help: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = TimeboxTheme.colors
@@ -348,11 +343,8 @@ internal fun SettingsGroup(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = TimeboxTheme.type.sectionTitle, color = colors.on,
-                        modifier = Modifier.weight(1f).semantics { heading() })
-                    help?.let { ContextualHelp(title, it) }
-                }
+                Text(title, style = TimeboxTheme.type.sectionTitle, color = colors.on,
+                    modifier = Modifier.semantics { heading() })
                 if (description != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(description, style = TimeboxTheme.type.bodySmall, color = colors.onVariant)

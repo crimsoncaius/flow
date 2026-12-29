@@ -136,7 +136,6 @@ struct TaskTypeField: View {
     var recommendationEnabled = true
     @State private var preview: JSON = .null
     @State private var identifying = false
-    @State private var showingPathHelp = false
     @GestureState private var pull: CGFloat = 0
     @State private var picking = false
     @State private var query = ""
@@ -241,29 +240,17 @@ struct TaskTypeField: View {
                     if value.translation.height > 64 { picking = false }
                 })
             HStack {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(choices.isEmpty ? "Name this type, e.g. coding/ai" : "Search or create a type", text: $query)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .accessibilityIdentifier("task-type-search")
-                    if !query.isEmpty {
-                        Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
-                            .labelStyle(.iconOnly)
-                    }
-                }
-                .padding(12)
-                .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.outlineVariant) }
-                Button { showingPathHelp = true } label: {
-                    Image(systemName: "info.circle").font(.title3).frame(width: 44, height: 44)
-                }
-                .foregroundStyle(Color.muted)
-                .accessibilityLabel("Help: Task Type Paths")
-                .popover(isPresented: $showingPathHelp) {
-                    Text("Use / to nest a Task Type Path, such as coding/ai. Creating a nested path also creates any missing parent Task Types.")
-                        .font(.timeboxBody(13.5)).padding(16).frame(maxWidth: 300)
-                        .presentationCompactAdaptation(.popover)
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(choices.isEmpty ? "Name this type, e.g. coding/ai" : "Search or create a type", text: $query)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityIdentifier("task-type-search")
+                if !query.isEmpty {
+                    Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
+                        .labelStyle(.iconOnly)
                 }
             }
+            .padding(12)
+            .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.outlineVariant) }
             results
             Button("Done") { picking = false }
                 .buttonStyle(TimeboxPrimaryButton(height: 44, fullWidth: true))

@@ -1,6 +1,5 @@
 package com.timebox.android.quicktracking
 
-import com.timebox.android.ui.components.ContextualHelp
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.StatusBarManager
@@ -224,10 +223,11 @@ class QuickTrackingActivity : ComponentActivity() {
                             Text(if (assistantAssigned) "Flow is your default digital assistant." else "Flow is not your default digital assistant.")
                             Button(onClick = ::chooseAssistant) { Text(if (assistantAssigned) "Assistant settings" else "Choose default assistant") }
                             Button(onClick = ::addTile) { Text("Add Quick Settings tile") }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Assistant setup", modifier = Modifier.weight(1f))
-                                ContextualHelp("Assistant setup", "Choose Flow as your default digital assistant to use the system assistant gesture.\n\nOn Samsung: Settings → Apps → Choose default apps → Digital assistant app → Flow. Then Advanced features → Side button → Long press → Digital assistant. Availability and menu names depend on your model and One UI version.\n\nOn gesture navigation, enable the device’s assistant gesture. A button assigned to Bixby or the power menu will not open Flow.")
+                            var showSetup by remember { mutableStateOf(false) }
+                            TextButton(onClick = { showSetup = !showSetup }) {
+                                Text(if (showSetup) "Hide setup instructions" else "How to set up your assistant")
                             }
+                            if (showSetup) Text("Choose Flow as your default digital assistant to use the system assistant gesture.\n\nOn Samsung: Settings → Apps → Choose default apps → Digital assistant app → Flow. Then Advanced features → Side button → Long press → Digital assistant. Availability and menu names depend on your model and One UI version.\n\nOn gesture navigation, enable the device’s assistant gesture. A button assigned to Bixby or the power menu will not open Flow.", style = TimeboxTheme.type.bodySmall)
                             speech.status?.let { Text(it) }
                             TextButton(onClick = {
                                 finish()

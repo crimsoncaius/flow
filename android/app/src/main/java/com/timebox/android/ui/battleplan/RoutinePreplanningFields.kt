@@ -1,6 +1,5 @@
 package com.timebox.android.ui.battleplan
 
-import com.timebox.android.ui.components.ContextualHelp
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.BasicTextField
@@ -69,7 +68,6 @@ internal fun RoutinePreplanningFields(state: RecurringEditorUiState, onChange: (
     fun updateSlot(index: Int, change: (RecurringPreplanningSlotDraft) -> RecurringPreplanningSlotDraft) {
         onChange(state.copy(preplanningSlots = state.preplanningSlots.mapIndexed { i, slot -> if (i == index) change(slot) else slot }))
     }
-    ContextualHelp("Pre-planning", "No pre-planning leaves each occurrence for you to plan. Ready to Plan adds it to the queue on its date without assigning a time. Planned time reserves a slot when it is free, within the seven-day horizon.")
     PreplanningDestinationChoices(choice) { destination ->
         onChange(state.copy(queuePreplanning = destination == PreplanningDestination.Queue,
             preplanningSlots = if (destination == PreplanningDestination.Time) state.preplanningSlots.ifEmpty {

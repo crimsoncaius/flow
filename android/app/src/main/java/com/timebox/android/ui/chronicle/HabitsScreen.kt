@@ -3,7 +3,6 @@ package com.timebox.android.ui.chronicle
 import com.timebox.android.ui.components.CenteredEmptyState
 import androidx.compose.material.icons.outlined.DoneAll
 import com.timebox.android.ui.components.LocalNavigationDockInset
-import com.timebox.android.ui.components.ContextualHelp
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -433,9 +432,7 @@ private fun WeekdayHeader(weekStart: LocalDate, today: LocalDate) {
     val colors = TimeboxTheme.colors
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(CELL_GAP),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(NAME_COLUMN_WIDTH - CELL_GAP)) {
-            ContextualHelp("Record habits", "Tap a day to record it. To remove a session, press and hold the day.")
-        }
+        Spacer(Modifier.width(NAME_COLUMN_WIDTH - CELL_GAP))
         (0L..6L).forEach { offset ->
             val date = weekStart.plusDays(offset)
             val isToday = date == today

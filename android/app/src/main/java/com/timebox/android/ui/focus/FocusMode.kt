@@ -1,6 +1,5 @@
 package com.timebox.android.ui.focus
 
-import com.timebox.android.ui.components.ContextualHelp
 import com.timebox.android.data.label
 import com.timebox.android.data.primaryIdentity
 import kotlinx.coroutines.launch
@@ -37,7 +36,6 @@ import com.timebox.android.ui.theme.TimeboxTheme
     com.timebox.android.ui.components.SettingRow(
         title = "Keep display awake in Focus",
     ) {
-        ContextualHelp("Keep display awake in Focus", "Battery policy applies; manual locking still works.")
         com.timebox.android.ui.components.TimeboxSwitch(checked = state.wake, onCheckedChange = controller::setWake, label = "Keep display awake in Focus")
     }
 }

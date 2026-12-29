@@ -91,9 +91,7 @@ class TimeGoalCreationTest {
         compose.onNodeWithText("Done").performScrollTo().performClick()
         compose.onNodeWithTag("goal-period").performClick()
         compose.onNodeWithText("Month", substring = false).performClick()
-        compose.onNodeWithContentDescription("Help: Goal periods").performClick()
-        compose.onNodeWithText("Weeks start Monday. Months follow the calendar.").assertIsDisplayed()
-        com.timebox.android.ui.components.dismissContextualHelp(compose)
+        compose.onNodeWithContentDescription("Help: Goal periods").assertDoesNotExist()
         compose.runOnIdle { assertFalse(dismissed); assertNull(saved) }
         compose.onNodeWithText("Done").performScrollTo().performClick()
         compose.onNodeWithText("Create Time Goal").assertIsEnabled().performClick()

@@ -1,6 +1,5 @@
 package com.timebox.android.ui.day
 
-import com.timebox.android.ui.components.ContextualHelp
 import com.timebox.android.ui.components.HelperText
 import com.timebox.android.ui.elapsedDuration
 
@@ -195,7 +194,6 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
             onCreate = createType,
         )
         SheetTextField(note, { note = it }, "Note", optional = true, placeholder = "Add a note", enabled = !saving, singleLine = false, minLines = 2)
-        ContextualHelp("Recording time", "Recording time does not change Task Completion.")
         actual.task?.let { task ->
             SheetField("Task") {
                 LinkedTaskRow(task.title + if (task.status == "completed") "  ✓" else "",

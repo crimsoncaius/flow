@@ -433,6 +433,8 @@ Keep depth quiet. Tonal surfaces and fine borders do most of the work; avoid hea
 
 Primary buttons use the color their action earns and its paired content token (`on-accent`, `on-done`, or the appropriate warning/error pair). Do not assume that button text is always light: dark-mode accent fills use dark content. Secondary and ghost actions stay tonal. Neutral `primary` and Material compatibility tokens are not substitutes for semantic `accent` and `done` roles.
 
+On Android and iOS, avoid standalone information icons. Put essential consequences next to the choice and give actions a visible label.
+
 ### Timeline
 
 Keep Planned and Actual headers blue and teal, with pale lane surfaces in light mode and near-black tinted surfaces in dark mode. Blocks use their lane's tint and outline, not a generic gray fill. Selection and dragging retain lane identity; Android uses stronger lane tints rather than whitening every selected block.

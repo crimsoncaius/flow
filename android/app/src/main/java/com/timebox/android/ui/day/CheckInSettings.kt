@@ -42,7 +42,6 @@ internal fun checkInThresholdLabel(minutes: Int): String = when {
     }
     Box(Modifier.alpha(if (settings.enabled) 1f else 0.5f)) {
         SettingRow(title = "Check in after") {
-            ContextualHelp("Check in after", "How long the device must be idle before asking.")
             Box {
                 TextButton(enabled = settings.enabled, onClick = { choosingThreshold = true }) {
                     Text(checkInThresholdLabel(settings.thresholdMinutes))
@@ -70,8 +69,5 @@ internal fun checkInThresholdLabel(minutes: Int): String = when {
     if (usageUnavailable) {
         Text(SystemSetting.UsageAccess.unavailable, color = TimeboxTheme.colors.error, style = TimeboxTheme.type.bodySmall)
     }
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Text("How check-ins work", style = TimeboxTheme.type.label)
-        ContextualHelp("How check-ins work", "Ask whether an activity is still going after a quiet stretch. Usage access lets Android report screen-off intervals; lack of touch while the screen is on does not count. Missing history is unknown. Checks may be delayed by battery policy or until you return. Leaving Flow or missing usage events does not count as inactivity. Allow or block system check-ins in Notifications settings; the in-app question remains available either way.")
-    }
+    Text("Only screen-off time counts as idle.", style = TimeboxTheme.type.bodySmall)
 }

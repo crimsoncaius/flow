@@ -3,7 +3,6 @@ package com.timebox.android.ui.chronicle
 import com.timebox.android.ui.components.TimeboxDialog
 import com.timebox.android.ui.components.DialogTone
 import com.timebox.android.ui.components.SheetPrimary
-import com.timebox.android.ui.components.ContextualHelp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -87,7 +86,6 @@ internal fun TimeGoalEditor(original: TimeGoal?, today: LocalDate, timezone: Str
             onCreate = { name -> viewModel.createGoalType(name) {
                 typeId = it.id; path = it.name; touched = true; closeField()
             } }, recommendationEnabled = false, onDismiss = ::closeField, busy = state.goalSaving,
-            pathHelpSuffix = " Actual Blocks in this Task Type and its descendants count toward the goal.",
             extra = {
                 state.goalError?.let { Text(it, color = colors.error, style = type.bodySmall) }
                 if (state.goalError != null && !state.goalSaving)
@@ -139,7 +137,6 @@ internal fun TimeGoalEditor(original: TimeGoal?, today: LocalDate, timezone: Str
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (original == null) "New Time Goal" else "Edit Time Goal",
                     Modifier.weight(1f), style = type.sectionTitle, color = colors.on)
-                ContextualHelp("Goal progress", "Actual Blocks in this Task Type and its descendants count, including existing recorded time. Extra time does not carry forward.")
                 TextButton({ dismiss() }, enabled = !state.goalSaving) {
                     Text("Cancel")
                 }
@@ -169,10 +166,7 @@ internal fun TimeGoalEditor(original: TimeGoal?, today: LocalDate, timezone: Str
                     CreationDateRow("Task Type", path.ifEmpty { "Choose a Task Type" }, !state.goalSaving) { query = ""; entryField = "type" }
                     Text("Target duration", style = type.label, color = colors.on)
                     durationFields()
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Repeat", style = type.label, color = colors.on, modifier = Modifier.weight(1f))
-                        ContextualHelp("Goal periods", "Weeks start Monday. Months follow the calendar.")
-                    }
+                    Text("Repeat", style = type.label, color = colors.on)
                     periodFields()
                     HorizontalDivider(color = colors.hairline)
                     when {
@@ -220,10 +214,7 @@ internal fun TimeGoalEditor(original: TimeGoal?, today: LocalDate, timezone: Str
                 style = type.screenTitle, color = colors.on)
             when (entryField) {
                 "duration" -> durationFields()
-                "period" -> {
-                    ContextualHelp("Goal periods", "Weeks start Monday. Months follow the calendar.")
-                    periodFields()
-                }
+                "period" -> periodFields()
             }
             state.goalError?.let { Text(it, color = colors.error, style = type.bodySmall) }
             Button(::closeField, Modifier.fillMaxWidth().padding(bottom = 20.dp), enabled = !state.goalSaving) {

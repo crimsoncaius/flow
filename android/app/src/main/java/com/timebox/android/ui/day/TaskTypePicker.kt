@@ -76,7 +76,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.timebox.android.ui.components.ContextualHelp
 import com.timebox.android.data.TaskType
 import com.timebox.android.data.TaskTypeSubmit
 import com.timebox.android.data.canonicalizeTaskTypePath
@@ -121,7 +120,6 @@ fun TaskTypePicker(
     busy: Boolean = false,
     onDone: (() -> Unit)? = null,
     extra: @Composable () -> Unit = {},
-    pathHelpSuffix: String = "",
     rowLabel: String? = null,
     automatic: Boolean = false,
     pendingPath: String? = null,
@@ -217,25 +215,20 @@ fun TaskTypePicker(
     val create: () -> Unit = { if (canonical != null) select { onCreate(canonical) } }
 
     TaskTypeSheet(busy, onDone, onDismiss = { if (onDismiss != null) onDismiss() else expanded = false }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                SearchField(
-                    query = searchQuery,
-                    onQueryChange = { typed = true; onQueryChange(it) },
-                    // The example path doubles as the syntax lesson when there is nothing to search.
-                    placeholder = if (pickerTypes.isEmpty()) "Name this type, e.g. coding/ai" else "Search or create a type",
-                    autoFocus = autoFocus,
-                    onSubmit = {
-                        when (val target = taskTypeSubmit(pickerTypes, searchQuery, currentTypeId)) {
-                            is TaskTypeSubmit.Choose -> choose(target.type)
-                            is TaskTypeSubmit.Create -> create()
-                            TaskTypeSubmit.None -> Unit
-                        }
-                    },
-                )
-            }
-            ContextualHelp("Task Type Paths", "Use / to nest a Task Type Path, such as coding/ai. Creating a nested path also creates any missing parent Task Types.$pathHelpSuffix")
-        }
+        SearchField(
+            query = searchQuery,
+            onQueryChange = { typed = true; onQueryChange(it) },
+            // The example path doubles as the syntax lesson when there is nothing to search.
+            placeholder = if (pickerTypes.isEmpty()) "Name this type, e.g. coding/ai" else "Search or create a type",
+            autoFocus = autoFocus,
+            onSubmit = {
+                when (val target = taskTypeSubmit(pickerTypes, searchQuery, currentTypeId)) {
+                    is TaskTypeSubmit.Choose -> choose(target.type)
+                    is TaskTypeSubmit.Create -> create()
+                    TaskTypeSubmit.None -> Unit
+                }
+            },
+        )
 
         Spacer(Modifier.height(8.dp))
         val scroll = rememberScrollState()
