@@ -20,10 +20,35 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 MAC = sys.platform == "darwin"
+WINDOWS = sys.platform == "win32"
 MAC_GROWTH_GIB = 5
 
 
+class QueueBusy(RuntimeError):
+    """A nonblocking request was not granted."""
+
+
+def avd_key(name):
+    return name.casefold() if WINDOWS and name else name
+
+
+def process_avd(process):
+    match = re.search(r'(?:^|\s)(?:"?-avd"?\s+"?|"?@)([^"\s]+)', process["command"])
+    return match[1] if match else None
+
+
 def running_avds():
+    if WINDOWS:
+        # emulator.exe stays alive as the parent of QEMU. Count the launcher
+        # during startup and the child once present, even before ADB is online.
+        processes = emulator_processes()
+        parents = {p["parent"] for p in processes}
+        names = []
+        for process in processes:
+            if process["pid"] in parents:
+                continue
+            names.append(process_avd(process))
+        return names
     # macOS ucomm is truncated but independent of arguments (including shell scripts).
     result = subprocess.run(["ps", "-ww", "-axo", "ucomm=,args="], check=True,
                             capture_output=True, text=True, timeout=10)
@@ -142,6 +167,36 @@ def launch_identity(process):
     raise RuntimeError("Cannot establish emulator launch identity; inspect startup before recovery.")
 
 
+def console_process(device, serial):
+    """Match the exact AVD to the OS process listening on this local emulator console."""
+    if not re.fullmatch(r"emulator-[0-9]{4,5}", serial):
+        raise RuntimeError("Expected an Android emulator serial.")
+    port = serial.split("-")[1]
+    if WINDOWS:
+        result = subprocess.run(["netstat.exe", "-ano", "-p", "tcp"], capture_output=True,
+                                text=True, check=True, timeout=10)
+        listeners = {int(parts[4]) for line in result.stdout.splitlines()
+                     if len(parts := line.split()) == 5 and parts[1].endswith(":" + port)
+                     and parts[3] == "LISTENING"}
+    else:
+        result = subprocess.run(["/usr/sbin/lsof", "-nP", "-iTCP:" + port, "-sTCP:LISTEN", "-Fp"],
+                                capture_output=True, text=True, check=True, timeout=10)
+        listeners = {int(line[1:]) for line in result.stdout.splitlines() if line.startswith("p")}
+    processes = emulator_processes()
+    parents = {p["parent"] for p in processes}
+    matches = [p for p in processes if p["pid"] not in parents and avd_key(process_avd(p)) == avd_key(device)]
+    if len(matches) != 1 or listeners != {matches[0]["pid"]}:
+        raise RuntimeError("Cannot match a unique emulator process to this AVD and console.")
+    process = matches[0]
+    return dict(serial=serial, pid=process["pid"], started=process["started"])
+
+
+def process_start_seconds(binding):
+    if WINDOWS:
+        return int(binding["started"]) / 1000 - 11644473600  # Windows FILETIME epoch
+    return time.mktime(time.strptime(binding["started"], "%a %b %d %H:%M:%S %Y"))
+
+
 @contextlib.contextmanager
 def exclusive(path):
     """Kernel lock is released even when the helper is killed."""
@@ -173,10 +228,12 @@ def exclusive(path):
 
 
 class Pool:
-    def __init__(self, home=None, readonly=False):
+    def __init__(self, home=None, readonly=False, *, worktree=None, config=None, thread_id=None):
+        self.worktree = worktree or str(ROOT)
+        self.thread_id = thread_id if thread_id is not None else os.environ.get("T3CODE_THREAD_ID", "")
         self.home = Path(home) if home is not None else Path.home() / "TimeboxRuntime" / "emulators"
-        self.config = json.loads((ROOT / "scripts/android-emulator.json").read_text())
-        if sys.platform == "darwin" and platform.machine() == "arm64":
+        self.config = config or json.loads((ROOT / "scripts/android-emulator.json").read_text())
+        if MAC and platform.machine() == "arm64":
             self.config["image"] = self.config["apple_silicon_image"]
         self.db = None
         if readonly:
@@ -200,13 +257,27 @@ class Pool:
             self.db.execute("""CREATE TABLE IF NOT EXISTS admission (
                 id INTEGER PRIMARY KEY, token TEXT UNIQUE, owner TEXT, worktree TEXT,
                 candidates TEXT, heartbeat REAL, device TEXT UNIQUE)""")
+            columns = {row[1] for row in self.db.execute("PRAGMA table_info(admission)")}
+            for column in ("thread_id TEXT", "t3_state TEXT", "renewed REAL", "binding TEXT", "shutdown_error TEXT"):
+                if column.split()[0] not in columns:
+                    self.db.execute(f"ALTER TABLE admission ADD COLUMN {column}")
             columns = {row[1] for row in self.db.execute("PRAGMA table_info(slots)")}
             for column in ("cleanup_error", "launch"):
                 if column not in columns:
                     self.db.execute(f"ALTER TABLE slots ADD COLUMN {column} TEXT")
+            if "auto_cleanup" not in columns:
+                # Existing reservations were made without an idle-shutdown policy.
+                self.db.execute("ALTER TABLE slots ADD COLUMN auto_cleanup INTEGER NOT NULL DEFAULT 0")
             existing = self.db.execute("SELECT config FROM settings WHERE id=1").fetchone()
+            # Pre-Apple-Silicon Windows pools lack this Mac-only key. Keep
+            # their serialized config intact while old reservations exist.
+            if WINDOWS and existing:
+                stored = json.loads(existing[0])
+                if {**stored, "apple_silicon_image": self.config.get("apple_silicon_image")} == self.config:
+                    self.config = stored
             serialized = json.dumps(self.config, sort_keys=True)
-            conflict = existing and existing[0] != serialized and self.db.execute("SELECT 1 FROM slots WHERE state != 'free'").fetchone()
+            conflict = existing and existing[0] != serialized and (
+                self.db.execute("SELECT 1 FROM slots WHERE state != 'free'").fetchone() or self.queue())
             if not conflict:
                 self.db.execute("INSERT OR REPLACE INTO settings VALUES (1, ?)", (serialized,))
         if conflict:
@@ -228,10 +299,15 @@ class Pool:
             "cleanup_errors": [{"token": r["token"], "owner": r["owner"],
                                 "error": r["cleanup_error"]} for r in rows if r.get("cleanup_error")],
         }
-        if MAC:
-            summary["mac_limit"] = self.config["capacity"]
+        if MAC or WINDOWS:
+            summary["windows_limit" if WINDOWS else "mac_limit"] = self.config["capacity"]
             summary["running_avds"] = running_avds()
-            summary["growth_gib_per_guest"] = MAC_GROWTH_GIB
+            summary["growth_gib_per_guest"] = MAC_GROWTH_GIB if MAC else 0
+            for row in summary["admission"]:
+                if row["device"]:
+                    row["t3_state"] = row.get("t3_state") or "legacy"
+                    if self.abandoned(row):
+                        row["t3_state"] = "abandoned"
         return summary
 
     def queue(self):
@@ -240,50 +316,175 @@ class Pool:
             return []
         return [dict(row) for row in self.db.execute("SELECT * FROM admission ORDER BY id")]
 
-    def claim(self, owner, extra=False, devices=()):
-        if any(not name.strip() or name.startswith("timebox-agent-") for name in devices):
+    def claim(self, owner, extra=False, devices=(), wait=True):
+        if any(not name.strip() or name != name.strip() or avd_key(name).startswith("timebox-agent-") for name in devices):
             raise RuntimeError("Use only named interactive AVDs from device_list.")
-        if not MAC:
+        if not (MAC or WINDOWS):
             if devices:
-                raise RuntimeError("T3 reservations require macOS.")
+                raise RuntimeError("T3 reservations require macOS or Windows.")
             with self.db:
                 self.db.execute("BEGIN IMMEDIATE")
                 return self.allocate(owner, extra)
 
         ticket = uuid.uuid4().hex
-        with self.db:
-            self.db.execute("""INSERT INTO admission(token, owner, worktree, candidates, heartbeat)
-                               VALUES (?, ?, ?, ?, ?)""",
-                            (ticket, owner, str(ROOT), json.dumps(devices), time.time()))
         previous = None
+        next_sweep = 0
         try:
             while True:
+                # Stopping QEMU can take seconds. Never hold the admission
+                # transaction while recovering a slot. Recheck long waits too.
+                if time.monotonic() >= next_sweep:
+                    self.reclaim_idle()
+                    next_sweep = time.monotonic() + 30
                 with self.db:
                     self.db.execute("BEGIN IMMEDIATE")
+                    if previous is None:
+                        self.db.execute("""INSERT INTO admission(token, owner, worktree, candidates, heartbeat)
+                                           VALUES (?, ?, ?, ?, ?)""",
+                                        (ticket, owner, self.worktree, json.dumps(devices), time.time()))
                     row, reason = self.admit(ticket, extra)
+                    if not row and not wait:
+                        # Commit stale ticket pruning even on a busy host.
+                        self.db.execute("DELETE FROM admission WHERE token=?", (ticket,))
                 if row:
                     return row
+                if not wait:
+                    raise QueueBusy(reason)
                 if reason != previous:
                     print(f"Waiting {ticket}: {reason}", file=sys.stderr, flush=True)
                     previous = reason
                 time.sleep(2)
         except BaseException:
-            self.cancel(ticket)
+            if wait:
+                self.cancel(ticket)
             raise
+
+    def reclaim_idle(self):
+        cutoff = time.time() - self.config["lease_seconds"]
+        candidates = self.db.execute(
+            "SELECT id,token FROM slots WHERE auto_cleanup=1 AND state='active' AND touched<=?",
+            (cutoff,)).fetchall()
+        for row in candidates:
+            try:
+                self.release(row["token"], automatic=True)
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+                # A concurrent renew/review, operation lock or uncertain
+                # identity must never force a stop or block another free slot.
+                print(f"Skipped idle cleanup of {self.name(row)}: {error}", file=sys.stderr)
+            else:
+                print(f"Reclaimed idle {self.name(row)}", file=sys.stderr, flush=True)
+        for row in self.queue():
+            if self.abandoned(row):
+                try:
+                    self.reclaim_t3(row["token"])
+                except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+                    print(f"Skipped T3 cleanup of {row['device']}: {error}", file=sys.stderr)
+
+    def abandoned(self, row):
+        # heartbeat is refreshed by host scans. Only the owner can renew a bound session.
+        return (row.get("t3_state") == "active" and bool(row.get("thread_id")) and bool(row.get("binding"))
+                and row.get("renewed") is not None
+                and time.time() - row["renewed"] >= self.config["lease_seconds"])
+
+    @contextlib.contextmanager
+    def t3_hold(self, ticket, *, cleanup=False):
+        row = self.db.execute("SELECT id FROM admission WHERE token=? AND device IS NOT NULL", (ticket,)).fetchone()
+        if not row:
+            raise RuntimeError("No matching T3 hold in this worktree.")
+        # Serialize review, renewal, release and shutdown without holding a DB
+        # transaction across OS or ADB calls. Re-read ownership under the lock.
+        with exclusive(self.home / f"t3-{row['id']}.lock"):
+            current = self.db.execute("SELECT * FROM admission WHERE token=?", (ticket,)).fetchone()
+            if not current or (not cleanup and (current["worktree"] != self.worktree or
+                    (current["thread_id"] and current["thread_id"] != self.thread_id))):
+                raise RuntimeError("No matching T3 hold in this worktree and thread.")
+            yield dict(current)
+
+    def change_t3(self, ticket, action, serial=None):
+        with self.t3_hold(ticket) as row:
+            state = row["t3_state"]
+            expected, target = {"bind-t3": ("reserved", "active"), "review-t3": ("active", "review"),
+                                "resume-t3": ("review", "active"), "renew-t3": ("active", "active")}[action]
+            if state != expected or not row["thread_id"]:
+                raise RuntimeError(f"{action} requires a hold in state '{expected}' from this T3 thread.")
+            if action == "bind-t3":
+                if row["device"].casefold() == "pixel_9_api_37_9":
+                    raise RuntimeError("The design reference cannot participate in idle shutdown.")
+                binding = console_process(row["device"], serial)
+                if (time.time() - row["renewed"] >= self.config["lease_seconds"] or
+                        process_start_seconds(binding) < int(row["renewed"])):
+                    raise RuntimeError("Expired grant or emulator started before this reservation.")
+            else:
+                binding = json.loads(row["binding"])
+                if console_process(row["device"], binding["serial"]) != binding:
+                    raise RuntimeError("T3 emulator identity changed. Leave it untouched.")
+            now = time.time()
+            with self.db:
+                updated = self.db.execute("""UPDATE admission SET t3_state=?,binding=?,renewed=?,heartbeat=?
+                                             WHERE token=? AND t3_state=?""",
+                                          (target, json.dumps(binding), now, now, ticket, state))
+                if not updated.rowcount:
+                    raise RuntimeError("T3 hold changed during registration.")
+
+    def t3_console(self, serial, *args):
+        adb = self.sdk() / "platform-tools" / ("adb.exe" if WINDOWS else "adb")
+        return subprocess.run([str(adb), "-H", "127.0.0.1", "-P", "5037", "-s", serial, "emu", *args],
+                              text=True, check=True, capture_output=True, timeout=10).stdout.splitlines()
+
+    def reclaim_t3(self, ticket):
+        with self.t3_hold(ticket, cleanup=True) as row:
+            if not self.abandoned(row):
+                return
+            device = row["device"]
+            if avd_key(device) not in map(avd_key, running_avds()):
+                return  # Normal admission handles absent guests.
+            try:
+                binding = json.loads(row["binding"])
+                if not isinstance(binding, dict) or not isinstance(binding.get("serial"), str):
+                    raise RuntimeError("Invalid T3 identity record.")
+                serial = binding["serial"]
+                if console_process(device, serial) != binding:
+                    raise RuntimeError("T3 launch identity changed.")
+                names = self.t3_console(serial, "avd", "name")
+                if not names or avd_key(names[0]) != avd_key(device) or console_process(device, serial) != binding:
+                    raise RuntimeError("Cannot verify the T3 device name and launch.")
+                # Persist the attempt before sending the command. A client
+                # disconnect after delivery must not lead to a second kill.
+                with self.db:
+                    changed = self.db.execute("""UPDATE admission SET t3_state='stopping', heartbeat=?
+                                                 WHERE token=? AND t3_state='active' AND renewed=?""",
+                                              (time.time(), ticket, row["renewed"]))
+                    if not changed.rowcount:
+                        return
+                self.t3_console(serial, "kill")
+                for _ in range(30):
+                    processes = emulator_processes()
+                    if not any(avd_key(process_avd(p)) == avd_key(device) or
+                               (p["pid"], p["started"]) == (binding["pid"], binding["started"])
+                               for p in processes):
+                        break
+                    time.sleep(1)
+                else:
+                    raise RuntimeError("T3 shutdown unconfirmed. Check the owning panel.")
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+                # Never retry a kill on an uncertain session.
+                with self.db:
+                    self.db.execute("UPDATE admission SET t3_state='blocked',shutdown_error=? WHERE token=?",
+                                    (str(error), ticket))
+                raise
+            with self.db:
+                self.db.execute("DELETE FROM admission WHERE token=?", (ticket,))
+            print(f"Reclaimed abandoned T3 device {device}", file=sys.stderr, flush=True)
 
     def cancel(self, ticket):
         with self.db:
             return self.db.execute("DELETE FROM admission WHERE token=? AND worktree=? AND device IS NULL",
-                                   (ticket, str(ROOT))).rowcount
+                                   (ticket, self.worktree)).rowcount
 
     def release_t3(self, ticket):
-        with self.db:
+        with self.t3_hold(ticket) as row, self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            row = self.db.execute("SELECT device FROM admission WHERE token=? AND worktree=?",
-                                  (ticket, str(ROOT))).fetchone()
-            if not row or not row[0]:
-                raise RuntimeError("No matching T3 hold in this worktree.")
-            if row[0] in running_avds():
+            if avd_key(row["device"]) in map(avd_key, running_avds()):
                 raise RuntimeError("Device still running. Confirm shutdown in T3 first.")
             self.db.execute("DELETE FROM admission WHERE token=?", (ticket,))
 
@@ -296,13 +497,17 @@ class Pool:
         if not updated.rowcount:
             raise RuntimeError("Wait cancelled or expired. Rejoin the queue if still needed.")
         self.db.execute("DELETE FROM admission WHERE device IS NULL AND heartbeat < ?", (now - 60,))
-        running = running_avds()
-        occupied = [self.name(row) for row in self.rows() if row["state"] != "free"]
+        running = Counter(map(avd_key, running_avds()))
+        # Windows has retained reviews and cleanup records from the elastic
+        # pool. They keep their storage and ports, but only active claims can
+        # still start a guest. Live guests in any state are counted above.
+        occupied = [self.name(row) for row in self.rows()
+                    if row["state"] == "active" or (MAC and row["state"] != "free")]
         waiting = []
         for row in self.queue():
             if not row["device"]:
                 waiting.append(row)
-            elif row["device"] in running:
+            elif avd_key(row["device"]) in running:
                 self.db.execute("UPDATE admission SET heartbeat=? WHERE id=?", (now, row["id"]))
                 occupied.append(row["device"])
             elif now - row["heartbeat"] >= self.config["lease_seconds"]:
@@ -310,18 +515,20 @@ class Pool:
             else:
                 occupied.append(row["device"])
         # Count unregistered guests too, including duplicate and unidentified processes.
-        busy = Counter(running) | Counter(occupied)
+        busy = running | Counter(map(avd_key, occupied))
         used = sum(busy.values())
         limit = self.config["capacity"]
         if used >= limit:
             return None, f"{used}/{limit} emulator slots occupied"
-        required = self.config["min_free_space_gib"] + (used + 1) * MAC_GROWTH_GIB
+        required = self.config["min_free_space_gib"]
+        if MAC:
+            required += (used + 1) * MAC_GROWTH_GIB
         available = free_space(self.home) / 1024**3
         if available < required:
             return None, f"low disk space ({available:.1f} GiB free, need {required} GiB)"
         for row in waiting:
             candidates = json.loads(row["candidates"])
-            device = next((d for d in candidates if d not in busy), None)
+            device = next((d for d in candidates if avd_key(d) not in busy), None)
             if candidates and not device:
                 if row["token"] == ticket:
                     return None, "assigned devices busy"
@@ -329,7 +536,8 @@ class Pool:
             if row["token"] != ticket:
                 return None, "earlier eligible request"
             if device:
-                self.db.execute("UPDATE admission SET device=? WHERE token=?", (device, ticket))
+                self.db.execute("""UPDATE admission SET device=?,thread_id=?,t3_state='reserved',renewed=?
+                                   WHERE token=?""", (device, self.thread_id, now, ticket))
                 return {"device": device, "token": ticket}, None
             result = self.allocate(row["owner"], extra)
             self.db.execute("DELETE FROM admission WHERE token=?", (ticket,))
@@ -361,8 +569,10 @@ class Pool:
             row = self.db.execute("SELECT * FROM slots WHERE id=?", (slot,)).fetchone()
             if row is None or row["state"] == "free":
                 token = uuid.uuid4().hex
-                self.db.execute("INSERT OR REPLACE INTO slots (id, token, owner, worktree, state, touched) VALUES (?, ?, ?, ?, 'active', ?)",
-                                (slot, token, owner, str(ROOT), time.time()))
+                self.db.execute("""INSERT OR REPLACE INTO slots
+                                   (id, token, owner, worktree, state, touched, auto_cleanup)
+                                   VALUES (?, ?, ?, ?, 'active', ?, ?)""",
+                                (slot, token, owner, self.worktree, time.time(), MAC or WINDOWS))
                 return self.get(token)
         raise RuntimeError("Pool full. Use status to see active tasks and pending reviews; retry when a device is released.")
 
@@ -377,6 +587,11 @@ class Pool:
         if row["state"] == "cleanup_pending" and state not in (None, "cleanup_pending", "free"):
             raise RuntimeError("Cleanup pending; release or recover this reservation first.")
         with self.db:
+            if WINDOWS and state == "active" and row["state"] == "review":
+                # Stopped Windows reviews no longer occupy a guest slot.
+                self.db.execute("BEGIN IMMEDIATE")
+                if avd_key(self.name(row)) not in map(avd_key, running_avds()):
+                    raise RuntimeError("Review emulator is offline. Acquire a fresh instance for new work.")
             self.db.execute("UPDATE slots SET touched=?, state=COALESCE(?, state) WHERE token=?", (time.time(), state, token))
 
     def lock(self, row):
@@ -431,6 +646,9 @@ class Pool:
                 value = next((line.split("=", 1)[1] for line in props.read_text().splitlines() if line.startswith("sdk.dir=")), None)
         if not value and sys.platform == "darwin":
             return Path.home() / "Library/Android/sdk"
+        if not value and WINDOWS and os.environ.get("LOCALAPPDATA"):
+            # SSH queue requests run without a checkout or Android Studio's environment.
+            return Path(os.environ["LOCALAPPDATA"]) / "Android/Sdk"
         if not value:
             raise RuntimeError("Set ANDROID_SDK_ROOT or android/local.properties sdk.dir.")
         return Path(value.replace("\\:", ":").replace("\\\\", "\\"))
@@ -479,8 +697,8 @@ class Pool:
     def stop(self, row):
         live = self.owned_processes(row)
         online = self.identity(row)
-        if online and not row.get("launch"):
-            raise RuntimeError("Emulator has no recorded launch; leaving it untouched.")
+        if online and not live:
+            raise RuntimeError("No matching live launch identity; leaving the emulator untouched.")
         if online:
             self.adb(row, ["emu", "kill"], check=True, capture_output=True, timeout=15)
         elif live:
@@ -568,8 +786,8 @@ class Pool:
             time.sleep(2)
         raise RuntimeError("Emulator boot timed out.")
 
-    def acquire(self, owner, extra=False, headless=False):
-        row = self.claim(owner, extra=extra)
+    def acquire(self, owner, extra=False, headless=False, wait=True):
+        row = self.claim(owner, extra=extra, wait=wait)
         try:
             with self.lock(row):
                 self.boot(self.get(row["token"]), headless=headless)
@@ -584,15 +802,28 @@ class Pool:
         except BaseException as cleanup:
             raise RuntimeError(f"{error}; cleanup also failed for {token}: {cleanup}") from error
 
-    def release(self, token, review_done=False, recover=False):
+    def release(self, token, review_done=False, recover=False, automatic=False):
         row = self.get(token)
         with self.lock(row):
             row = self.get(token)
+            if automatic and (not row["auto_cleanup"] or row["state"] != "active"):
+                raise RuntimeError("Reservation is no longer eligible for idle cleanup.")
             if row["state"] == "review" and not review_done:
                 raise RuntimeError("User review is pending. Release only after the user finishes or replaces it.")
-            if recover and row["state"] != "cleanup_pending" and (row["state"] == "review" or time.time() - row["touched"] < self.config["lease_seconds"]):
-                raise RuntimeError("Only expired non-review reservations can be recovered.")
+            if (recover or automatic) and row["state"] != "cleanup_pending":
+                if row["state"] == "review" or time.time() - row["touched"] < self.config["lease_seconds"]:
+                    raise RuntimeError("Only expired non-review reservations can be recovered.")
             marker = self.home / f"operation-{row['id']}.json"
+            if automatic:
+                self.check_config()
+                if marker.exists():
+                    raise RuntimeError("Interrupted command needs manual recovery.")
+                launch = json.loads(row["launch"]) if row["launch"] else None
+                if launch is not None and (not isinstance(launch, dict) or
+                                           launch.get("phase") != "running" or not launch.get("processes")):
+                    raise RuntimeError("Uncertain launch requires manual recovery.")
+                if not launch and any(path.exists() for path in self.device_paths(row)):
+                    raise RuntimeError("Unverified device files require manual recovery.")
             if marker.exists():
                 record = json.loads(marker.read_text())
                 pid = record["pid"]
@@ -677,18 +908,45 @@ class Pool:
                 self.touch(token)
 
 
-def main():
+def windows_queue(argv):
+    """Use native Windows SQLite even when T3 reaches the emulator via WSL."""
+    # Stream this revision over SSH. Never depend on the desktop's shared
+    # checkout or interpolate user input into a shell command.
+    config = json.loads((ROOT / "scripts/android-emulator.json").read_text())
+    # On macOS gethostname() can return the current DHCP address.
+    host = (subprocess.run(["scutil", "--get", "LocalHostName"], check=True,
+                           capture_output=True, text=True).stdout.strip() if MAC else socket.gethostname())
+    worktree = f"{host}:{ROOT}"
+    source = Path(__file__).read_text(encoding="utf-8")
+    program = (
+        "__name__ = 'windows_queue'\n" + source +
+        "\nif not WINDOWS: sys.exit('Expected native Windows Python.')\n"
+        f"sys.exit(cli({ascii(argv)}, worktree={ascii(worktree)}, config={ascii(config)}, "
+        f"thread_id={ascii(os.environ.get('T3CODE_THREAD_ID', ''))}))\n"
+    )
+    return subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+                           "timebox-desktop", "python", "-u", "-"], input=program.encode()).returncode
+
+
+def main(argv=None, **pool_options):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--windows", action="store_true", help="Use the desktop's T3 queue over SSH")
     subs = parser.add_subparsers(dest="action", required=True)
     subs.add_parser("status").add_argument("--summary", action="store_true")
     p = subs.add_parser("reserve-t3")
     p.add_argument("--owner", required=True)
+    p.add_argument("--no-wait", action="store_true", help="Exit 3 if no eligible slot is available")
     p.add_argument("devices", nargs="+", help="Eligible T3 AVD names in preference order")
-    for action in ("release-t3", "cancel"):
-        subs.add_parser(action).add_argument("token")
+    t3_actions = ("bind-t3", "renew-t3", "review-t3", "resume-t3")
+    for action in t3_actions + ("release-t3", "cancel"):
+        p = subs.add_parser(action)
+        p.add_argument("token")
+        if action == "bind-t3":
+            p.add_argument("serial", help="Booted emulator serial from device_open")
     for action in ("acquire", "test"):
         p = subs.add_parser(action)
         p.add_argument("--owner", required=True, help="Task id or descriptive unique session name")
+        p.add_argument("--no-wait", action="store_true", help="Exit 3 if no eligible slot is available")
         if action == "acquire":
             p.add_argument("--extra", action="store_true", help="Reserve an additional managed slot beyond the configured baseline")
         if action == "test":
@@ -700,8 +958,15 @@ def main():
             p.add_argument("args", nargs=argparse.REMAINDER)
         if action == "release":
             p.add_argument("--review-done", action="store_true")
-    args = parser.parse_args()
-    pool = Pool(readonly=args.action == "status")
+    argv = sys.argv[1:] if argv is None else argv
+    args = parser.parse_args(argv)
+    if args.windows:
+        if WINDOWS:
+            parser.error("On Windows run the helper directly without --windows.")
+        if args.action not in t3_actions + ("status", "reserve-t3", "release-t3", "cancel"):
+            parser.error("Run managed device commands from the matching checkout on Windows.")
+        return windows_queue(argv[1:])
+    pool = Pool(readonly=args.action == "status", **pool_options)
     if args.action == "status":
         if args.summary:
             print(json.dumps(pool.summary(), indent=2))
@@ -712,14 +977,17 @@ def main():
             row["expired"] = row["state"] == "active" and time.time() - row["touched"] >= pool.config["lease_seconds"]
         print(json.dumps(rows, indent=2))
     elif args.action == "reserve-t3":
-        print(json.dumps(pool.claim(args.owner, devices=args.devices)))
+        print(json.dumps(pool.claim(args.owner, devices=args.devices, wait=not args.no_wait)))
+    elif args.action in t3_actions:
+        pool.change_t3(args.token, args.action, getattr(args, "serial", None))
     elif args.action == "release-t3":
         pool.release_t3(args.token)
     elif args.action == "cancel":
         if not pool.cancel(args.token):
             raise RuntimeError("No waiting ticket. Check status --summary for a granted reservation.")
     elif args.action in ("acquire", "test"):
-        row = pool.acquire(args.owner, extra=getattr(args, "extra", False), headless=args.action == "test")
+        row = pool.acquire(args.owner, extra=getattr(args, "extra", False),
+                           headless=args.action == "test", wait=not args.no_wait)
         print(json.dumps(dict(row, serial=pool.serial(row))), flush=True)
         if args.action == "test":
             try:
@@ -741,11 +1009,18 @@ def main():
     return 0
 
 
-if __name__ == "__main__":
+def cli(argv=None, **pool_options):
     try:
-        sys.exit(main())
+        return main(argv, **pool_options)
     except KeyboardInterrupt:
-        sys.exit(130)
+        return 130
+    except QueueBusy as error:
+        print(f"Emulator pool busy: {error}", file=sys.stderr)
+        return 3
     except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         print(f"Emulator pool: {error}", file=sys.stderr)
-        sys.exit(1)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(cli())

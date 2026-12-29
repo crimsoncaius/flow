@@ -15,18 +15,17 @@ spec.loader.exec_module(module)
 
 class PoolTests(unittest.TestCase):
     def setUp(self):
-        # Preserve coverage for the non-Mac elastic pool independently of host load.
+        # Exercise the elastic Linux pool independently of host load.
         for mock in (patch.object(module, "MAC", False),
+                     patch.object(module, "WINDOWS", False),
                      patch.object(module, "free_space", return_value=50 * 1024**3)):
             mock.start()
             self.addCleanup(mock.stop)
         self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
         self.pool = module.Pool(self.temp.name)
+        self.addCleanup(self.pool.db.close)
         self.pool.stop = lambda row: None
-
-    def tearDown(self):
-        self.pool.db.close()
-        self.temp.cleanup()
 
     def test_concurrent_claims_are_exclusive(self):
         def claim(number):
@@ -159,7 +158,8 @@ class PoolTests(unittest.TestCase):
             self.assertFalse(self.pool.identity(row))
 
     def test_apple_silicon_boot_uses_arm_image_and_headless_test_options(self):
-        with patch.object(module.sys, "platform", "darwin"), patch.object(module.platform, "machine", return_value="arm64"):
+        with patch.object(module, "MAC", True), patch.object(module.sys, "platform", "darwin"), \
+             patch.object(module.platform, "machine", return_value="arm64"), patch.object(module, "running_avds", return_value=[]):
             pool = module.Pool(self.pool.home / "mac")
             self.addCleanup(pool.db.close)
             image = pool.home / "system-images/android-36.1/google_apis_playstore/arm64-v8a"

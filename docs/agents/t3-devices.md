@@ -6,13 +6,16 @@ are separate from the emulators used for review.
 
 ## Emulators
 
-Check `device_list` on the target host. Use one interactive emulator per chat.
-Reuse this chat's suitable device under `open` or choose an unbooted emulator.
+Honor an explicit host or device assignment. Otherwise check `device_list`
+and reuse this chat's suitable device under `open` before starting a new one.
+Use one interactive emulator per chat.
 Leave other chats' booted or reserved devices alone. Physical devices require
 explicit user assignment.
 
-- On Windows, use [any available emulator](#windows-device-panel).
-- On macOS, prefer available Pixel 9 emulators in descending API order, then
+- Try [Windows](#windows-device-panel) first, even for a live Mac panel.
+  Check [capacity](android-emulators.md#windows-offload) before each new boot.
+- If Windows cannot take the work, use the Mac queue unless the user required
+  Windows. Prefer available Pixel 9 emulators in descending API order, then
   other compatible emulators. Switch API level or model without asking.
   Exclude `Pixel_9_API_37_9`, the user's design reference emulator, unless
   they explicitly assign it. Never wipe or delete it. If all eligible
@@ -32,10 +35,11 @@ Reinstalling can preserve app data. Check the signed-in account before testing.
 2. Build from `android/` with `./gradlew testDevUnitTest assembleDev` for Dev
    or `./gradlew testDebugUnitTest assembleDebug` for ordinary debug. Follow
    the Android README for Review flags and Windows commands.
-3. On macOS follow [admission](#mac-emulator-admission) before a new emulator
-   open. Call `device_open` with the selected host and device IDs. Use the returned
+3. Reserve a new guest in the [Windows queue](#windows-device-panel) or
+   [Mac queue](#mac-emulator-admission). Follow the [grant checks](#using-a-grant).
+   Call `device_open` with the selected host and device IDs. Use the returned
    command in place of `<agent-device>` below. Use the returned host and device
-   IDs for later T3 calls. Record the booted serial for review.
+   IDs for later T3 calls. Immediately [register the booted serial](#tracking-a-session).
 4. Install and launch the matching build. For Dev, from `android/` run
 
    ```text
@@ -57,18 +61,39 @@ only at the user's explicit request.
 
 ## Windows Device panel
 
-For a Windows review, use the linked Windows T3 environment's Device panel.
-Run `device_list` there and choose any available emulator, including `Pixel_9a`.
-No user assignment or confirmation is needed for the model or API level.
-Follow the same [steps](#steps) and [shutdown checks](#lifecycle) in that
-environment. Identify devices by host, AVD and serial since serials can
-repeat across machines. Verify the build matches the work under review and
-that the emulator can reach its intended backend.
+From a Mac thread, use `device_list` to find the configured **Windows • WSL2**
+host (`timebox-wsl`). Its live preview opens in the same thread. From a
+Windows thread, use that desktop's local T3 host. Both routes share the same
+AVDs and [Windows queue](android-emulators.md#windows-offload).
 
-The Mac thread can show a screenshot copied from Windows. Link the owning
-Windows thread for live interaction. The SSH alias alone does not add a
-Windows device to the Mac panel. Use SSH for builds and file transfer,
-and T3 device tools for interactive control.
+If the task needs a backend, check its reachability from Windows before booting.
+`10.0.2.2` points to Windows for these guests. [Flow Dev](../../android/README.md#local-accounts-without-google-353)
+uses port 18054 and [Flow Review](../../android/README.md#google-sign-in-review-353)
+uses 18053. Use a matching Windows backend or a verified private route to
+the intended server. If only the Mac can reach it, select the Mac unless
+Windows was explicitly required. Never expose the Dev server or restart another
+chat's server to make a device eligible.
+
+After building, send **one** request with all compatible T3 AVD names in
+preference order. Use only the assigned name for an explicit device. From
+the Mac, use the Windows SSH option for all queue operations in this worktree.
+
+```sh
+python3 scripts/android-emulator.py --windows reserve-t3 --no-wait --owner "task-id: review" Pixel_9a Pixel_9a_2 Pixel_9a_3 Pixel_9a_4 Pixel_9a_5
+python3 scripts/android-emulator.py --windows status --summary
+```
+
+On Windows itself use `python` and omit `--windows`. For Windows-only
+requests omit `--no-wait` and keep the waiting command alive. Otherwise
+on busy exit 3 use [Mac admission](#mac-emulator-admission). After an SSH
+interruption check status before switching hosts. Cancel only your own
+waiting ticket with `python3 scripts/android-emulator.py --windows cancel TICKET`
+from the Mac. If already granted, follow the release procedure instead.
+
+Follow the same [install and verification steps](#steps) with the APK built
+from the working tree under review. Use the bound command and the returned
+host and device IDs through [shutdown](#lifecycle). Report host, AVD and
+serial together because serials can repeat across machines.
 
 ## Mac emulator admission
 
@@ -83,14 +108,44 @@ For an explicit assignment pass only that AVD.
 python3 scripts/android-emulator.py reserve-t3 --owner "task-id: review" Pixel_9_API_37 Pixel_9_API_36 Pixel_9_API_35
 ```
 
-Keep the [queue command](android-emulators.md#mac-admission) running while
-doing independent work. Save its returned token. Immediately refresh
+## Using a grant
+
+Keep a [waiting command](android-emulators.md#host-queues) running while
+doing independent work. Save the granted token and host. Immediately refresh
 `device_list` and open only the returned name using its T3 IDs. If busy,
 missing, or the grant is over 30 minutes old, do not open it. Recheck
 `status --summary`, release an unused hold once confirmed down, and requeue
 if needed. If another session took it, never shut it down. On open failure
 follow the error rules and release only after confirming it is down.
-The helper never opens or controls a T3 device.
+The helper never opens a T3 device.
+
+## Tracking a session
+
+Run these actions individually in the original thread and worktree. Use
+`python3 scripts/android-emulator.py --windows` for Windows from a Mac,
+`python3 scripts/android-emulator.py` for a Mac guest or
+`python scripts/android-emulator.py` on Windows. Use the token from
+`reserve-t3` and the booted serial from `device_open` (such as `emulator-5554`).
+
+| When | Action |
+| --- | --- |
+| Immediately after opening a newly granted AVD | `bind-t3 TOKEN SERIAL` |
+| Every five minutes during work, including gaps, and before returning to an active device | `renew-t3 TOKEN` |
+| Before inviting the user to review or leaving the device at handoff | `review-t3 TOKEN` |
+| When work on a protected review resumes | `resume-t3 TOKEN` |
+
+Registration ties the new launch to this thread and starts a 30-minute lease.
+Use the actual T3 environment. Never override `T3CODE_THREAD_ID`. A review
+label in the owner text, screen interaction or a live preview does not renew
+the lease or protect a review. Avoid unattended renewal loops. Another
+request can [reclaim an abandoned session](android-emulators.md#idle-cleanup).
+Only the queue performs the verified cross-thread shutdown.
+
+Physical devices, the design reference and older untracked sessions stay
+outside idle shutdown. If registration fails, inspect the hold and report
+the gap. Never adopt a running device. If renewal or resume fails, stop
+using the cached command and check `device_list` and the host's
+`status --summary`. The serial may already belong to another emulator.
 
 ## Launching a specific screen
 
@@ -104,14 +159,23 @@ so agent-device can launch the app on API 33+.
 
 Leave the updated app in front for review and report its serial. Keep any
 required backend available. Stop temporary devices when testing ends.
+Confirm `review-t3` succeeded before handoff. When returning to this thread,
+check `open` and the current hold. A stale panel entry can survive automatic
+shutdown. Remove a stale entry with `device_close` and `shutdown: false`.
+Never shut down a device based on an old panel entry.
 
 When review finishes or the requested merge into `master` succeeds, stop the
 review emulator before removing its worktree. Only stop devices this chat opened.
-Check `open` first, call `device_close` with the host, booted device ID and
+For tracked guests first validate the original token with `renew-t3` for
+active work or `resume-t3` for a completed review. If validation fails,
+do not shut it down. Check `open` and the AVD name, call `device_close`
+with the host, booted device ID and
 `shutdown: true`, then confirm `booted: false` with `device_list`. Report any
 device still running. Closing the panel or archiving a chat can leave it running.
 
-After confirming shutdown on macOS, release this chat's hold from its worktree
-with `python3 scripts/android-emulator.py release-t3 TOKEN`. Keep the hold
-through review. If a hold has already expired, verify its absence in
-`status --summary`. Never release a different token.
+After confirming shutdown, release this chat's hold from its original worktree.
+For Windows from a Mac use `python3 scripts/android-emulator.py --windows release-t3 TOKEN`.
+For a Mac guest use `python3 scripts/android-emulator.py release-t3 TOKEN`.
+On Windows itself use `python scripts/android-emulator.py release-t3 TOKEN`.
+Keep the hold through review. If a hold has already expired, verify its absence
+in that host's `status --summary`. Never release a different token.

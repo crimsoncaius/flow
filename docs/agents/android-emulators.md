@@ -34,65 +34,137 @@ is unavailable. Use a separately assigned device for tests requiring those radio
 
 ## Windows offload
 
-Choose the host before reserving a device. Prefer the external Windows
-desktop for compatible instrumentation when reachable and idle enough.
-From the Mac, check the SSH alias and the desktop's pool without starting a
-second agent or booting a device:
+Choose Windows first for new [interactive reviews](t3-devices.md#windows-device-panel)
+and compatible instrumentation. Honor explicit assignments and reuse this
+chat's compatible open review device first. From the Mac, check the desktop
+without starting a second agent or booting a device.
 
 ```sh
-ssh -o BatchMode=yes -o ConnectTimeout=5 timebox-desktop hostname
-ssh timebox-desktop 'cd /d "%USERPROFILE%\Desktop\timebox" && git rev-parse HEAD && python scripts/android-emulator.py status --summary'
+python3 scripts/android-emulator.py --windows status --summary
+ssh timebox-desktop 'powershell -NoProfile -NonInteractive -Command -' <<'PS'
+Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory | Format-List AvailableMBytes,PercentCommittedBytesInUse
+Get-CimInstance Win32_Processor | Format-List LoadPercentage
+PS
 ```
 
-Check host load, free disk, active builds, reservations and required SDK
-image. Windows has its own pool and no Mac queue or hard concurrency cap.
-Never assume a stopped review device is free. Preserve reviews and pending
-cleanup owned by others. If the host is unavailable, busy or incompatible,
-use the local workflow unless the user explicitly required Windows.
+For [Windows T3 reservations](t3-devices.md#windows-device-panel) from the Mac,
+`--windows` sends this worktree's helper and configuration over SSH to
+`timebox-desktop` and runs native Windows Python. It keeps the Mac host,
+worktree and T3 thread as the owner. No Windows checkout is needed for these queue commands.
+On Windows itself run `python scripts/android-emulator.py` without `--windows`.
+Both routes use the same Windows registry. Never run the queue in WSL or
+copy the database across machines.
+
+In the 2026-12-29 desktop test, three Android 16 guests reached 93% median CPU during
+Settings navigation. With a fourth guest, median CPU reached 100%, available
+RAM fell below 1 GiB and device operations timed out. Check for sustained
+CPU or memory pressure, active builds, free disk and the required SDK image
+even below the limit. Skip unhealthy or incompatible hosts. For ordinary
+Windows-first routing use `--no-wait`. A busy result (exit 3 with
+`Emulator pool busy`) leaves no ticket. Use [Mac admission](#mac-admission)
+and wait there if necessary. For Windows-only work omit `--no-wait` and
+wait on Windows. Never race hosts. After a disconnect check the original
+queue for a wait or grant before retrying or switching hosts.
+
+### Windows instrumentation
 
 Use an isolated Windows checkout matching the exact revision and local
 changes under test. Verify the commit and relevant file contents, including
 new files. SSH does not sync source. Never reset the desktop's shared checkout
 or copy secrets. From that verified checkout, run the [test command](#acquire-and-use)
-with `python` and a unique owner. Set `ANDROID_SDK_ROOT` for that process if
+with `python` and a unique owner. Place `--no-wait` before the Gradle arguments
+when Mac fallback is allowed. A test failure after a grant is not a busy result.
+Set `ANDROID_SDK_ROOT` for that process if
 needed. Keep the SSH session alive and collect the exit code and test reports.
 Afterward check pool status, including after a disconnect. Release or recover
 only your own reservation. Report the host, revision and results.
 
-Do not race a Windows launch against a pending Mac request. For interactive
-work follow the [Windows Device panel workflow](t3-devices.md#windows-device-panel).
+## Host queues
 
-## Mac admission
-
-On macOS, `test`, `acquire` (including `--extra`) and
-[T3 reservations](t3-devices.md#mac-emulator-admission) share a **two emulator**
-limit per local user across worktrees. Each grant requires 20 GiB plus 5 GiB
-per projected guest on the pool volume (25 GiB for one, 30 for two). Recheck
-free space before standalone builds and defer below 25 GiB. The helper checks
-the 20 GiB floor again before boot and Gradle. Leave space for other work.
-There is no reservation of physical bytes or interruption of running builds.
+On macOS and Windows, `test`, `acquire` (including `--extra`) and
+`reserve-t3` share a **two-emulator limit per host and OS user** across
+worktrees. Each host uses its own local SQLite registry. A reservation
+counts before boot. A running guest with a matching reservation counts
+once. Duplicate guests and unknown process names also consume capacity.
+Older helpers, Android Studio and uncoordinated T3 starts can bypass admission.
+Use updated helpers for every request.
 
 Run one request per need in a persistent command session. Continue independent
 work and collect that session's result. SQLite serializes grants in enqueue
 order among eligible requests. A busy assigned device can be skipped. Waiters
 retry every two seconds, including when disk space recovers. Inspect
 `status --summary` for ticket, owner, worktree, candidates and granted T3 device.
-Ctrl-C or `python3 scripts/android-emulator.py cancel TICKET` cancels a wait.
+For a local wait use Ctrl-C or `python3 scripts/android-emulator.py cancel TICKET`.
+For a remote wait use `python3 scripts/android-emulator.py --windows cancel TICKET`
+from the original Mac worktree, including after an SSH disconnect.
 If grant won the race, inspect status and use the matching release procedure.
 
 After a crash or restart, another request prunes waits without a heartbeat for
-60 seconds. Requeue interrupted work. A T3 hold is pruned only when its AVD
-is absent and 30 minutes have passed since grant or last observed running.
-Running reviews continue to count. Managed slots, including expired leases,
-reviews and failed cleanup, count until safely released. For your own expired
-slot follow [recovery](#inspect-and-recover). Never recover another chat's
-device to make room. A blocked queue may require the owning chat to act.
+60 seconds. Requeue interrupted work. An absent T3 guest's hold expires
+30 minutes after the grant or last observation of the running AVD.
+Running reviews continue to count. Never manually recover another chat's device
+to make room.
 
-The Mac process scan counts QEMU guests even from older worktrees, matching
-by AVD name to avoid counting a reservation twice. Unknown names consume
-capacity. T3 and older helpers cannot be intercepted. Concurrent uncoordinated
-starts, other users, remote hosts and standalone builds remain outside the
-atomic gate. Use updated checkouts on the same host and account.
+### Idle cleanup
+
+Each new `test`, `acquire` or `reserve-t3` request checks the target host
+for expired managed and tracked T3 sessions before admission. Waiting requests recheck every
+30 seconds. This includes Windows requests sent from the Mac. No service runs
+in the background. Reading status never starts cleanup.
+
+New managed sessions on macOS and Windows become eligible after 30 minutes
+without a helper command or renewal. Check `auto_cleanup` in `status` for
+participation. Commands renew automatically while running. During gaps in a
+manual session run `python3 scripts/android-emulator.py renew TOKEN` every
+five minutes. Use [review](#leave-a-review) before handing a device to the
+user. Review holds are protected until resumed or explicitly released.
+
+Cleanup takes the slot lock and checks the token, state and expiry again.
+For a running emulator the recorded launch identity and device name must
+match before shutdown. Cleanup verifies process exit and free ports before
+deleting disposable files and returning the slot. A busy lock, interrupted
+command, uncertain launch or failed cleanup can require the owning chat to
+[inspect and recover](#inspect-and-recover). Older reservations and personal
+emulators are excluded.
+
+For [tracked T3 sessions](t3-devices.md#tracking-a-session), inspect
+`admission` in `status --summary`. Only a successful owner registration
+starts the active lease. The queue reports `abandoned` after 30 minutes
+without renewal. Device activity and queue scans do not renew it.
+`review`, `reserved`, `legacy` and `blocked` sessions are excluded from
+automatic shutdown. A review stays protected while running, even if all
+slots are busy.
+
+The queue can shut down an abandoned guest across threads. Under the hold
+lock it rechecks expiry and matches the AVD name, serial, console listener,
+process ID and start time. It verifies the AVD through local ADB before
+requesting shutdown and checks for process exit before returning the slot.
+The queue records `stopping` before sending the command so an interrupted
+client cannot trigger a second shutdown. Check the owning panel if it persists.
+It never deletes T3 AVD files. An identity mismatch or failed shutdown
+blocks further automatic attempts. Inspect `shutdown_error` and report
+the affected host and AVD. Never force a release or stop another thread's
+device manually.
+
+### Windows admission
+
+The Windows scan counts a launcher and its QEMU child as one guest, including
+offline emulators. Active managed reservations count even before launch.
+Managed reviews and pending cleanup retain their storage, ports and
+slot IDs. They consume guest capacity only while running. Resume only a
+live review. For a stopped review, request a fresh guest for new work. This preserves
+reservations from the earlier Windows pool without blocking all new boots.
+The configured 20 GiB disk floor applies to both T3 and managed grants.
+
+## Mac admission
+
+Follow the [host queue rules](#host-queues) and [T3 reservation steps](t3-devices.md#mac-emulator-admission).
+Managed slots count until safely released, including during idle cleanup.
+Each grant requires 20 GiB plus 5 GiB per projected
+guest on the pool volume (25 GiB for one, 30 for two). Recheck free space
+before standalone builds and defer below 25 GiB. The helper checks the
+20 GiB floor again before boot and Gradle. Leave space for other work.
+There is no reservation of physical bytes or interruption of running builds.
 
 ### Sizing evidence
 
@@ -119,7 +191,7 @@ build time. Release only owned disposable resources. No paid providers.
 ## Explicitly requested interactive helper sessions
 
 `acquire --extra --owner "task-id: additional emulator"` reserves a separate
-managed slot number beyond the baseline within the Mac limit, without changing shared
+managed slot number beyond the baseline within the host limit, without changing shared
 configuration or existing reservations. The extra device uses the same token,
 command, release, and review lifecycle.
 
@@ -141,9 +213,8 @@ are excluded. Use separate worktrees for concurrent builds. Commands outside
 the helper remain a behavioral boundary: raw ADB, IDE test launches, and other
 device tools can bypass these safeguards, so use the helper for every operation on its reservations.
 
-Renew during gaps in interactive work before the configured lease expires.
-Active commands renew automatically. Expiration never reallocates a device by
-itself. Release temporary work after success or failure without asking the user.
+Follow the [idle cleanup](#idle-cleanup) renewal rules during gaps in interactive
+work. Release temporary work after success or failure without asking the user.
 Release removes the device's writable storage, AVD registration, and emulator log;
 capture any diagnostic evidence needed before releasing it. Shared SDK images remain installed.
 
@@ -205,8 +276,8 @@ directory as local operational state, not version-controlled project content.
 
 `scripts/android-emulator.json` defines the baseline slot count, port range,
 lease duration, installed system-image path, and display configuration. Ordinary
-`acquire` reuses free baseline slots first. Outside macOS the pool can grow
-past that baseline.
+`acquire` reuses free baseline slots first. Slot numbers can grow beyond the baseline without increasing
+the simultaneous guest limit on macOS or Windows.
 Change the JSON only when all slots are free and all participating worktrees
 can use the same configuration.
 Allocation checks `min_free_space_gib` on the pool's drive inside the transaction.
