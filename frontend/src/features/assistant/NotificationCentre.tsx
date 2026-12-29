@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { fetchJson } from '../../lib/api/client'
+import { WorkoutContext } from '../workouts/useWorkouts'
 import { getActivityRepository } from '../activity/activityRepository'
 import { AssistantQuestion } from './AssistantQuestion'
 import { post } from './assistantStream'
@@ -46,6 +47,7 @@ type Act = (action: string, items: Notice[], message?: string) => Promise<void>
 export function NotificationCentre({ children }: { children: ReactNode }) {
   const location = useLocation()
   const navigate = useNavigate()
+  const workouts = useContext(WorkoutContext)?.store
   const [data, setData] = useState<Inbox>()
   const [local, setLocal] = useState(pendingLocal)
   useEffect(() => {
@@ -72,10 +74,11 @@ export function NotificationCentre({ children }: { children: ReactNode }) {
 
   const receive = useCallback((response: Inbox) => {
     if (!Array.isArray(response?.items)) return
+    workouts?.observeRevision(response.workout_revision)
     void reconcileLocal(response.anchor)
     setData((old) => (old && response.enabled && old.revision > response.revision ? old : response))
     setOffline(false)
-  }, [])
+  }, [workouts])
 
   const openTap = useEffectEvent((tap: Tap, latest: Inbox) => {
     if (tap.binding !== storedDevice()?.binding) return

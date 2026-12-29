@@ -23,6 +23,7 @@ export type Notice = {
   targets: Target[]
 }
 export type Inbox = {
+  workout_revision?: number
   links?: Notice[]
   anchor?: import('./localCommands').Anchor
   timezone?: string

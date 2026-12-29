@@ -195,7 +195,7 @@ def local_database():
             admin.dispose()
 
 
-def main(*, local_postgres: bool = False) -> None:
+def main(*, local_postgres: bool = False, measure_traffic: bool = False) -> None:
     settings = get_settings()
     settings.supabase_url = f"http://127.0.0.1:{API_PORT}"
     settings.supabase_publishable_key = "sb_publishable_dev_accounts"
@@ -215,6 +215,10 @@ def main(*, local_postgres: bool = False) -> None:
         app = create_app(review=True)
         install_dev_auth(app, profiles)
         configure_battle_plan_sync(app, admin)
+        if measure_traffic:
+            from scripts.foreground_traffic import measure
+
+            app.add_middleware(measure, engine=get_engine())
         uvicorn.run(
             app,
             host="127.0.0.1",
@@ -229,9 +233,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--local-postgres", action="store_true", help="Create a temporary local cluster via PG_BIN"
     )
+    parser.add_argument("--measure-traffic", action="store_true", help="Log route-level SQL and response counts")
     parser.add_argument("--port", type=int, default=API_PORT)
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error("Choose a port between 1024 and 65535.")
     API_PORT = args.port
-    main(local_postgres=args.local_postgres)
+    main(local_postgres=args.local_postgres, measure_traffic=args.measure_traffic)

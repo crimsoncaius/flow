@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { applyAction, completionUndo, expectedFields, resolve } from './plannerActions'
 import { reviewChange } from './plannerReview'
-import { expandWindow, project, reconcile, rejectChain } from './plannerSync'
+import { canWaitAgain, expandWindow, project, reconcile, rejectChain } from './plannerSync'
 
 function queued(): Parameters<typeof reconcile>[0] {
   return {
@@ -294,4 +294,15 @@ it('shows a queued type path until an explicit choice replaces it and keeps that
     expect(resolve(state.edits[1].action!, state.ids)).toMatchObject({
       target: 12, values: { task_type_id: choice }, expected: { task_type_id: 30 } })
   }
+})
+
+it('skips only bounded quiet waits with no outstanding edits on the same reporting day', () => {
+  const state = queued()
+  const now = new Date('2026-12-16T00:00:12Z')
+  expect(canWaitAgain(state, 1, now)).toBe(false)
+  state.edits = []
+  expect(canWaitAgain(state, 3, now)).toBe(true)
+  expect(canWaitAgain(state, 4, now)).toBe(false)
+  state.snapshot!.tasks.timezone = 'Asia/Singapore'
+  expect(canWaitAgain(state, 1, new Date('2026-12-16T16:00:01Z'))).toBe(false)
 })

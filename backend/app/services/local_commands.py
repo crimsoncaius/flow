@@ -16,11 +16,15 @@ from app.services.notification_policy import zone
 
 def anchor(db, now):
     state = db.get(ActivityState, 1)
+    return make_anchor(state.cursor if state else 0, zone(db).key, now)
+
+
+def make_anchor(cursor, timezone, now):
     return dict(
         owner=str(current_owner.get() or "local"),
-        timezone=zone(db).key,
+        timezone=timezone,
         provider=providers.chat_provider(),
-        cursor=state.cursor if state else 0,
+        cursor=cursor,
         server_time=now.isoformat(),
     )
 

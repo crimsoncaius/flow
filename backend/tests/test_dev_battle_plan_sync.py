@@ -1600,3 +1600,27 @@ def test_planner_types_include_lifetime_block_usage_even_without_task_changes(ap
         assert [counts[kind] for kind in (research, storage, writing)] == [2, 1, 0]
         assert other not in counts
     assert next(row for row in snapshot(api, bob).json()["task_types"] if row["id"] == other)["usage_count"] == 0
+
+
+def test_workout_hint_is_account_scoped_and_independent_of_planner(api, sync_app, monkeypatch):
+    from app.services import assistant_storage
+
+    monkeypatch.setattr(assistant_storage, "get_engine", lambda: sync_app[2])
+    alice, _ = account(api, "alice")
+    bob, _ = account(api, "bob")
+
+    def hint(headers):
+        return api.get("/assistant/notifications", headers=headers).raise_for_status().json()["workout_revision"]
+
+    assert hint(alice) == hint(bob) == 0
+    for revision, enabled in enumerate((True, False, True)):
+        api.post("/activity/workouts", headers=alice, json={
+            "operation_id": str(uuid4()), "revision": revision, "action": "configure",
+            "settings": {"enabled": enabled},
+        }).raise_for_status()
+        assert hint(alice) == revision + 1
+        assert hint(bob) == 0
+        if revision == 0:
+            checkpoint = snapshot(api, alice).json()["revision"]
+        else:
+            assert snapshot(api, alice).json()["revision"] == checkpoint

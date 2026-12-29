@@ -384,9 +384,15 @@ final class PlannerStore {
                     try await Task.sleep(for: .seconds(5))
                 } else {
                     do {
-                        let hint = try await call(.get, "sync/battle-plan/changes",
-                                                  query: [.init(name: "revision", value: String(revision))])
-                        if hint.bool != true { try await Task.sleep(for: .seconds(1)) }
+                        // Each wait probes the revision. Still check write access after four quiet waits.
+                        for _ in 1...4 {
+                            let checkpoint = revision
+                            let hint = try await call(.get, "sync/battle-plan/changes",
+                                                      query: [.init(name: "revision", value: String(checkpoint))])
+                            if Task.isCancelled || closed { return }
+                            if hint.bool != false || revision != checkpoint || hasPendingChanges ||
+                                issue != nil || needsWindow { break }
+                        }
                     } catch is CancellationError { return }
                     catch { try await Task.sleep(for: .seconds(4)) }
                 }

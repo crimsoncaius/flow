@@ -15,11 +15,13 @@ from sqlalchemy.orm import defer
 from app.ai import providers
 from app.core.config import get_settings
 from app.core.time import as_utc, utc_now
+from app.models.activity import ActivityState
 from app.models.assistant import (
     AssistantAmbientTurn,
     AssistantAttempt,
     AssistantCommand,
     AssistantConversation,
+    AssistantPreferences,
     AssistantTaskProposal,
     AssistantTrackingReview,
 )
@@ -463,8 +465,8 @@ def _project(
     ), changed
 
 
-def _items(db, *, now):
-    zone = ZoneInfo(reporting_settings(db, get_settings()).app_timezone)
+def _items(db, *, now, zone=None, settings=None):
+    zone = zone or policy.zone(db)
     local = now.astimezone(zone)
     today = local.date().isoformat()
     cursor = db.get(Notice, CURSOR, with_for_update=True) or _seed(db, now, local)
@@ -588,17 +590,53 @@ def _items(db, *, now):
         value["time"] = value["updated_at"].astimezone(zone).strftime("%H:%M")
         items[entry.id] = entry, value
     command_recovery.group_failures(items)
-    occurrences.project(db, cursor, items, now, zone, policy.preferences(db))
+    occurrences.project(db, cursor, items, now, zone, settings or policy.preferences(db))
     return cursor, items
+
+
+def _foreground(db, now):
+    # Read all guards in one account-scoped statement. A command can be bound
+    # before projection advances the cursor, so revision equality alone is unsafe.
+    live = select(Notice.id).where(Notice.id != CURSOR, Notice.dismissed_at.is_(None)).exists()
+    return db.execute(
+        select(
+            select(Notice.version).where(Notice.id == CURSOR).scalar_subquery().label("version"),
+            live.label("live"),
+            occurrences.due_tasks(now).exists().label("due"),
+            select(AssistantPreferences.notifications).where(AssistantPreferences.id == 1)
+            .scalar_subquery().label("preferences"),
+            select(ActivityState.workouts["revision"].as_integer()).where(ActivityState.id == 1)
+            .scalar_subquery().label("workout"),
+            select(ActivityState.cursor).where(ActivityState.id == 1).scalar_subquery().label("activity"),
+            select(ActivityState.reporting_timezone).where(ActivityState.id == 1).scalar_subquery().label("zone"),
+        )
+    ).one()
 
 
 def snapshot(installation=None, *, connected=False):
     if not enabled():
         return dict(enabled=False, revision=0, items=[])
+    from app.services.local_commands import anchor, make_anchor
+
     with assistant_storage.write_session("notifications") as db:
         now = utc_now()
-        cursor, rows = _items(db, now=now)
-        settings = policy.preferences(db)
+        probe = _foreground(db, now) if connected else None
+        if probe is not None:
+            settings = {**policy.DEFAULT, **(probe.preferences or {})}
+            zone = ZoneInfo(probe.zone or get_settings().app_timezone)
+            context = make_anchor(probe.activity or 0, zone.key, now)
+        else:
+            settings = policy.preferences(db)
+            zone = policy.zone(db)
+            context = anchor(db, now) if installation else None
+
+        # Even with no stored notices, the clock can create or expire reminders.
+        scheduled = any(settings[key] for key in ("planning", "daily_review", "block", "habits"))
+        if probe is not None and probe.version is not None and not (probe.live or probe.due or scheduled):
+            version, rows = probe.version, {}
+        else:
+            cursor, rows = _items(db, now=now, zone=zone, settings=settings)
+            version = cursor.version
         device = alert = None
         if installation:
             from app.models.assistant import AssistantDevice
@@ -608,7 +646,8 @@ def snapshot(installation=None, *, connected=False):
             if device and owns(db, device) and device.active_at is not None:
                 device.seen_at = now
                 db.flush()
-                alert = occurrences.banner(db, rows, settings, device, now, policy.zone(db))
+                if rows:
+                    alert = occurrences.banner(db, rows, settings, device, now, zone)
         items = sorted(
             (value for _, value in rows.values() if policy.allowed(settings, device, value, "centre")),
             key=lambda item: (
@@ -619,9 +658,6 @@ def snapshot(installation=None, *, connected=False):
                 item["id"],
             ),
         )
-        from app.services.local_commands import anchor
-
-        context = anchor(db, now) if installation or connected else None
         # Taps can originate outside the centre, including when that category is hidden.
         links = [item for entry, item in rows.values() if entry.event and item.get("targets")]
         visible = [
@@ -629,17 +665,17 @@ def snapshot(installation=None, *, connected=False):
             for _, v in rows.values()
             if v["unread"] and policy.allowed(settings, device, v, "system")
         ]
-        timezone = policy.zone(db).key
         db.commit()
         return dict(
             enabled=True,
             anchor=context,
-            revision=cursor.version,
+            **({"workout_revision": probe.workout or 0} if probe is not None else {}),
+            revision=version,
             items=items,
             alert=alert,
             duration=settings["duration"],
             server_time=now.isoformat() if installation else None,
-            timezone=timezone,
+            timezone=zone.key,
             channel_items=visible,
             links=links,
         )

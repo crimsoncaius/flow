@@ -40,7 +40,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
       const cursor = repo.getSnapshot().snapshot?.cursor
       if (cursor !== current) { current = cursor; refresh() }
     })
-    const timer = setInterval(refresh, 4000)
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') store.poll() }, 4000)
     window.addEventListener('focus', refresh)
     window.addEventListener('online', refresh)
     window.addEventListener('storage', store.storageChanged)

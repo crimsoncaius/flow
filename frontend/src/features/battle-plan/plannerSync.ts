@@ -1,5 +1,6 @@
 import { partitionName } from '../auth/plannerPartition'
 import type { BattleTask, DayRead } from '../../lib/api/types'
+import { calendarIsoDateInTimeZone } from '../../lib/time'
 import { apiResponse } from '../../lib/api/client'
 import { plannerKey, plannerSession } from '../../lib/plannerSession'
 import type { AccountSession } from '../auth/stagingAuth'
@@ -224,6 +225,14 @@ function openDatabase(name: string) {
       resolve(request.result)
     }
   })
+}
+
+// Every wait probes the revision. Bound quiet runs so access and time-sensitive
+// membership are checked even if no other device writes.
+export function canWaitAgain(state: State, count: number, now: Date): boolean {
+  const tasks = state.snapshot?.tasks
+  return count < 4 && !state.edits.length && !!tasks &&
+    calendarIsoDateInTimeZone(tasks.server_now_iso, tasks.timezone) === calendarIsoDateInTimeZone(now, tasks.timezone)
 }
 
 class PlannerSync {
@@ -511,8 +520,12 @@ class PlannerSync {
       }
       if (!reply.tasks && !reply.receipts.length) this.publish()
       void this.deliver()
-      const changed = await apiResponse(base + '/changes?revision=' + reply.revision, { signal }, 20_000)
-      if (!changed.ok) throw Error()
+      for (let count = 1; ; count++) {
+        const changed = await apiResponse(base + '/changes?revision=' + reply.revision, { signal }, 20_000)
+        if (!changed.ok) throw Error()
+        if (await changed.json() !== false || signal.aborted || document.hidden ||
+            !canWaitAgain(this.state, count, new Date())) break
+      }
       this.failures = 0
     } catch {
       if (signal.aborted || this.session.signal.aborted) return

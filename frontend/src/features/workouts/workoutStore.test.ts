@@ -250,3 +250,45 @@ test.each(['remove', 'discard'] as const)('keeps %s for review when the saved co
   if (action === 'remove') expect(saved?.exercises[0].sets[0].reps).toBe(11)
   else expect(saved?.intervals[0].id).toBe(29)
 })
+
+test('workout hints wake a disabled store and older revisions do not trigger another read', async () => {
+  vi.useFakeTimers()
+  try {
+    const store = new WorkoutStore('hint', () => {})
+    vi.mocked(fetchJson).mockResolvedValueOnce({ ...initial, enabled: false }).mockResolvedValue({ ...initial, revision: 2 })
+    await store.refresh()
+    store.observeRevision(1)
+    store.poll()
+    expect(fetchJson).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(7000)
+    store.observeRevision(2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.getState().snapshot?.enabled).toBe(true)
+    store.observeRevision(1)
+    store.observeRevision(2)
+    expect(fetchJson).toHaveBeenCalledTimes(2)
+    store.poll()
+    expect(fetchJson).toHaveBeenCalledTimes(3)
+  } finally { vi.useRealTimers() }
+})
+
+test('a disabled store keeps polling when its inbox signal stops', async () => {
+  vi.useFakeTimers()
+  try {
+    const store = new WorkoutStore('fallback', () => {})
+    vi.mocked(fetchJson).mockResolvedValue({ ...initial, enabled: false })
+    await store.refresh()
+    store.observeRevision(1)
+    await vi.advanceTimersByTimeAsync(8000)
+    store.poll()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchJson).toHaveBeenCalledTimes(2)
+    for (let i = 0; i < 8; i++) {
+      await vi.advanceTimersByTimeAsync(4000)
+      store.observeRevision(1)
+      store.poll()
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchJson).toHaveBeenCalledTimes(3)
+  } finally { vi.useRealTimers() }
+})
