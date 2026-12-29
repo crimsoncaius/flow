@@ -86,7 +86,7 @@ internal fun DraftTaskType(name: String, types: List<TaskType>, selectedId: Int?
 /** The draft stays untouched until the user overrides or clears this preview. */
 @Composable
 fun AutomaticTaskType(name: String, types: List<TaskType>, choose: (TaskType) -> Unit,
-                      clear: () -> Unit, rowLabel: String? = null, emptyLabel: String = "Unset",
+                      clear: (() -> Unit)?, rowLabel: String? = null, emptyLabel: String = "Unset",
                       onShown: (ShownTaskType?) -> Unit = {}, change: () -> Unit = {}) {
     if (name.isBlank()) return
     val repository = LocalAccountPlanner.current?.repository
@@ -123,7 +123,7 @@ fun AutomaticTaskType(name: String, types: List<TaskType>, choose: (TaskType) ->
                     Text("New", Modifier.padding(6.dp), style = TimeboxTheme.type.bodySmall)
                 }
                 if (rowLabel == null) TextButton(onClick = change) { Text("Change") }
-                TextButton(onClick = clear) { Text("Clear") }
+                if (clear != null) TextButton(onClick = clear) { Text("Clear") }
             }
             types.filter { it.id in result?.alternatives.orEmpty() && it.id != result?.taskTypeId }
                 .forEach { option -> TextButton({ choose(option) }) { Text(option.name) } }

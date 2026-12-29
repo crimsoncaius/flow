@@ -141,10 +141,17 @@ fun TaskTypePicker(
         Text(propertyLabel, Modifier.padding(top = 10.dp), style = TimeboxTheme.type.label, color = TimeboxTheme.colors.onVariant)
     }
     if (previewVisible) {
-        AutomaticTaskType(recommendationName.orEmpty(), taskTypes, onChoose, {
+        fun clearType() {
             if (allowUnset) onUnset()
             else taskTypes.find { it.name == UnspecifiedName }?.let(onChoose) ?: onCreate(UnspecifiedName)
-        }, rowLabel = rowLabel, emptyLabel = if (rowLabel == null || allowUnset) "Unset" else UnspecifiedName) { openPicker() }
+        }
+        AutomaticTaskType(
+            recommendationName.orEmpty(), taskTypes, onChoose,
+            clear = if (rowLabel == null) ::clearType else null,
+            rowLabel = rowLabel,
+            emptyLabel = if (rowLabel == null || allowUnset) "Unset" else UnspecifiedName,
+            change = ::openPicker,
+        )
     }
     val (localRecommendationState, prediction) = rememberTaskTypeRecommendation(
         recommendationName, taskTypes, selectedTypeId, recommendationEnabled && pickerOpen && (!automatic || searchQuery.isNotBlank()), searchQuery, recommendationLinkedTaskName)

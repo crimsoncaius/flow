@@ -67,6 +67,8 @@ class BlockSheetTest {
         val taskTypeTop = compose.onNodeWithText("Task Type").fetchSemanticsNode().boundsInRoot.top
         assertTrue(nameTop < taskTypeTop)
         compose.onNodeWithTag("block-name-input").performTextInput("Dinner with Alex")
+        compose.onNodeWithText("Task Type").assertHasClickAction()
+        compose.onNodeWithText("Clear").assertDoesNotExist()
         compose.onNodeWithText("Create block").performClick()
         compose.runOnIdle { assertEquals("Dinner with Alex", createdName) }
     }
