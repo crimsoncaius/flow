@@ -1,7 +1,28 @@
 import SwiftUI
 import TimeboxCore
 
-enum BattleViewTab: String, CaseIterable {
+enum TaskProperty: String, CaseIterable {
+    case project = "Project", planned = "Planned date", duration = "Duration", urgency = "Urgency"
+    case importance = "Importance", type = "Task type", subtasks = "Subtasks", recurring = "Recurring"
+    case spent = "Time spent", deadline = "Deadline"
+
+    static let defaults: Set<TaskProperty> = [.project, .planned, .duration]
+}
+
+enum TaskGrouping: String, CaseIterable {
+    case none = "None", project = "Project", type = "Task type", planned = "Planned date"
+
+    func label(_ row: JSON, clock: ReportingClock) -> String {
+        switch self {
+        case .none: ""
+        case .project: row["project"]["name"].string ?? "General"
+        case .type: row["task_type"]["name"].string ?? "No task type"
+        case .planned: TaskDetail.orderedDates(row, clock: clock).first.map { InsightDates(clock).key($0) } ?? "Unplanned"
+        }
+    }
+}
+
+enum BattleViewTab: String {
     case projects = "Projects", filters = "Filters", display = "Display"
 }
 
@@ -37,15 +58,17 @@ struct BattleOptionGroup<Content: View>: View {
 }
 
 struct BattleViewOptions<Projects: View>: View {
-    @Binding var tab: BattleViewTab
-    let title: String
+    let tab: BattleViewTab
+    let laneTasks: [JSON]
     let types: [JSON]
     let counts: [String: Int]
     @Binding var filter: TaskFilter
     @Binding var sort: BattleSort
-    @Binding var showDetails: Bool
-    @Binding var hideCompleted: Bool
-    let resultCount: Int
+    @Binding var properties: Set<TaskProperty>
+    @Binding var grouping: TaskGrouping
+    @Binding var lines: Int
+    private var resultCount: Int { laneTasks.filter { filter.includes($0) }.count }
+    private var total: Int { laneTasks.count }
     @ViewBuilder let projects: () -> Projects
 
     @Environment(\.dismiss) private var dismiss
@@ -59,8 +82,9 @@ struct BattleViewOptions<Projects: View>: View {
 
     private var sheetHeight: CGFloat {
         if tab == .projects { return 596 }
-        if tab == .display || expanded == nil { return 326 }
-        return expanded == "Task type" ? 616 : 382
+        if tab == .display { return 438 }
+        if expanded == nil { return 342 }
+        return expanded == "Task type" ? 666 : 402
     }
 
     private var sheetSelection: Binding<PresentationDetent> {
@@ -88,50 +112,33 @@ struct BattleViewOptions<Projects: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Picker("View options", selection: Binding(get: { tab }, set: { next in resize { tab = next } })) {
-                    ForEach(BattleViewTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .medium))
-                        .frame(width: 44, height: 44).background(Color.card, in: Circle())
-                }
-                .accessibilityLabel("Close")
+                Text(tab.rawValue).font(.timeboxBody(19, weight: .semibold))
+                Spacer()
+                Button("Done") { dismiss() }
+                    .frame(minHeight: 44).accessibilityIdentifier("battle.options.done")
             }
             .padding(.top, 24).padding(.bottom, 12)
             ScrollView {
                 if tab == .projects {
                     projects()
                 } else {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("\(title) · All statuses").font(.timeboxBody(12)).foregroundStyle(Color.muted)
-                            .padding(.leading, 4)
-                        VStack(spacing: 0) {
-                            if tab == .filters { filters } else { display }
-                        }
-                        .background(Color.card, in: RoundedRectangle(cornerRadius: 18))
+                    VStack(spacing: 0) {
+                        if tab == .filters { filters } else { display }
                     }
+                    .background(Color.card, in: RoundedRectangle(cornerRadius: 18))
                 }
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
             .id(tab)
             .transition(.opacity)
-            if tab != .projects {
+            if tab == .filters {
                 HStack {
-                    Text("\(resultCount) \(resultCount == 1 ? "task" : "tasks")")
+                    Text("\(resultCount) of \(total) \(total == 1 ? "task" : "tasks")")
                         .font(.timeboxBody(12)).foregroundStyle(Color.muted)
                     Spacer()
-                    if tab == .filters {
-                        Button("Clear filters") { filter = TaskFilter() }
-                            .disabled(filter.empty).foregroundStyle(filter.empty ? Color.muted : Color.ink)
-                    } else {
-                        Button("Reset display") {
-                            sort = .manual
-                            showDetails = true
-                            hideCompleted = false
-                        }
-                    }
+                    Button("Clear filters") { filter = TaskFilter() }
+                        .disabled(filter.empty).foregroundStyle(filter.empty ? Color.muted : Color.ink)
                 }
                 .font(.timeboxBody(14, weight: .medium))
                 .buttonStyle(.plain)
@@ -149,27 +156,45 @@ struct BattleViewOptions<Projects: View>: View {
     private var display: some View {
         VStack(spacing: 0) {
             Menu {
+                Picker("Group by", selection: $grouping) {
+                    ForEach(TaskGrouping.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+            } label: { option("Group by", "folder", grouping.rawValue) }
+            divider
+            Menu {
                 Picker("Order by", selection: $sort) {
                     ForEach(BattleSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
             } label: { option("Order by", "arrow.up.arrow.down", sort.rawValue) }
             divider
-            visibility("Task details", icon: "list.bullet.rectangle", show: $showDetails)
-            divider
-            visibility("Done", icon: "checkmark.circle", show: Binding(
-                get: { !hideCompleted }, set: { hideCompleted = !$0 }
-            ))
+            Menu {
+                Picker("Title lines", selection: $lines) {
+                    ForEach(1...3, id: \.self) { Text(String($0)).tag($0) }
+                }
+            } label: { option("Title lines", "textformat", String(lines)) }
+            HStack {
+                Text("Row properties").foregroundStyle(Color.muted)
+                Spacer()
+                Button("Reset") { properties = TaskProperty.defaults }.foregroundStyle(Color.planned)
+            }
+            .font(.timeboxBody(13)).padding(.horizontal, 14).frame(minHeight: 48)
+            TaskMetadataFlow(gap: 6) {
+                ForEach(TaskProperty.allCases, id: \.self) { property in
+                    let selected = properties.contains(property)
+                    Button {
+                        if selected { properties.remove(property) } else { properties.insert(property) }
+                    } label: {
+                        Text(property.rawValue).font(.timeboxBody(13, weight: .medium))
+                            .foregroundStyle(selected ? Color.planned : Color.ink)
+                            .padding(.horizontal, 10).frame(minHeight: 40)
+                            .background(selected ? Color.planned.opacity(0.14) : .clear, in: Capsule())
+                            .overlay(Capsule().stroke(selected ? Color.planned : Color.hairline))
+                    }
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }.padding(.horizontal, 12).padding(.bottom, 12)
         }
         .buttonStyle(.plain)
-    }
-
-    private func visibility(_ title: String, icon: String, show: Binding<Bool>) -> some View {
-        Menu {
-            Picker(title, selection: show) {
-                Text("Show").tag(true)
-                Text("Hide").tag(false)
-            }
-        } label: { option(title, icon, show.wrappedValue ? "Show" : "Hide") }
     }
 
     private var divider: some View { Color.hairline.frame(height: 1).padding(.leading, 44) }
@@ -190,17 +215,27 @@ struct BattleViewOptions<Projects: View>: View {
     }
 
     @ViewBuilder private var filters: some View {
-        filterRow("Urgency", "bolt", filter.urgency) { choices($filter.urgency) }
+        filterRow("Urgency", "bolt", summary(filter.urgency, capitalize: true)) { choices($filter.urgency) }
         divider
-        filterRow("Importance", "flag", filter.importance) { choices($filter.importance) }
+        filterRow("Importance", "flag", summary(filter.importance, capitalize: true)) { choices($filter.importance) }
         divider
-        filterRow("Task type", "tag", filter.paths) { typeFilter }
+        filterRow("Task type", "tag", summary(filter.paths)) { typeFilter }
+        divider
+        filterRow("Blocked", "nosign", filter.blocked.rawValue) {
+            choices([BlockedFilter.blocked, .unblocked], label: \.rawValue, selected: { filter.blocked == $0 }) {
+                filter.blocked = filter.blocked == $0 ? .any : $0
+            }
+        }
     }
 
-    private func filterRow<Content: View>(_ label: String, _ icon: String, _ values: Set<String>,
+    private func summary(_ values: Set<String>, capitalize: Bool = false) -> String {
+        guard let single = values.first else { return "Any" }
+        if values.count > 1 { return "\(values.count) selected" }
+        return capitalize ? single.capitalized : single
+    }
+
+    private func filterRow<Content: View>(_ label: String, _ icon: String, _ summary: String,
                                           @ViewBuilder content: () -> Content) -> some View {
-        let single = values.first ?? "Any"
-        let summary = values.count > 1 ? "\(values.count) selected" : (label == "Task type" ? single : single.capitalized)
         return VStack(spacing: 0) {
             Button {
                 resize { expanded = expanded == label ? nil : label }
@@ -287,21 +322,28 @@ struct BattleViewOptions<Projects: View>: View {
     }
 
     private func choices(_ selection: Binding<Set<String>>) -> some View {
+        choices(["low", "medium", "high"], label: \.capitalized, selected: selection.wrappedValue.contains) { option in
+            if !selection.wrappedValue.insert(option).inserted { selection.wrappedValue.remove(option) }
+        }
+    }
+
+    private func choices<Value: Hashable>(_ options: [Value], label: KeyPath<Value, String>,
+                                          selected: @escaping (Value) -> Bool, choose: @escaping (Value) -> Void) -> some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 7)) : AnyLayout(HStackLayout(spacing: 7))
         return layout {
-            ForEach(["low", "medium", "high"], id: \.self) { option in
-                let selected = selection.wrappedValue.contains(option)
-                Button {
-                    if !selection.wrappedValue.insert(option).inserted { selection.wrappedValue.remove(option) }
-                } label: {
-                    Text(option.capitalized).font(.timeboxBody(13, weight: .medium))
+            ForEach(options, id: \.self) { option in
+                let isSelected = selected(option)
+                Button { choose(option) } label: {
+                    Text(option[keyPath: label]).font(.timeboxBody(13, weight: .medium))
+                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .foregroundStyle(selected ? Color.onSelected : Color.ink)
-                        .background(selected ? Color.selected : .clear, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.outlineVariant : .hairline))
+                        .foregroundStyle(isSelected ? Color.onSelected : Color.ink)
+                        .background(isSelected ? Color.selected : .clear, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(isSelected ? Color.outlineVariant : .hairline))
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("battle.filterChoice.\(option[keyPath: label])")
             }
         }
     }

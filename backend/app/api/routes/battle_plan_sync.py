@@ -185,7 +185,7 @@ def task_manifest(db: Session, ids: list[int] | None = None) -> dict[int, bytes 
     """Ordered inputs to _to_read for ordinary Tasks, within the snapshot's RLS scope.
 
     Version and updated_at alone miss bulk SQL and related writes. Hash the stored
-    parent, its ordered children, Project, Task Type and planned dates. Always load
+    parent, its ordered children, Project, Task Type and linked block intervals. Always load
     clock-sensitive and recurring groups together for the domain visibility rules.
     """
     statement = sa.text("""
@@ -193,18 +193,21 @@ def task_manifest(db: Session, ids: list[int] | None = None) -> dict[int, bytes 
             SELECT parent_id, string_agg(sha256(record_send(c)), ''::bytea ORDER BY c.id) AS digest
             FROM tasks c WHERE parent_id IS NOT NULL AND deleted_at IS NULL
                 AND (:all_rows OR parent_id = ANY(CAST(:ids AS int[]))) GROUP BY parent_id
-        ), planned AS MATERIALIZED (
-            SELECT b.task_id, array_agg(DISTINCT d.date ORDER BY d.date) AS dates
-            FROM time_blocks b JOIN days d ON d.id = b.day_id
-            WHERE b.lane = 'planned' AND b.task_id IS NOT NULL
+        ), blocks AS MATERIALIZED (
+            SELECT b.task_id, bool_or(b.start_at IS NOT NULL AND b.end_at IS NULL) AS running,
+                string_agg(record_send(ROW(b.lane, d.date, b.start_minute, b.end_minute, b.start_at, b.end_at)),
+                           ''::bytea ORDER BY b.id) AS intervals
+            FROM time_blocks b LEFT JOIN days d ON d.id = b.day_id
+            WHERE b.task_id IS NOT NULL
                 AND (:all_rows OR b.task_id = ANY(CAST(:ids AS int[]))) GROUP BY b.task_id
         )
         SELECT t.id, CASE WHEN t.recurring_template_id IS NULL AND t.recurrence_kind IS NULL
             AND t.deadline_at IS NULL AND t.deadline_date IS NULL AND o.id IS NULL
-            THEN sha256(record_send(ROW(t, children.digest, p, ty, planned.dates))) END
+            AND blocks.running IS NOT TRUE
+            THEN sha256(record_send(ROW(t, children.digest, p, ty, blocks.intervals))) END
         FROM tasks t
         LEFT JOIN children ON children.parent_id = t.id
-        LEFT JOIN planned ON planned.task_id = t.id
+        LEFT JOIN blocks ON blocks.task_id = t.id
         LEFT JOIN projects p ON p.id = t.project_id
         LEFT JOIN task_types ty ON ty.id = t.task_type_id
         LEFT JOIN recurrence_occurrences o ON o.task_id = t.id

@@ -2,6 +2,8 @@ package com.timebox.android.ui.battleplan
 
 import androidx.compose.runtime.Immutable
 import com.timebox.android.data.BattlePlanSort
+import com.timebox.android.data.BlockedFilter
+import com.timebox.android.data.TaskDisplay
 import com.timebox.android.data.BattleTask
 import com.timebox.android.data.Project
 import com.timebox.android.data.TaskCollection
@@ -26,8 +28,9 @@ internal data class BattlePlanFilterActions(
     val toggleUrgency: (String) -> Unit = {},
     val toggleImportance: (String) -> Unit = {},
     val toggleTaskType: (String) -> Unit = {},
+    val setBlockedFilter: (BlockedFilter) -> Unit = {},
     val clearFilters: () -> Unit = {},
-    val setDisplay: (BattlePlanSort, Boolean, Boolean) -> Unit = { _, _, _ -> },
+    val setDisplay: (BattlePlanSort, TaskDisplay) -> Unit = { _, _ -> },
 )
 
 /** Acting on a Task already on the board, including the drag and drop that moves one. */

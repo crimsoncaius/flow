@@ -73,8 +73,8 @@ def install_projection(connection):
                 touched bigint;
             BEGIN
                 IF TG_TABLE_NAME = 'time_blocks' THEN
-                    IF TG_OP <> 'INSERT' AND OLD.lane <> 'planned' THEN old_owner := NULL; END IF;
-                    IF TG_OP <> 'DELETE' AND NEW.lane <> 'planned' THEN new_owner := NULL; END IF;
+                    IF TG_OP <> 'INSERT' AND OLD.lane <> 'planned' AND OLD.task_id IS NULL THEN old_owner := NULL; END IF;
+                    IF TG_OP <> 'DELETE' AND NEW.lane <> 'planned' AND NEW.task_id IS NULL THEN new_owner := NULL; END IF;
                 END IF;
                 IF TG_OP = 'UPDATE' AND old_owner IS NOT DISTINCT FROM new_owner THEN
                     fields := CASE TG_TABLE_NAME

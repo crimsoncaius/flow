@@ -60,6 +60,8 @@ data class BattleTaskDto(
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
     val overdue: Boolean = false,
+    @SerialName("planned_minutes") val plannedMinutes: Int = 0,
+    @SerialName("actual_minutes") val actualMinutes: Int = 0,
     @SerialName("planned_dates") val plannedDates: List<String> = emptyList(),
     val subtasks: List<SubtaskDto> = emptyList(),
     @SerialName("session_tasks") val sessionTasks: List<BattleTaskDto> = emptyList(),

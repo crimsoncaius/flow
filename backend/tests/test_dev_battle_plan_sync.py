@@ -1220,7 +1220,19 @@ def test_incremental_related_inputs_and_bulk_writes(api, sync_app, monkeypatch):
     api.post(f"/days/{date}/blocks", headers=headers, json={
         "task_id": task["id"], "start_minute": 660, "end_minute": 720,
     }).raise_for_status()
-    assert read(previous)["tasks"]["items"][0]["planned_dates"] == [date]
+    planned = read(previous)
+    assert read_task(planned, task["id"])["planned_dates"] == [date]
+    assert read_task(planned, task["id"])["planned_minutes"] == 60
+    with planner_session(runtime, owner) as db, db.begin():
+        db.execute(sa.text("UPDATE time_blocks SET end_minute = 735 WHERE task_id = :id"), {"id": task["id"]})
+    resized = read(planned)
+    assert read_task(resized, task["id"])["planned_minutes"] == 75
+    with planner_session(runtime, owner) as db, db.begin():
+        db.execute(sa.text("""
+            INSERT INTO time_blocks (lane, task_id, task_type_id, start_at, end_at)
+            VALUES ('actual', :id, :kind, now() - interval '25 minutes', now())
+        """), {"id": task["id"], "kind": kind["id"]})
+    assert read_task(read(resized), task["id"])["actual_minutes"] == 25
 
 
 def test_bounded_revision_hints_and_fallbacks(api, sync_app, monkeypatch):

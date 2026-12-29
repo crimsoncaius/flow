@@ -163,7 +163,17 @@ def _to_read(
         if is_quota_tracker
         else []
     )
+    totals = {BlockLane.planned: 0, BlockLane.actual: 0}
+    for block in task.time_blocks:
+        if block.start_at is None:
+            seconds = (block.end_minute - block.start_minute) * 60
+        else:
+            seconds = (as_utc(block.end_at or now) - as_utc(block.start_at)).total_seconds()
+        totals[block.lane] += max(0, seconds)
+
     return TaskRead(
+        planned_minutes=int(totals[BlockLane.planned] // 60),
+        actual_minutes=int(totals[BlockLane.actual] // 60),
         id=task.id,
         parent_id=task.parent_id,
         parent_title=task.parent.title if task.parent is not None else None,

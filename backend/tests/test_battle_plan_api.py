@@ -72,6 +72,8 @@ def test_task_responses_include_planned_dates_for_tasks_but_not_subtask_lifecycl
     assert rejected_subtask_plan.status_code == 422
 
     rows = client.get("/tasks").json()["items"]
+    assert rows[0]["planned_minutes"] == 90
+    assert rows[0]["actual_minutes"] == 30
     assert rows[0]["planned_dates"] == ["2026-08-22", "2026-08-24"]
     assert "planned_dates" not in rows[0]["subtasks"][0]
 

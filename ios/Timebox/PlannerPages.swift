@@ -12,8 +12,7 @@ final class PlannerPages {
         var search = ""
         var filter = TaskFilter()
 
-        mutating func reconcile(projects: [JSON], resolve: (Int) -> Int, hideCompleted: Bool) {
-            if hideCompleted && column == .completed { column = .todo }
+        mutating func reconcile(projects: [JSON], resolve: (Int) -> Int) {
             guard let project, project != 0 else { return }
             let id = resolve(project)
             self.project = projects.contains { $0.id == id } ? id : nil

@@ -369,6 +369,7 @@ private fun NavGraphBuilder.battlePlanRoute(dependencies: TimeboxNavigationDepen
                         selectStatus = battlePlanViewModel::selectStatus,
                         toggleUrgency = battlePlanViewModel::toggleUrgency,
                         toggleImportance = battlePlanViewModel::toggleImportance,
+                        setBlockedFilter = battlePlanViewModel::setBlockedFilter,
                         toggleTaskType = battlePlanViewModel::toggleTaskType,
                         clearFilters = battlePlanViewModel::clearFilters,
                         setDisplay = battlePlanViewModel::setDisplay,

@@ -27,15 +27,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.timebox.android.data.BattlePlanSort
+import com.timebox.android.data.BlockedFilter
+import com.timebox.android.data.TaskDisplay
+import com.timebox.android.data.TaskGrouping
+import com.timebox.android.data.TaskProperty
 import com.timebox.android.data.TaskCollection
 import com.timebox.android.ui.components.SheetPrimary
-import com.timebox.android.ui.components.SheetSegmented
 import com.timebox.android.ui.components.TimeboxChip
 import com.timebox.android.ui.components.TimeboxDialog
 import com.timebox.android.ui.theme.TimeboxDimens
@@ -55,15 +59,13 @@ internal fun BattlePlanViewControl(
 ) {
     val colors = TimeboxTheme.colors
     var tab by rememberSaveable { mutableStateOf<ViewTab?>(null) }
-    var lastOptions by rememberSaveable { mutableStateOf(ViewTab.Filters) }
     val count = state.activeFilterCount
     Row(
-        Modifier.clip(TimeboxShapes.chip).background(mobileTaskCardSurface(colors))
-            .border(1.dp, colors.hairline, TimeboxShapes.chip),
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f, fill = false)
+            Modifier.weight(1f, fill = false).clip(TimeboxShapes.chip).background(mobileTaskCardSurface(colors))
                 .clickable(role = Role.Button, onClickLabel = "Projects") { tab = ViewTab.Projects }
                 .heightIn(min = 48.dp).padding(start = 16.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -73,23 +75,27 @@ internal fun BattlePlanViewControl(
                 fontSize = 16.sp, color = colors.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = colors.onVariant)
         }
-        Spacer(Modifier.width(1.dp).height(22.dp).background(colors.hairline))
-        Row(
-            Modifier.clickable(role = Role.Button) { tab = lastOptions }
-                .semantics {
-                    contentDescription = "Filter tasks"
-                    stateDescription = if (count == 1) "1 active filter" else "$count active filters"
-                }
-                .heightIn(min = 48.dp).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(Icons.Outlined.FilterList, null, Modifier.size(21.dp), tint = colors.on)
-            if (count > 0) Text(
-                "$count", Modifier.clip(TimeboxShapes.chip).background(colors.accent)
-                    .padding(horizontal = 6.dp, vertical = 2.dp).clearAndSetSemantics {},
-                style = TimeboxTheme.type.laneLabel, color = colors.onAccent,
-            )
+        Row(Modifier.clip(TimeboxShapes.chip).background(mobileTaskCardSurface(colors)), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.clickable(role = Role.Button) { tab = ViewTab.Filters }
+                    .semantics {
+                        contentDescription = "Filter tasks"
+                        stateDescription = if (count == 1) "1 active filter" else "$count active filters"
+                    }
+                    .heightIn(min = 48.dp).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(Icons.Outlined.FilterList, null, Modifier.size(21.dp), tint = colors.on)
+                if (count > 0) Text(
+                    "$count", Modifier.clip(TimeboxShapes.chip).background(colors.accent)
+                        .padding(horizontal = 6.dp, vertical = 2.dp).clearAndSetSemantics {},
+                    style = TimeboxTheme.type.laneLabel, color = colors.onAccent,
+                )
+            }
+            IconButton(onClick = { tab = ViewTab.Display }) {
+                Icon(Icons.Outlined.Tune, "Display", tint = colors.on)
+            }
         }
     }
     val selected = tab ?: return
@@ -102,14 +108,8 @@ internal fun BattlePlanViewControl(
     ) {
         com.timebox.android.ui.components.SheetStatusBar()
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            SheetSegmented(ViewTab.entries.map { it.name }, selected.ordinal, { index ->
-                tab = ViewTab.entries[index]
-                if (tab != ViewTab.Projects) lastOptions = ViewTab.entries[index]
-            }, Modifier.weight(1f))
-            Spacer(Modifier.width(8.dp))
-            IconButton(onClick = { tab = null }, modifier = Modifier.clip(TimeboxShapes.chip).background(colors.low)) {
-                Icon(Icons.Outlined.Close, "Close", tint = colors.on)
-            }
+            Text(selected.name, Modifier.weight(1f), color = colors.on, fontSize = 19.sp, style = TimeboxTheme.type.label)
+            TextButton(onClick = { tab = null }, modifier = Modifier.testTag("battle-options-done")) { Text("Done") }
         }
         AnimatedContent(
             targetState = selected,
@@ -124,8 +124,6 @@ internal fun BattlePlanViewControl(
                     if (page == ViewTab.Projects) {
                         ProjectOptions(state, filters, projects, archiveCompleted, openRecurring) { tab = null }
                     } else {
-                        Text("${state.selectedScope.label} · All statuses", Modifier.padding(start = 4.dp, bottom = 10.dp),
-                            style = TimeboxTheme.type.bodySmall, color = colors.onVariant)
                         Column(
                             Modifier.fillMaxWidth().clip(TimeboxShapes.group).background(colors.low)
                                 .animateContentSize(tween(240)),
@@ -135,16 +133,12 @@ internal fun BattlePlanViewControl(
                         }
                     }
                 }
-                if (page != ViewTab.Projects) {
-                    val total = state.filteredTasks.size
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("$total ${if (total == 1) "task" else "tasks"}", Modifier.weight(1f).padding(start = 4.dp),
-                            color = colors.onVariant, style = TimeboxTheme.type.bodySmall)
-                        if (page == ViewTab.Filters) {
-                            TextButton(onClick = filters.clearFilters, enabled = count > 0) { Text("Clear filters") }
-                        } else {
-                            TextButton(onClick = { filters.setDisplay(BattlePlanSort.Manual, true, false) }) { Text("Reset display") }
-                        }
+                if (page == ViewTab.Filters) {
+                    val total = state.scopedTasks.count { it.status == state.selectedStatus }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${state.count(state.selectedStatus)} of $total ${if (total == 1) "task" else "tasks"}",
+                            Modifier.weight(1f).padding(start = 4.dp), color = colors.onVariant, style = TimeboxTheme.type.bodySmall)
+                        TextButton(onClick = filters.clearFilters, enabled = count > 0) { Text("Clear filters") }
                     }
                 }
             }
@@ -164,13 +158,15 @@ private fun ProjectOptions(
     fun choose(action: () -> Unit) { dismiss(); action() }
     var archiving by remember { mutableStateOf(false) }
     val completed = state.completedForArchive.size
+    val rows = state.copy(selectedScope = BattlePlanScope.All).visibleTasks
+
     Column(Modifier.testTag("battle-plan-scope-menu"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScopeMenuInsetSection("Tasks", "battle-plan-scope-menu-tasks") {
-            ScopeMenuItem("All Tasks", Icons.AutoMirrored.Outlined.ListAlt, state.selectedScope == BattlePlanScope.All) {
+            ScopeMenuItem("All Tasks", Icons.AutoMirrored.Outlined.ListAlt, state.selectedScope == BattlePlanScope.All, count = rows.size) {
                 choose { filters.selectScope(BattlePlanScope.All) }
             }
             ScopeMenuInsetDivider()
-            ScopeMenuItem("General", Icons.Outlined.Inbox, state.selectedScope == BattlePlanScope.Admin) {
+            ScopeMenuItem("General", Icons.Outlined.Inbox, state.selectedScope == BattlePlanScope.Admin, count = rows.count { it.projectId == null }) {
                 choose { filters.selectScope(BattlePlanScope.Admin) }
             }
             ScopeMenuInsetDivider()
@@ -180,6 +176,7 @@ private fun ProjectOptions(
             ProjectNavigationList(
                 projects = state.projects, selectedId = state.selectedScope.projectId, saving = state.projectOrderSaving,
                 onSelect = { project -> choose { filters.selectScope(BattlePlanScope.project(project)) } },
+                counts = rows.groupingBy { it.projectId }.eachCount(),
                 onReorder = projects.reorder,
                 onEdit = { project -> choose { projects.edit(project) } },
                 onDelete = { project -> choose { projects.prepareDelete(project) } },
@@ -247,6 +244,7 @@ private fun ScopeMenuItem(
     icon: ImageVector,
     selected: Boolean = false,
     destructive: Boolean = false,
+    count: Int? = null,
     onClick: () -> Unit,
 ) {
     val colors = TimeboxTheme.colors
@@ -277,9 +275,12 @@ private fun ScopeMenuItem(
                 )
             }
         },
-        trailingIcon = if (selected) {
-            { Icon(Icons.Outlined.Check, contentDescription = "Selected", tint = colors.on) }
-        } else null,
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                count?.let { Text(it.toString(), color = colors.onVariant) }
+                if (selected) Icon(Icons.Outlined.Check, contentDescription = "Selected", tint = colors.accent)
+            }
+        },
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 13.dp, vertical = 2.dp),
         modifier = Modifier
@@ -320,6 +321,36 @@ private fun Set<String>.summary(): String = when (size) {
 }
 
 @Composable
+private fun <T> FilterChips(
+    options: List<T>,
+    label: (T) -> String,
+    selected: (T) -> Boolean,
+    choose: (T) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 12.dp, end = 12.dp)) {
+        val spacing = Arrangement.spacedBy(6.dp)
+        val stack = maxWidth < 104.dp * options.size * LocalDensity.current.fontScale
+        @Composable
+        fun chip(option: T, modifier: Modifier) {
+            TimeboxChip(
+                label(option), selected(option), { choose(option) },
+                modifier = modifier.heightIn(min = 44.dp), shape = TimeboxShapes.field,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+            )
+        }
+        if (stack) {
+            Column(verticalArrangement = spacing) {
+                options.forEach { chip(it, Modifier.fillMaxWidth()) }
+            }
+        } else {
+            Row(horizontalArrangement = spacing) {
+                options.forEach { chip(it, Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FilterOptions(state: BattlePlanUiState, filters: BattlePlanFilterActions) {
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     fun toggle(title: String) { expanded = title.takeUnless { expanded == title } }
@@ -327,15 +358,7 @@ private fun FilterOptions(state: BattlePlanUiState, filters: BattlePlanFilterAct
     fun priority(icon: ImageVector, title: String, values: Set<String>, onToggle: (String) -> Unit) {
         OptionRow(icon, title, values.summary(), expanded == title) { toggle(title) }
         if (expanded == title) {
-            Row(Modifier.padding(start = 12.dp, bottom = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("low", "medium", "high").forEach { value ->
-                    TimeboxChip(
-                        value.replaceFirstChar(Char::uppercase), value in values, { onToggle(value) },
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp), shape = TimeboxShapes.field,
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                    )
-                }
-            }
+            FilterChips(listOf("low", "medium", "high"), { it.replaceFirstChar(Char::uppercase) }, values::contains, onToggle)
         }
         ScopeMenuInsetDivider()
     }
@@ -348,31 +371,57 @@ private fun FilterOptions(state: BattlePlanUiState, filters: BattlePlanFilterAct
     if (expanded == "Task type") {
         Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
             TaskTypeFilterSection(
-                taskTypes = state.taskTypes, tasks = state.tasks.inScope(state.selectedScope),
+                taskTypes = state.taskTypes, tasks = state.scopedTasks,
                 selected = state.taskTypeFilter, onToggle = filters.toggleTaskType,
             )
+        }
+    }
+    ScopeMenuInsetDivider()
+    OptionRow(Icons.Outlined.Block, "Blocked", state.blockedFilter.label, expanded == "Blocked") { toggle("Blocked") }
+    if (expanded == "Blocked") {
+        FilterChips(
+            listOf(BlockedFilter.Blocked, BlockedFilter.Unblocked),
+            label = { it.label },
+            selected = { it == state.blockedFilter },
+        ) { choice ->
+            filters.setBlockedFilter(if (choice == state.blockedFilter) BlockedFilter.Any else choice)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DisplayOptions(state: BattlePlanUiState, filters: BattlePlanFilterActions) {
+    val display = state.display
+    fun update(next: TaskDisplay) = filters.setDisplay(state.sort, next)
+    OptionChoice(Icons.Outlined.Folder, "Group by", display.grouping.label, TaskGrouping.entries.map { it.label }) {
+        update(display.copy(grouping = TaskGrouping.entries[it]))
+    }
+    ScopeMenuInsetDivider()
+    OptionChoice(Icons.AutoMirrored.Outlined.Sort, "Order by", state.sort.label, BattlePlanSort.entries.map { it.label }) {
+        filters.setDisplay(BattlePlanSort.entries[it], display)
+    }
+    ScopeMenuInsetDivider()
+    OptionChoice(Icons.Outlined.Title, "Title lines", display.lines.toString(), listOf("1", "2", "3")) {
+        update(display.copy(lines = it + 1))
+    }
+    Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Row properties", Modifier.weight(1f), color = TimeboxTheme.colors.onVariant, style = TimeboxTheme.type.bodySmall)
+        TextButton(onClick = { update(display.copy(properties = TaskDisplay.defaults)) }) { Text("Reset") }
+    }
+    FlowRow(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TaskProperty.entries.forEach { prop ->
+            val selected = prop in display.properties
+            TimeboxChip(prop.label, selected, {
+                update(display.copy(properties = if (selected) display.properties - prop else display.properties + prop))
+            }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp))
         }
     }
 }
 
 @Composable
-private fun DisplayOptions(state: BattlePlanUiState, filters: BattlePlanFilterActions) {
-    DisplayChoice(Icons.AutoMirrored.Outlined.Sort, "Order by", state.sort.label, BattlePlanSort.entries.map { it.label }) { index ->
-        filters.setDisplay(BattlePlanSort.entries[index], state.showDetails, state.hideCompleted)
-    }
-    ScopeMenuInsetDivider()
-    val visibility = listOf("Show", "Hide")
-    DisplayChoice(Icons.AutoMirrored.Outlined.ListAlt, "Task details", if (state.showDetails) "Show" else "Hide", visibility) {
-        filters.setDisplay(state.sort, it == 0, state.hideCompleted)
-    }
-    ScopeMenuInsetDivider()
-    DisplayChoice(Icons.Outlined.CheckCircle, "Done", if (state.hideCompleted) "Hide" else "Show", visibility) {
-        filters.setDisplay(state.sort, state.showDetails, it == 1)
-    }
-}
-
-@Composable
-private fun DisplayChoice(icon: ImageVector, title: String, value: String, options: List<String>, select: (Int) -> Unit) {
+private fun OptionChoice(icon: ImageVector, title: String, value: String, options: List<String>, select: (Int) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         OptionRow(icon, title, value, expanded) { expanded = true }

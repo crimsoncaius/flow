@@ -115,6 +115,8 @@ class TaskRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     overdue: bool = False
+    planned_minutes: int = 0
+    actual_minutes: int = 0
     planned_dates: list[date] = Field(default_factory=list)
     occurrence: TaskOccurrenceIdentityRead | None = None
     subtasks: list[SubtaskRead] = Field(default_factory=list)
