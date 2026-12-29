@@ -18,6 +18,7 @@ Preconditions: the stock empty database, a fresh browser context and a desktop v
 
 - **Project task:** run `.agents/skills/verify-timebox/scripts/with-timebox .agents/skills/verify-timebox/scripts/battle-plan.mjs` from the root. The helper uses the `Tasks` link, `New project` button, `Name` field and `Save project` button. It selects `Verification project`, opens `Add To Do task` in the `To Do tasks` region, fills `Task title` in the `New task` form and clicks `Add task`.
 - **Proof:** after reload, `Review the weekly plan` still appears in the project's `To Do tasks` region. Read the card's `data-task-id` and compare `GET /api/tasks/<id>` with the saved project's ID from `GET /api/projects`.
+- **General:** select **General** and click **New task** in the header. Fill **Task title** and choose **Add task**. Reload and confirm the task remains in General under To Do. Read its ID from the card and check `GET /api/tasks/<id>` for `project_id: null` and `status: "open"`.
 - **Existing task:** click the matching `article[data-task-id]` (or open its shared URL) and confirm the `Task details` dialog shows the task's title before selecting `Active` in `Status` and saving.
 
 ## Gotchas

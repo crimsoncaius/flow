@@ -26,9 +26,13 @@ Preconditions: an open task in Tasks and an empty Planned slot on the server's `
 - Open a 09:00 to 10:00 Planned Block in both tabs. Type 08:45 in Start in the first tab. Save 10:30 in End in the second tab, then press Enter in the first. Check that the first tab keeps the draft and asks for review. Read the Day and confirm 09:00 to 10:30 is still saved.
 - Choose **Use saved times**, enter 08:45 again and save. Check that End stays at 10:30. Undo and reload to confirm 09:00 to 10:30. The [two-tab test](../../../../frontend/e2e/timebox.spec.ts) covers this sequence.
 
+## Start Focus from Day
+
+Launch with [Activity Tracking enabled](../SKILL.md#launch). On today's empty Day with no running recording, open **View**, turn on **Activity Tracking** if needed and press Escape. Select **Focus**. In **Start tracking**, fill **Block Name**, choose **15 min** and select **Start**. Check the **Focus** main region for the name and running timer. Reload and compare the name with `current.name` in `GET /api/activity`. Use a disposable run and avoid the last 15 minutes of the UTC day for this single-day check.
+
 ## Keeping a new web draft while its time changes
 
-- Click an empty slot in either lane, enter a Name and Note, then move the draft and drag both resize handles. The text must stay. In Actual, type a Start and End first. Dragging one edge replaces only that typed time. Create the block, reload and compare the name, note and times. For Actual, start the stack with `ACTIVITY_TRACKING_DEV=True`. The bundled launcher turns it off.
+- Click an empty slot in either lane, enter a Name and Note, then move the draft and drag both resize handles. The text must stay. In Actual, type a Start and End first. Dragging one edge replaces only that typed time. Create the block, reload and compare the name, note and times. For Actual, start the launcher with `TIMEBOX_VERIFY_ACTIVITY=True`.
 - Hold the `POST /api/days/<date>/blocks` reply, then change Name and Note while **Saving…** shows. Release the reply. The later text must follow as an update to the same Block ID, and **Saved** must wait for it. Repeat by choosing a Task Type instead of **Create block**.
 - Fail a save, for example with an Actual time that overlaps another recording. Resize the draft and save again. Check that one block was stored with the latest text and times.
 
@@ -39,7 +43,7 @@ Preconditions: an open task in Tasks and an empty Planned slot on the server's `
 - Edit the same field in both tabs. Save the second tab first. The first must keep the draft and show the saved value for review. **Use saved values** discards only conflicting edits. **Keep my edits** still requires a separate save. The [browser tests](../../../../frontend/e2e/actual-editor.spec.ts) also exercise a correction arriving during Save.
 - Delete the recording in the other tab while a draft is open. Check that the draft stays available to copy and cannot recreate the recording. On a fresh plan, use **Record Actual as planned**, open the recording without changing anything and verify **Undo** still removes it.
 
-- Edit a recording note and cancel navigation to Chronicle by mouse, keyboard and Back. Check the draft survives and can be saved. Repeat with a failed Planned Block save and use **Retry**. Read the saved note after both checks.
+- Edit a recording note and cancel navigation to Calendar by mouse, keyboard and Back. Check the draft survives and can be saved. Repeat with a failed Planned Block save and use **Retry**. Read the saved note after both checks.
 - Record the same plan twice. Use the original Undo and check that the Actual disappears and “Already recorded” stays hidden, including after changing dates.
 
 ## Overnight blocks on web

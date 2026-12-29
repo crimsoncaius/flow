@@ -1,11 +1,13 @@
 ---
 name: verify-timebox
-description: Verify Timebox web changes by driving real Day, Tasks, Chronicle, Recurring, or Task Types flows against a disposable Postgres database. Capture browser and API evidence. For Android changes, follow the repository's T3 device workflow.
+description: Verify Timebox web changes by driving real Day, Tasks, Calendar, Recurring, or Task Types flows against a disposable Postgres database. Capture browser and API evidence. For mobile changes, follow the Android and iPhone verification workflows.
 ---
 
 # Verify Timebox
 
-Use the [feature map](features/README.md) to pick the affected user entry points and the persisted state to check. Timebox has a React web app and a native Android app backed by FastAPI and Postgres. This launcher is for isolated web and API checks. For Android builds, installs, launches, evidence and shutdown, follow [T3 device workflow](../../../docs/agents/t3-devices.md) and [APK distribution](../../../docs/agents/apk-distribution.md). The Android build has its own configured server. A web pass does not cover Android.
+Start with the [repository feature map](../../../FEATURES.md) for all entry points and the [web recipes](features/README.md) for detailed checks. This launcher isolates the React app, FastAPI and Postgres. It does not configure native clients.
+
+For mobile changes, follow [mobile parity](../../../AGENTS.md#mobile-parity), the [T3 device workflow](../../../docs/agents/t3-devices.md), [Android builds](../../../docs/agents/apk-distribution.md) and [iPhone verification](../../../ios/README.md#verification). Exercise the same scenario with equivalent data on both platforms, compare screenshots for UI changes and report each result separately.
 
 ## Launch
 
@@ -34,6 +36,14 @@ Run the packaged Tasks journey from the root:
 
 For a targeted Playwright recipe, give the launcher a local command that reads `TIMEBOX_VERIFY_URL` and writes under `TIMEBOX_VERIFY_EVIDENCE`. Both are exported to that command. For a manually driven session, pass `bash` in an interactive terminal; `exit` cleans it up. Keep the default ports `18002` (API) and `15175` (web) or give a parallel run distinct free ports with `TIMEBOX_VERIFY_API_PORT` and `TIMEBOX_VERIFY_WEB_PORT`. The launcher refuses to use an occupied port. Evidence and database directories are unique to each invocation. The normal review and Playwright suite ports are separate. For ordinary browser tests, [the existing E2E suite](../../../frontend/playwright.config.ts) is still available and uses SQLite.
 
+For Activity Tracking, including [Focus and Actual edits](features/day-planning.md), opt in when starting the stack. The default leaves the development flag off.
+
+```bash
+TIMEBOX_VERIFY_ACTIVITY=True .agents/skills/verify-timebox/scripts/with-timebox bash
+```
+
+Inside that session, check `curl -fsS "$TIMEBOX_VERIFY_URL/api/activity"` for a snapshot with `server_at` and `cursor`. The Day view also has a separate Activity Tracking switch.
+
 ## Doctor
 
 Require the launcher's `Ready:` line before driving the app. The read-only check verifies that both listener PIDs belong to this run and that the Vite proxy reaches `/api/ready` and `/api/projects` successfully. A ready response includes `database: ok` and matching `alembic.current` and `alembic.head`. If a live session looks wrong, run `curl -fsS "$TIMEBOX_VERIFY_URL/api/ready"` inside it and confirm listener PIDs with `lsof -nP -iTCP:15175 -iTCP:18002 -sTCP:LISTEN` (substitute custom ports). Compare with the PIDs printed at launch. If the check fails, inspect `alembic.log`, `postgres.log`, `api.log`, and `web.log` to find the failed stage. `git-head.txt` and `git-status.txt` identify the revision and whether the checkout had edits at launch.
@@ -48,7 +58,7 @@ Each run prints its path under `artifacts/verify-timebox/`. Record the feature a
 
 ## Cleanup
 
-On success, failure or normal interruption, the launcher stops its Vite and API processes, shuts down the disposable Postgres cluster, and removes its scratch directory. After it exits, confirm its ports have no listeners from the run and the named evidence still exists. If Postgres cannot stop, the launcher reports its scratch directory and preserves it. Close only the browser or device session opened for verification, using the T3 device doc for Android shutdown.
+On success, failure or normal interruption, the launcher stops its Vite and API processes, shuts down the disposable Postgres cluster, and removes its scratch directory. After it exits, confirm its ports have no listeners from the run and the named evidence still exists. If Postgres cannot stop, the launcher reports its scratch directory and preserves it. Close only the browser or device session opened for verification, following the [device lifecycle](../../../docs/agents/t3-devices.md#lifecycle) for Android and iPhone.
 
 ## Helpers
 
