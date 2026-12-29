@@ -10,7 +10,7 @@ required, report missing hardware coverage rather than substituting a simulator.
 Only use synthetic accounts. Keep production apps, personal data, notifications
 and settings untouched. Do not unlock, wipe, uninstall, reset, reboot or power
 off a phone. If locked, in use, untrusted or disconnected, skip it. Never grant
-permissions or approve trust on the user's behalf. Automated suites, including
+permissions or approve trust on the user's behalf. Regression suites, including
 connected Android tests, must target isolated virtual devices by ID.
 
 ## Reserve
@@ -73,7 +73,9 @@ in front before input or capture. Never capture personal screens.
 The current T3 hub lists iOS simulators. Use Xcode's CoreDevice tools for
 the physical phone. Developer Mode, pairing and local Apple Development
 profiles for the Dev app, controls and ActivityReport extension are required.
-Use the signing team from the local Dev profile as `TEAM`. Keep it out of Git.
+For a focused phone check use [XCUITest](#physical-iphone-xcuitest).
+For a live handoff follow the manual launch below. Use the signing team
+from the local Dev profile as `TEAM`. Keep it out of Git.
 Set `PHONE` to the reserved wired UDID and `PORT` to the fixture port.
 
 ```sh
@@ -91,6 +93,56 @@ Keep it running through review. After reconnecting USB or quitting Dev,
 stop the old relay and rerun the launch command. The App Activity shared
 exclusion group is unavailable on physical Dev. Use an authorized signed
 Review build for Screen Time checks. Report any gap in visual verification.
+
+## Physical iPhone XCUITest
+
+Use a short journey when verifying hardware or using the iPhone for overflow.
+Keep the full account and UI suites on isolated simulators. This workflow
+does not add the physical iPhone to the T3 Device panel.
+
+1. [Reserve the iPhone](#reserve) and save the current token as `TOKEN`.
+   Start your [synthetic server](#synthetic-server) and set `PORT` in the
+   test shell. Use a fresh fixture for the default journey. The helper starts
+   its own relay, so leave the manual launch command above out of this run.
+2. Run from the worktree root. The helper reads the local Dev provisioning
+   profile or accepts `TEAM` from the shell. Xcode needs a development profile
+   for the UI test runner as well as the Dev app and extensions.
+
+```sh
+python3 scripts/prepare_phone_router.py --ios
+python3 ios/Testing/usb_ui.py "$TOKEN" --port "$PORT"
+```
+
+The helper renews the reservation and checks the lock state before building
+and again before installing. It builds TimeboxDev and runs only
+[testJourney](../../ios/TimeboxUITests/USBPhoneUITests.swift). The default
+opens Alice's Day, taps Tasks, waits for Draft weekly plan and returns to Day.
+Every run relaunches with a fresh Dev account namespace. Server edits persist
+across runs on the same fixture.
+
+Supply up to 20 `--step` options to replace the default steps. Start with
+`--step snapshot` to find accessibility identifiers and labels. Replay the
+path from Day on the next invocation.
+
+```sh
+python3 ios/Testing/usb_ui.py "$TOKEN" --port "$PORT" \
+  --step tap:shortcut.battlePlan --step 'wait:Draft weekly plan' \
+  --step 'tap:Draft weekly plan' --step wait:task.title \
+  --step snapshot --step screenshot --step tap:task.close
+```
+
+Use `tap:ID` for a unique hittable identifier or label, `wait:ID` for
+existence, `swipe:up` (or down, left, right) and `type:TEXT` after tapping
+a field. Use synthetic text only. Commands and test output may include it.
+Inspect the printed local result directory under `artifacts/usb-iphone/`.
+It contains logs, the Xcode result and requested screenshots in `captures/`.
+Keep raw logs and manifests local because Xcode includes device identifiers.
+
+Stop if the phone locks or asks for trust, automation, or permission.
+Only the owner should respond on the device. For ordinary overflow use an
+available simulator instead. The helper stops its relay after the journey.
+For a handoff relaunch Dev with the manual relay above before marking review.
+Otherwise stop your disposable server and release the token.
 
 ## Release and handoff
 

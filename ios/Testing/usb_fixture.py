@@ -8,6 +8,7 @@ import socket
 import socketserver
 import subprocess
 import time
+from contextlib import suppress
 
 
 def endpoints(connection):
@@ -32,7 +33,8 @@ def discover(device):
             "--quiet",
             "--json-output",
             "-",
-        ]
+        ],
+        timeout=15,
     )
     return endpoints(json.loads(result)["result"]["connectionProperties"])
 
@@ -51,12 +53,14 @@ class Forward(socketserver.BaseRequestHandler):
         with socket.create_connection(("127.0.0.1", self.server.fixture_port), timeout=5) as api:
             api.settimeout(None)
             peers = {self.request: api, api: self.request}
-            while True:
-                for source in select.select(list(peers), [], [])[0]:
-                    data = source.recv(65536)
-                    if not data:
-                        return
-                    peers[source].sendall(data)
+            # XCTest can terminate the app with keep-alive connections still open.
+            with suppress(ConnectionResetError, BrokenPipeError):
+                while True:
+                    for source in select.select(list(peers), [], [])[0]:
+                        data = source.recv(65536)
+                        if not data:
+                            return
+                        peers[source].sendall(data)
 
 
 def main():

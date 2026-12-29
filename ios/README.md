@@ -61,7 +61,9 @@ Each scheme embeds its own Quick Tracking control. Hosted builds without valid d
 
 Follow the [USB phone workflow](../docs/agents/usb-phones.md) to reserve the
 enrolled iPhone 17e and run signed TimeboxDev against the same synthetic
-fixture as Android. Xcode handles physical iPhones. Keep using T3 for
+fixture as Android. For taps, swipes, typing and screenshots on the phone,
+follow the [focused XCUITest workflow](../docs/agents/usb-phones.md#physical-iphone-xcuitest).
+Xcode handles physical iPhones. Keep using T3 for
 simulators. The physical Dev build requires a wired launch and omits the
 shared App Activity exclusion group. Use a separately authorized Review
 build for Screen Time qualification.
