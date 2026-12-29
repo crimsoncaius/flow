@@ -37,7 +37,8 @@ class LogTimeFormTest {
         compose.onNodeWithContentDescription("Help: Recording time").assertDoesNotExist()
         compose.onNodeWithTag("log-name-input").assertTextContains("Training")
         assertEquals("", savedName)
-        compose.onNodeWithText("Log 30 mins").performClick()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithText("Create").performClick()
         assertEquals(2, savedType)
         assertEquals("Training", savedName)
         compose.onNodeWithText("Task Type").performScrollTo().performClick()
@@ -55,7 +56,8 @@ class LogTimeFormTest {
                     { end = ActivityTimeValue("2026-09-12T23:15") }, {})
             }
         }
-        compose.onNodeWithText("Log 30 mins").assertIsEnabled().performClick()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithText("Create").assertIsEnabled().performClick()
         compose.onNodeWithText("End must be after start.").assertExists()
         compose.onNode(hasText("Choose a valid time range") and hasClickAction()).assertIsNotEnabled()
     }

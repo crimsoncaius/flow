@@ -32,6 +32,15 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SheetValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalView
@@ -72,24 +81,26 @@ import com.timebox.android.ui.theme.TimeboxTheme
 
 /**
  * The right-hand footer button of a [TimeboxSheet] or [TimeboxDialog]. It either names its
- * result or, when it cannot run, says why; there is no bare disabled label.
+ * result or explains why it cannot run. Unchanged blocks keep the disabled Save label.
  */
 sealed interface SheetPrimary {
     data class Action(val label: String, val onClick: () -> Unit) : SheetPrimary
     data class Disabled(val reason: String) : SheetPrimary
 }
 
-/** The left-hand footer slot: Cancel on sheets that edit, the secondary action on view-only ones. */
+/** The optional left-hand footer action. */
 sealed interface SheetSecondary {
+    data object None : SheetSecondary
+    data class DeleteBlock(val onClick: () -> Unit) : SheetSecondary
     data object Cancel : SheetSecondary
     data class Action(val label: String, val onClick: () -> Unit, val enabled: Boolean = true) : SheetSecondary
 }
 
 /**
  * One frame for every Day sheet: lane kicker and light title, a scrolling body and a pinned
- * footer, opened fully expanded on an opaque surface. Swipe, Back, scrim and Cancel all
- * discard ([onCancel] lets an in-sheet edit step back instead); while [busy] the sheet cannot be dismissed. View-only sheets (a [SheetSecondary.Action]
- * in the Cancel slot) carry a "Close" accessibility action instead of a visible Close button.
+ * footer, opened fully expanded on an opaque surface. Swipe, Back, scrim and the accessible
+ * Close action respect [confirmDiscard]. [onCancel] can step back within an editor.
+ * While [busy] the sheet cannot be dismissed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,14 +118,33 @@ fun TimeboxSheet(
     busy: Boolean = false,
     onCancel: () -> Unit = onDismiss,
     dismissAllowed: Boolean = true,
+    confirmDiscard: Boolean = false,
     compactHeader: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = TimeboxTheme.colors
-    val dismiss = { if (!busy) onDismiss() }
+    var discarding by remember { mutableStateOf(false) }
+    val dismiss = {
+        if (!busy) {
+            if (confirmDiscard) discarding = true else onDismiss()
+        }
+    }
+    // The remembered sheet state must consult the latest draft on every hide attempt.
+    val canHide by rememberUpdatedState {
+        if (!busy && confirmDiscard) discarding = true
+        !busy && dismissAllowed && !confirmDiscard
+    }
+    if (discarding) TimeboxDialog(
+        title = "Discard your changes?", body = null, tone = DialogTone.Neutral,
+        onDismiss = { discarding = false }, dismissLabel = "Keep editing",
+        primary = SheetPrimary.Action("Discard changes", onDismiss), busy = busy,
+    )
     ModalBottomSheet(
         onDismissRequest = dismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden || (!busy && dismissAllowed) }),
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { it != SheetValue.Hidden || canHide() },
+        ),
         containerColor = colors.sheet.copy(alpha = 1f),
         contentColor = colors.on,
         scrimColor = colors.scrim,
@@ -465,19 +495,6 @@ fun LinkedTaskRow(title: String, caption: String, onOpen: () -> Unit, modifier: 
     }
 }
 
-/** The block sheets' one Delete control, at the bottom of the body; it always confirms. */
-@Composable
-fun SheetDeleteRow(onClick: () -> Unit, enabled: Boolean = true) {
-    val colors = TimeboxTheme.colors
-    Text(
-        "Delete block",
-        Modifier.clip(TimeboxShapes.chip).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 44.dp).padding(vertical = 12.dp),
-        style = TimeboxTheme.type.label.copy(fontWeight = FontWeight.SemiBold),
-        color = if (enabled) colors.error else colors.disabledContent,
-    )
-}
-
 /** One row of mutually exclusive choices, such as the length picker. */
 @Composable
 fun SheetSegmented(options: List<String>, selectedIndex: Int?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -561,6 +578,18 @@ internal fun SheetFooter(lane: Lane?, primary: SheetPrimary, secondary: SheetSec
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when (secondary) {
+                SheetSecondary.None -> Unit
+                is SheetSecondary.DeleteBlock -> Row(
+                    Modifier.clip(TimeboxShapes.chip)
+                        .clickable(enabled = !busy, role = Role.Button, onClick = secondary.onClick)
+                        .heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val tint = if (busy) colors.disabledContent else colors.error
+                    Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = tint)
+                    Text("Delete block", style = TimeboxTheme.type.label, color = tint)
+                }
                 SheetSecondary.Cancel -> GhostButton("Cancel", enabled = !busy, onClick = onCancel)
                 is SheetSecondary.Action -> SheetOutlinedButton(secondary.label, secondary.onClick, enabled = secondary.enabled && !busy)
             }

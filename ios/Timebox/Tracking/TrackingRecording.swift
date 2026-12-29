@@ -28,6 +28,8 @@ struct TrackingIntervalRow: View {
 }
 
 struct TrackingRecording: View {
+    static let actionTitle = "Record Actual as planned"
+
     let store: TrackingStore
     let plan: JSON
     @Environment(\.dismiss) private var dismiss
@@ -63,11 +65,11 @@ struct TrackingRecording: View {
                 } footer: {
                     Text("Records the elapsed part of this plan and keeps the Task open. You can review any overlapping recordings first.")
                 }
-                Button("Record as planned") { save() }.accessibilityIdentifier("tracking.recordAsPlanned")
+                Button(Self.actionTitle) { save() }.accessibilityIdentifier("tracking.recordAsPlanned")
             }
             if saving { ProgressView() }
         }
-        .navigationTitle("Record as planned").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(Self.actionTitle).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         .disabled(saving)
         .interactiveDismissDisabled(saving)

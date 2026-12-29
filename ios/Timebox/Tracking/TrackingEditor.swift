@@ -41,6 +41,8 @@ struct TrackingEditor: View {
     @State private var previewTime: Date
     private let isPlanOnly: Bool
     private let runningEdit: Bool
+    private let initialStart: Date
+    private let initialEnd: Date
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.workoutStore) private var workouts
@@ -118,6 +120,8 @@ struct TrackingEditor: View {
             if captured?["title"].isNull == true { captured?["title"] = selected?["task_title"] ?? .null }
         }
         _task = State(initialValue: captured)
+        initialStart = start
+        initialEnd = end
         _start = State(initialValue: start)
         _end = State(initialValue: end)
         _name = State(initialValue: selected?["name"].string ?? "")
@@ -148,6 +152,14 @@ struct TrackingEditor: View {
             name.trimmingCharacters(in: .whitespacesAndNewlines) != (record["name"].string ?? "") ||
             note != (record["note"].string ?? "") || taskID != record["task_id"].int ||
             typeID != record["task_type_id"].int || path != record["task_type_path"].string
+    }
+
+    private var unsavedBlock: Bool {
+        if action == .add {
+            return start != initialStart || end != initialEnd || !name.isEmpty || !note.isEmpty ||
+                task != nil || typeID != nil || pendingPath != nil
+        }
+        return changedRecording
     }
 
     private var changedRecording: Bool {
@@ -244,8 +256,7 @@ struct TrackingEditor: View {
         return action == .edit && !runningEdit && target?["task_id"].int == nil && target?["planned_block_id"].int == nil
     }
 
-    // A screen fraction can hide Delete block under the pinned footer. Measure
-    // the unscrolled form so longer notes and larger type can fill the sheet.
+    // Measure the form and pinned footer separately as text grows.
     private var fittedHeight: PresentationDetent { .height(contentHeight + footerHeight) }
 
     private var sheetHeight: Binding<PresentationDetent> {
@@ -264,8 +275,8 @@ struct TrackingEditor: View {
             return (action == .start ? "Start until " : "Switch until ") + axis.label(finish)
         }
         switch action {
-        case .edit: return changedRecording ? "Save changes" : "No changes"
-        case .add: return end > start ? "Log \(DayAxis.length(end.timeIntervalSince(start)))" : "Log time"
+        case .edit: return runningEdit ? (changedRecording ? "Save changes" : "No changes") : "Save"
+        case .add: return "Create"
         case .start: return earlier ? "Start at \(axis.label(start))" : "Start now"
         case .switch: return earlier ? "Switch at \(axis.label(start))" : "Switch now"
         case .stop: return "Stop at " + axis.label(earlier ? start : previewTime)
@@ -313,10 +324,6 @@ struct TrackingEditor: View {
                         Button("Open workout", systemImage: "dumbbell") { openWorkout(workout.id) }
                     }
                 }
-                if action == .edit, !runningEdit {
-                    BlockDeleteButton { deleting = true }
-                        .accessibilityLabel("Delete Actual Block")
-                }
             }
             .font(.timeboxBody(13.5)).foregroundStyle(Color.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -334,7 +341,8 @@ struct TrackingEditor: View {
                 }
                 BlockEditorActions(actual: true, title: saveTitle,
                                    enabled: store.ready && blocked == nil && (action != .edit || changedRecording), busy: saving,
-                                   cancel: { if changedRecording { discard = true } else { dismiss() } },
+                                   cancel: closedBlock ? nil : { if changedRecording { discard = true } else { dismiss() } },
+                                   delete: action == .edit && !runningEdit ? { deleting = true } : nil,
                                    save: { if replacingRows.isEmpty { save() } else { replacing = true } },
                                    saveID: "tracking.save")
             }
@@ -360,7 +368,7 @@ struct TrackingEditor: View {
             }
         }
         .disabled(saving)
-        .interactiveDismissDisabled(saving || changedRecording)
+        .blockDismissal(edited: unsavedBlock, busy: saving, discard: $discard) { dismiss() }
         .confirmationDialog("Discard unsaved changes?", isPresented: $discard, titleVisibility: .visible) {
             Button("Discard changes") { dismiss() }
             Button("Keep editing", role: .cancel) {}

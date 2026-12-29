@@ -272,7 +272,9 @@ struct BlockEditorActions: View {
     let title: String
     let enabled: Bool
     let busy: Bool
-    let cancel: () -> Void
+    var cancel: (() -> Void)?
+    var delete: (() -> Void)?
+    var excludeMeeting = false
     let save: () -> Void
     var saveID = "day.saveBlock"
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -280,11 +282,24 @@ struct BlockEditorActions: View {
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
-            Button(action: cancel) {
-                Text("Cancel").padding(.horizontal, 12).frame(minHeight: 48)
-                    .contentShape(Rectangle())
+            if let delete {
+                Button(action: delete) {
+                    Group {
+                        if excludeMeeting { Text("Exclude from Day") }
+                        else { Label("Delete block", systemImage: "trash") }
+                    }
+                    .padding(.horizontal, 6).frame(minHeight: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(excludeMeeting ? Color.muted : Color.error)
+                .disabled(busy)
+            } else if let cancel {
+                Button(action: cancel) {
+                    Text("Cancel").padding(.horizontal, 12).frame(minHeight: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(Color.muted)
             }
-            .buttonStyle(.plain).foregroundStyle(Color.muted)
             Button(action: save) {
                 if busy { ProgressView() }
                 else { Text(title).multilineTextAlignment(.center) }
@@ -300,19 +315,62 @@ struct BlockEditorActions: View {
     }
 }
 
-struct BlockDeleteButton: View {
-    var title: String = "Delete block"
-    let action: () -> Void
+// SwiftUI can prevent a dismissal but doesn't report the attempted swipe.
+// Borrow the presentation delegate only while the draft needs confirmation.
+private struct BlockDismissAttempt: UIViewControllerRepresentable {
+    let attempt: () -> Void
 
-    var body: some View {
-        Button(role: .destructive, action: action) {
-            Text(title)
-                .font(.timeboxBody(13.5, weight: .semibold))
-                .foregroundStyle(Color.nowLine)
-                .padding(.vertical, 12).frame(minHeight: 44)
-                .contentShape(Rectangle())
+    final class Observer: UIViewController, UIAdaptivePresentationControllerDelegate {
+        var attempt: (() -> Void)?
+        weak var sheet: UIPresentationController?
+        weak var previous: UIAdaptivePresentationControllerDelegate?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            install()
         }
-        .buttonStyle(.plain)
+
+        func install() {
+            var host = parent
+            while let current = host, current.parent != nil { host = current.parent }
+            guard let controller = host?.presentationController, controller.delegate !== self else { return }
+            sheet = controller
+            previous = controller.delegate
+            controller.delegate = self
+        }
+
+        func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool { false }
+        func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
+            attempt?()
+        }
+    }
+
+    func makeUIViewController(context: Context) -> Observer { Observer() }
+    func updateUIViewController(_ observer: Observer, context: Context) {
+        observer.attempt = attempt
+        // SwiftUI finishes configuring its presentation delegate during this update.
+        DispatchQueue.main.async { [weak observer] in
+            guard let observer, observer.viewIfLoaded?.window != nil else { return }
+            observer.install()
+        }
+    }
+    static func dismantleUIViewController(_ observer: Observer, coordinator: ()) {
+        if observer.sheet?.delegate === observer { observer.sheet?.delegate = observer.previous }
+    }
+}
+
+extension View {
+    func blockDismissal(edited: Bool, busy: Bool, discard: Binding<Bool>, close: @escaping () -> Void) -> some View {
+        interactiveDismissDisabled(busy || edited)
+            .background {
+                if edited && !busy {
+                    BlockDismissAttempt { discard.wrappedValue = true }.frame(width: 0, height: 0)
+                }
+            }
+            .accessibilityAction(named: "Close") {
+                guard !busy else { return }
+                if edited { discard.wrappedValue = true } else { close() }
+            }
     }
 }
 
@@ -351,9 +409,6 @@ struct DayEditor: View {
     let onTrack: (@escaping () -> Void) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPlannerDay) private var openDay
-    @State private var edge = DayItem.Drag.move
-    @State private var adjusting = false
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var start: Date
     @State private var end: Date
     @State private var task: JSON?
@@ -394,10 +449,6 @@ struct DayEditor: View {
             start != initialInterval.start || end != initialInterval.end
     }
     private var changed: Bool { item == nil || draft || edited }
-    private var inlineTaskPicker: Bool {
-        item != nil && !draft && !imported && task == nil && end > start && !typeSize.isAccessibilitySize
-    }
-
     private func googleBlock(_ item: DayItem) -> JSON {
         var row = item.record
         row["date"] = .string(item.sourceDate)
@@ -434,9 +485,9 @@ struct DayEditor: View {
                     if imported {
                         GooglePlanMoveButton(planner: model.planner, block: googleBlock(item))
                     }
-                    BlockDeleteButton(title: draft ? "Return Task to list" : excludeMeeting ? "Exclude from Day" : "Delete block") {
-                        if draft { model.remove(item); dismiss() }
-                        else { confirmDelete = true }
+                    if draft {
+                        Button("Return Task to list") { model.remove(item); dismiss() }
+                            .foregroundStyle(Color.muted).frame(minHeight: 44)
                     }
                 }
             }
@@ -451,11 +502,13 @@ struct DayEditor: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             BlockEditorActions(title: saveTitle,
                                enabled: changed && end > start, busy: model.saving,
-                               cancel: { if edited { confirmDiscard = true } else { dismiss() } },
+                               cancel: draft ? { if edited { confirmDiscard = true } else { dismiss() } } : nil,
+                               delete: item != nil && !draft ? { confirmDelete = true } : nil,
+                               excludeMeeting: excludeMeeting,
                                save: { Task { await save() } })
         }
         .disabled(model.saving)
-        .interactiveDismissDisabled(model.saving || edited)
+        .blockDismissal(edited: edited, busy: model.saving, discard: $confirmDiscard) { dismiss() }
         .alert("Discard your changes?", isPresented: $confirmDiscard) {
             Button("Discard changes") { dismiss() }
             Button("Keep editing", role: .cancel) {}
@@ -492,8 +545,8 @@ struct DayEditor: View {
     private var saveTitle: String {
         if end <= start { return "Fix the times to save" }
         if draft { return "Done" }
-        if item == nil { return "Create block" }
-        return changed ? "Save changes" : "No changes"
+        if item == nil { return "Create" }
+        return "Save"
     }
 
     @ViewBuilder private var timeSection: some View {
@@ -506,28 +559,6 @@ struct DayEditor: View {
         if end > start {
             let interval = DateInterval(start: start, end: end)
             if let change = axis.change(interval) { Text("\(change). The duration is elapsed time.") }
-            if !imported {
-                HStack {
-                    Button { adjusting.toggle() } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "slider.horizontal.3").font(.system(size: 17))
-                            Text("Move or resize").font(.timeboxBody(13.5))
-                        }.frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityIdentifier("day.adjustments")
-                    .accessibilityValue(adjusting ? "Expanded" : "Collapsed")
-                    if inlineTaskPicker {
-                        Spacer()
-                        Button { choosingTask = true } label: {
-                            Label("Choose a Task", systemImage: "link").labelStyle(.iconOnly)
-                                .frame(width: 44, height: 44).contentShape(Rectangle())
-                        }
-                        .accessibilityIdentifier("day.chooseTask")
-                    }
-                }
-                .foregroundStyle(Color.muted)
-                if adjusting { adjustments(interval) }
-            }
         } else { Text("Choose an end time after the start.").foregroundStyle(Color.nowLine) }
         if imported { Text("Change meeting names and times in Google Calendar.") }
         else if let item, item.kind == .plan, model.online(item) || axis.day(start) != axis.day(item.interval.start)
@@ -598,7 +629,7 @@ struct DayEditor: View {
                           savedPath: typeID == nil && !explicitType ? item?.record["task_type"]["name"].string : nil)
                 .blockChoice()
         }
-        if !inlineTaskPicker {
+        if item == nil || imported || item?.record["task_id"].int != nil {
             Button { choosingTask = true } label: {
                 LabeledContent("Task", value: task.map(DayPlanning.taskLabel) ?? "Choose a Task")
             }
@@ -617,14 +648,12 @@ struct DayEditor: View {
             let exact = !actual.running && actual.interval == item.interval
             BlockLinkCard(axis: axis, interval: actual.interval, actual: true,
                           caption: exact ? "Already recorded · no update needed" : "Linked Actual") {
-                trackingActions(item, includeStart: exact && item.record.id > 0) {
-                    Button {
-                        onTrack { model.tracking.showEditor(actual.record) }
-                    } label: {
-                        Text(actual.running ? "Running" : "Open Actual")
-                            .frame(minHeight: 44).contentShape(Rectangle())
-                    }.foregroundStyle(Color.actual)
-                }
+                Button {
+                    onTrack { model.tracking.showEditor(actual.record) }
+                } label: {
+                    Text(actual.running ? "Running" : "Open Actual")
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }.foregroundStyle(Color.actual)
             }
             .disabled(changed)
         }
@@ -634,71 +663,18 @@ struct DayEditor: View {
             let caption = records.isEmpty ? "Record from this plan" : "Record again from this plan"
             BlockLinkCard(axis: axis, interval: interval, actual: true,
                           caption: available ? caption : "Available after this block starts.") {
-                trackingActions(item, includeStart: true) {
-                    Button {
-                        onTrack { model.tracking.showRecord(plan: item.record) }
-                    } label: {
-                        Text(item.interval.end > interval.end ? "Record Actual until now" : "Record as planned")
-                            .padding(.horizontal, 14).frame(minHeight: 44)
-                            .overlay(Capsule().strokeBorder(Color.muted))
-                            .contentShape(Capsule())
-                    }
-                    .disabled(!available)
+                Button {
+                    onTrack { model.tracking.showRecord(plan: item.record) }
+                } label: {
+                    Text(item.interval.end > interval.end ? "Record Actual until now" : TrackingRecording.actionTitle)
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .overlay(Capsule().strokeBorder(Color.muted))
+                        .contentShape(Capsule())
                 }
+                .disabled(!available)
             }
             .disabled(changed)
         }
-    }
-
-    @ViewBuilder private func trackingActions(_ item: DayItem, includeStart: Bool,
-                                              @ViewBuilder action: () -> some View) -> some View {
-        if includeStart {
-            let begin = Button {
-                onTrack { model.tracking.showStart(plan: item.record) }
-            } label: {
-                Text(model.tracking.current == nil ? "Start tracking" : "Switch to this block")
-                    .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) { action(); begin }.fixedSize()
-                VStack(alignment: .leading, spacing: 4) { action(); begin }
-            }
-        } else { action() }
-    }
-
-    private func adjustments(_ interval: DateInterval) -> some View {
-        let selection = DayItem(kind: item?.kind ?? .plan, record: item?.record ?? [:],
-                                sourceDate: model.key(start), interval: interval)
-        return VStack(alignment: .leading, spacing: 10) {
-            Picker("Move or resize", selection: $edge) {
-                Text("Block").tag(DayItem.Drag.move)
-                Text("Start").tag(DayItem.Drag.start)
-                Text("End").tag(DayItem.Drag.end)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("day.adjust")
-            let columns = typeSize.isAccessibilitySize ? 2 : 4
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns)) {
-                ForEach([-5, -1, 1, 5], id: \.self) { minutes in
-                    let proposal = selection.adjusted(edge, by: minutes)
-                    let amount = abs(minutes) == 1 ? "1 minute" : "5 minutes"
-                    Button {
-                        start = proposal.start
-                        end = proposal.end
-                    } label: {
-                        Text(minutes > 0 ? "+\(minutes) min" : "−\(abs(minutes)) min")
-                            .font(.footnote.weight(.medium))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Color.planTint, in: RoundedRectangle(cornerRadius: 10))
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(proposal == interval)
-                    .accessibilityLabel("\(amount) \(minutes < 0 ? "earlier" : "later")")
-                    .accessibilityIdentifier("day.adjust.\(minutes)")
-                }
-            }
-        }
-        .padding(.vertical, 4)
     }
 
     private func save() async {

@@ -40,17 +40,20 @@ class ActivityCorrectionTest {
                 if (open) ActivityActualEditor(DayUiState(date = date, pages = mapOf(date to DayPageState(day, false)), selected = BlockRef(date, 42)), { open = false }, repository)
             }
         }
+        compose.onNodeWithText("Delete block").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
         compose.onNode(hasSetTextAction() and hasText("Start")).assertTextContains("2025-11-01T23:30")
         compose.onNode(hasSetTextAction() and hasText("End")).assertTextContains("2025-11-02T01:30")
         compose.onNode(hasSetTextAction() and hasText("Start")).performTextReplacement("2025-03-09T02:30")
-        compose.onNodeWithText("Save changes").performScrollTo().performClick()
+        compose.onNodeWithText("Save").assertIsDisplayed().performClick()
         compose.onAllNodesWithText("That local time does not exist", substring = true).onFirst().assertExists()
         assertFalse(repository.state.value.pending)
         compose.onNode(hasSetTextAction() and hasText("Start")).performScrollTo().performTextReplacement("2025-11-02T01:40")
-        compose.onNodeWithText("Save changes").performScrollTo().performClick()
+        compose.onNodeWithText("Save").assertIsDisplayed().performClick()
         compose.onNodeWithText("That local time occurs twice", substring = true).assertExists()
         compose.onAllNodes(hasText("Earlier ·", substring = true) and hasClickAction()).onFirst().performScrollTo().performClick()
-        compose.onNodeWithText("Save changes").performScrollTo().performClick()
+        compose.onNodeWithText("Save").assertIsDisplayed().performClick()
         compose.waitUntil(5000) { repository.state.value.pending }
         compose.onNodeWithText("50m on this day").assertIsDisplayed()
         assertEquals("2025-11-02T05:40:00Z", repository.state.value.snapshot!!.records.single().startAt)

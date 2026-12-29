@@ -667,15 +667,14 @@ final class AccountUITests: XCTestCase {
         let planned = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Draft weekly plan,")).firstMatch
         XCTAssertTrue(planned.waitForExistence(timeout: 5))
         planned.tap()
-        let adjust = app.buttons["day.adjust.5"]
-        XCTAssertTrue(app.descendants(matching: .any)["day.intervalSummary"].firstMatch.waitForExistence(timeout: 5))
-        tap("day.adjustments")
-        for _ in 0..<3 {
-            if adjust.exists && adjust.isHittable { break }
-            app.swipeUp()
+        for field in ["day.start", "day.end"] {
+            tap(field)
+            let minute = app.pickerWheels.element(boundBy: 1)
+            XCTAssertTrue(minute.waitForExistence(timeout: 5))
+            minute.adjust(toPickerWheelValue: "05")
+            tap("timePicker.confirm")
+            XCTAssertTrue(app.buttons["timePicker.confirm"].waitForNonExistence(timeout: 5))
         }
-        XCTAssertTrue(adjust.isHittable)
-        adjust.tap()
         tap("day.saveBlock")
         let moved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "09:05 to 10:05")).firstMatch
         XCTAssertTrue(moved.waitForExistence(timeout: 8))

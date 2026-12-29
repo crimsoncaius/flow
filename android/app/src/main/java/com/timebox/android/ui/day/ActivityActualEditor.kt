@@ -25,7 +25,6 @@ import com.timebox.android.data.Lane
 import com.timebox.android.ui.components.CardLink
 import com.timebox.android.ui.components.LinkedTaskRow
 import com.timebox.android.ui.components.RelatedCard
-import com.timebox.android.ui.components.SheetDeleteRow
 import com.timebox.android.ui.components.SheetField
 import com.timebox.android.ui.components.SheetPrimary
 import com.timebox.android.ui.components.SheetSecondary
@@ -126,6 +125,8 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
             onChooseType = { if (!saving) { pendingPath = null; type = it.id; typeQuery = it.name } },
             pendingPath = pendingPath, onCreateType = { pendingPath = it; type = null; typeQuery = it }, onName = { name = it.take(500) }, onNote = { note = it },
             onSave = save, onDismiss = onDismiss,
+            changed = start != initialStart || end != initialEnd || name.isNotEmpty() || note.isNotEmpty() ||
+                type != state.draft?.taskTypeId || pendingPath != null,
             linkedTaskId = state.draft?.taskId,
             fromAppActivity = state.draft?.fromAppActivity == true,
         )
@@ -156,10 +157,12 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
         meta = elapsedDuration(Duration.between(startAt, endAt).toMinutes()),
         onDismiss = onDismiss,
         busy = saving,
+        confirmDiscard = changed,
+        secondary = SheetSecondary.DeleteBlock { deleting = true },
         primary = when {
             saving -> SheetPrimary.Disabled("Saving…")
-            !changed -> SheetPrimary.Disabled("No changes")
-            else -> SheetPrimary.Action("Save changes", save)
+            !changed -> SheetPrimary.Disabled("Save")
+            else -> SheetPrimary.Action("Save", save)
         },
     ) {
         com.timebox.android.ui.workouts.WorkoutLink(actual.id, onDismiss)
@@ -202,7 +205,6 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
             }
         }
         error?.let { Text(it, color = colors.error, style = TimeboxTheme.type.bodySmall) }
-        SheetDeleteRow(onClick = { deleting = true }, enabled = !saving)
     }
 
     if (deleting) TimeboxDialog(

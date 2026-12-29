@@ -4,6 +4,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -69,7 +72,8 @@ class BlockSheetTest {
         compose.onNodeWithTag("block-name-input").performTextInput("Dinner with Alex")
         compose.onNodeWithText("Task Type").assertHasClickAction()
         compose.onNodeWithText("Clear").assertDoesNotExist()
-        compose.onNodeWithText("Create block").performClick()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithText("Create").performClick()
         compose.runOnIdle { assertEquals("Dinner with Alex", createdName) }
     }
 
@@ -77,11 +81,17 @@ class BlockSheetTest {
     fun linkedPlanUsesTaskTitleAndKeepsNoteEditable() {
         showTaskBackedNameEditor(Lane.Planned, plannedBlockId = null)
 
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithText("Delete block").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Prepare launch").fetchSemanticsNode()
         compose.onNodeWithText("Deep work").assertHasNoClickAction()
         compose.onNodeWithText("Edit on task").assertHasClickAction()
         compose.onNodeWithTag("block-name-input").assertDoesNotExist()
         compose.onNodeWithText("Keep this note").performTextReplacement("Review references")
+        compose.onNodeWithText("Save").assertIsEnabled()
+        compose.onNodeWithText("Delete block").assertIsDisplayed()
         compose.onNodeWithText("Review references").assertTextEquals("Review references")
     }
 
