@@ -13,6 +13,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.isNotSelected
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -32,6 +35,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.timebox.android.data.BattleTask
+import com.timebox.android.data.BlockedFilter
 import com.timebox.android.data.PriorityLevel
 import com.timebox.android.data.Project
 import com.timebox.android.data.TaskCollection
@@ -131,6 +135,7 @@ class BattlePlanScreenTest {
                 BattlePlanScreen(
                     state = BattlePlanUiState(
                         loading = false,
+                        display = com.timebox.android.data.TaskDisplay(properties = com.timebox.android.data.TaskProperty.entries.toSet()),
                         tasks = listOf(
                             battleTask(1).copy(
                                 title = "Blocked task",
@@ -157,8 +162,8 @@ class BattlePlanScreenTest {
         }
 
         compose.onNodeWithText("Blocked").fetchSemanticsNode()
-        compose.onNodeWithText("Urgent").fetchSemanticsNode()
-        compose.onNodeWithText("Important").fetchSemanticsNode()
+        compose.onNodeWithText("Urgency · high").fetchSemanticsNode()
+        compose.onNodeWithText("Importance · high").fetchSemanticsNode()
         compose.onNodeWithText("Design").fetchSemanticsNode()
         compose.onNodeWithText("Website redesign").fetchSemanticsNode()
         compose.onNodeWithText("Due 1 Jan 2099").fetchSemanticsNode()
@@ -492,69 +497,36 @@ class BattlePlanScreenTest {
     }
 
     @Test
-    fun projectSheetAnimatesBetweenCompactAndTallContent() {
-        compose.setContent {
-            TimeboxTheme(darkTheme = false) {
-                BattlePlanScreen(state = BattlePlanUiState(loading = false), onRetry = {})
-            }
-        }
-        compose.onNodeWithContentDescription("Filter tasks").performClick()
-        fun headerY() = compose.onNodeWithContentDescription("Close").fetchSemanticsNode().boundsInRoot.top
-        val compact = headerY()
-        compose.mainClock.autoAdvance = false
-        try {
-            compose.onNodeWithText("Projects").performClick()
-            compose.mainClock.advanceTimeBy(120)
-            val expanding = headerY()
-            compose.mainClock.advanceTimeBy(400)
-            val tall = headerY()
-            check(tall < expanding && expanding < compact)
-            compose.onNodeWithText("Filters").performClick()
-            compose.mainClock.advanceTimeBy(120)
-            val contracting = headerY()
-            check(tall < contracting && contracting < compact)
-        } finally {
-            compose.mainClock.autoAdvance = true
-        }
-        check(headerY() == compact)
-        compose.onNodeWithText("Urgency").assertExists()
-    }
-
-    @Test
-    fun bothShortcutsShareTheSheetAndDisplayResetPreservesFilters() {
+    fun independentSheetsKeepFiltersWhenChangingDisplay() {
         var state by mutableStateOf(BattlePlanUiState(loading = false, urgencyFilter = setOf("high", "low")))
         compose.setContent {
             TimeboxTheme(darkTheme = false) {
-                BattlePlanScreen(
-                    state = state, onRetry = {},
-                    filterActions = BattlePlanFilterActions(
-                        setDisplay = { sort, details, hide ->
-                            state = state.copy(sort = sort, showDetails = details, hideCompleted = hide)
-                        },
-                    ),
-                )
+                BattlePlanScreen(state = state, onRetry = {}, filterActions = BattlePlanFilterActions(
+                    setBlockedFilter = { state = state.copy(blockedFilter = it) },
+                    setDisplay = { sort, display -> state = state.copy(sort = sort, display = display) },
+                ))
             }
         }
-        compose.onNodeWithText("All Tasks").performClick()
-        compose.onNodeWithText("Display").performClick()
-        compose.onNodeWithText("Order by").performClick()
-        compose.onNodeWithText("Urgency").performClick()
-        compose.onNodeWithText("Task details").performClick()
-        compose.onNodeWithText("Hide").performClick()
-        compose.onNodeWithText("Done").performClick()
-        compose.onNode(hasText("Hide") and hasAnyAncestor(isPopup())).performClick()
-        compose.onNodeWithContentDescription("Close").performClick()
-        compose.runOnIdle { check(!state.showDetails && state.hideCompleted && state.sort.label == "Urgency") }
         compose.onNodeWithContentDescription("Filter tasks").performClick()
-        compose.onNodeWithText("Reset display").performClick()
-        compose.runOnIdle {
-            check(state.showDetails && !state.hideCompleted && state.sort.label == "Manual order")
-            check(state.activeFilterCount == 1)
-        }
-        compose.onNodeWithText("Filters").performClick()
         compose.onNodeWithText("2 selected").assertExists()
-        compose.onNodeWithText("Projects").performClick()
-        compose.onNodeWithText("Admin").assertExists()
+        compose.onNodeWithText("Blocked").performClick()
+        compose.onNode(hasText("Blocked") and isNotSelected()).performClick()
+        compose.onNode(hasText("Blocked") and isSelected()).assertExists()
+        compose.onNodeWithText("Unblocked").assertIsNotSelected().performClick()
+        compose.onNode(hasText("Blocked") and isNotSelected()).assertExists()
+        compose.onNode(hasText("Unblocked") and isSelected()).performClick()
+        compose.runOnIdle { check(state.blockedFilter == BlockedFilter.Any && state.activeFilterCount == 1) }
+        compose.onNode(hasText("Blocked") and isNotSelected()).assertExists()
+        compose.onNodeWithText("Unblocked").assertIsNotSelected().performClick()
+        compose.runOnIdle { check(state.blockedFilter == BlockedFilter.Unblocked) }
+        compose.onNodeWithText("Projects").assertDoesNotExist()
+        compose.onNodeWithTag("battle-options-done").performClick()
+        compose.onNodeWithContentDescription("Display").performClick()
+        compose.onNodeWithText("Show blocked tasks").assertDoesNotExist()
+        compose.onNodeWithText("Duration").performClick()
+        compose.runOnIdle { check(state.display.properties.size == 2) }
+        compose.onNodeWithText("Reset").performClick()
+        compose.runOnIdle { check(state.display.properties.size == 3 && state.blockedFilter == BlockedFilter.Unblocked && state.activeFilterCount == 2) }
     }
 
     @Test
@@ -586,7 +558,7 @@ class BattlePlanScreenTest {
         compose.onNodeWithText("Importance").assertExists()
         compose.onNodeWithText("Task type").assertExists()
         check(compose.onAllNodesWithText("Unset").fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("0 tasks").fetchSemanticsNode()
+        compose.onNodeWithText("0 of 0 tasks").fetchSemanticsNode()
 
         compose.onAllNodesWithText("High")[0].performClick()
         compose.onNodeWithText("Task type").performClick()

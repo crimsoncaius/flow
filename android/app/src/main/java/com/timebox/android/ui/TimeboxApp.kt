@@ -771,7 +771,7 @@ fun TimeboxApp(
             derivedStateOf {
                 with(board.value) {
                     listOf(collection, selectedScope, selectedStatus, sort, urgencyFilter, importanceFilter,
-                        taskTypeFilter, hideCompleted)
+                        taskTypeFilter, display)
                 }
             }
         }.value

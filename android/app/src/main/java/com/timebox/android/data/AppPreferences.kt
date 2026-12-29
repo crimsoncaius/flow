@@ -42,12 +42,38 @@ data class BattlePlanPreferences(
     val scope: String = "all",
     val status: TaskStatus = TaskStatus.Open,
     val sort: BattlePlanSort = BattlePlanSort.Manual,
-    val hideCompleted: Boolean = false,
+    val display: TaskDisplay = TaskDisplay(),
     val urgency: Set<String> = emptySet(),
     val importance: Set<String> = emptySet(),
     val taskTypes: Set<String> = emptySet(),
-    val showDetails: Boolean = true,
+    val blocked: BlockedFilter = BlockedFilter.Any,
 )
+
+enum class BlockedFilter(val label: String) {
+    Any("Any"), Blocked("Blocked"), Unblocked("Unblocked");
+
+    fun matches(isBlocked: Boolean) = this == Any || (this == Blocked) == isBlocked
+}
+
+enum class TaskProperty(val label: String) {
+    Project("Project"), Planned("Planned date"), Duration("Duration"), Urgency("Urgency"),
+    Importance("Importance"), Type("Task type"), Subtasks("Subtasks"), Recurring("Recurring"),
+    Spent("Time spent"), Deadline("Deadline"),
+}
+
+enum class TaskGrouping(val label: String) {
+    None("None"), Project("Project"), Type("Task type"), Planned("Planned date"),
+}
+
+data class TaskDisplay(
+    val grouping: TaskGrouping = TaskGrouping.None,
+    val lines: Int = 2,
+    val properties: Set<TaskProperty> = defaults,
+) {
+    companion object {
+        val defaults = setOf(TaskProperty.Project, TaskProperty.Planned, TaskProperty.Duration)
+    }
+}
 
 /** Device-local Work Mode lifecycle. Actual Blocks remain authoritative server data. */
 data class WorkModeSnapshot(
@@ -126,7 +152,10 @@ class AppPreferences internal constructor(
         val battlePlanStatus = stringPreferencesKey("battle_plan_status")
         val battlePlanSort = stringPreferencesKey("battle_plan_sort")
         val battlePlanShowDetails = booleanPreferencesKey("battle_plan_show_details")
-        val battlePlanHideCompleted = booleanPreferencesKey("battle_plan_hide_completed")
+        val taskProperties = stringPreferencesKey("battle_plan_properties")
+        val taskGrouping = stringPreferencesKey("battle_plan_grouping")
+        val blockedFilter = stringPreferencesKey("battle_plan_blocked_filter")
+        val taskLines = intPreferencesKey("battle_plan_title_lines")
         val battlePlanUrgency = stringPreferencesKey("battle_plan_urgency")
         val battlePlanImportance = stringPreferencesKey("battle_plan_importance")
         val battlePlanTaskTypes = stringPreferencesKey("battle_plan_task_types")
@@ -154,10 +183,16 @@ class AppPreferences internal constructor(
                 ?.let { value -> TaskStatus.entries.firstOrNull { it.wire == value } }
                 ?: TaskStatus.Open,
             sort = BattlePlanSort.fromWire(prefs[Keys.battlePlanSort]),
-            showDetails = prefs[Keys.battlePlanShowDetails] ?: true,
-            hideCompleted = prefs[Keys.battlePlanHideCompleted] ?: false,
+            display = TaskDisplay(
+                grouping = TaskGrouping.entries.find { it.name == prefs[Keys.taskGrouping] } ?: TaskGrouping.None,
+                lines = prefs[Keys.taskLines]?.coerceIn(1, 3) ?: 2,
+                properties = prefs[Keys.taskProperties]?.split(",")?.let { names ->
+                    TaskProperty.entries.filterTo(mutableSetOf()) { it.name in names }
+                } ?: if (prefs[Keys.battlePlanShowDetails] == false) emptySet() else TaskDisplay.defaults,
+            ),
             urgency = prefs[Keys.battlePlanUrgency].toPreferenceSet(),
             importance = prefs[Keys.battlePlanImportance].toPreferenceSet(),
+            blocked = BlockedFilter.entries.find { it.name == prefs[Keys.blockedFilter] } ?: BlockedFilter.Any,
             taskTypes = prefs[Keys.battlePlanTaskTypes].toPreferenceSet(),
         )
     }
@@ -321,11 +356,13 @@ class AppPreferences internal constructor(
 
     suspend fun setBattlePlanView(preferences: BattlePlanPreferences) {
         store.edit { prefs ->
+            prefs[Keys.blockedFilter] = preferences.blocked.name
             prefs[Keys.battlePlanScope] = preferences.scope
             prefs[Keys.battlePlanStatus] = preferences.status.wire
             prefs[Keys.battlePlanSort] = preferences.sort.wire
-            prefs[Keys.battlePlanHideCompleted] = preferences.hideCompleted
-            prefs[Keys.battlePlanShowDetails] = preferences.showDetails
+            prefs[Keys.taskGrouping] = preferences.display.grouping.name
+            prefs[Keys.taskLines] = preferences.display.lines
+            prefs[Keys.taskProperties] = preferences.display.properties.joinToString(",") { it.name }
             prefs[Keys.battlePlanUrgency] = preferences.urgency.toPreferenceString()
             prefs[Keys.battlePlanImportance] = preferences.importance.toPreferenceString()
             prefs[Keys.battlePlanTaskTypes] = preferences.taskTypes.toPreferenceString()

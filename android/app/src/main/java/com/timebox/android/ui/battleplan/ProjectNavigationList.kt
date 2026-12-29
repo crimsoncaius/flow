@@ -80,6 +80,7 @@ internal fun ProjectNavigationList(
     onEdit: (Project) -> Unit = {},
     onDelete: (Project) -> Unit = {},
     maxHeight: androidx.compose.ui.unit.Dp = 344.dp,
+    counts: Map<Int?, Int> = emptyMap(),
 ) {
     val colors = TimeboxTheme.colors
     val haptics = LocalHapticFeedback.current
@@ -224,6 +225,7 @@ internal fun ProjectNavigationList(
                             Text(project.name, style = TimeboxTheme.type.label, color = colors.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    counts[project.id]?.let { Text(it.toString(), color = colors.onVariant) }
                     Box {
                         IconButton(onClick = { actionsId = project.id }, enabled = !saving && draggedId == null) {
                             Icon(Icons.Outlined.MoreHoriz, "More actions for ${project.name}", tint = colors.onVariant)

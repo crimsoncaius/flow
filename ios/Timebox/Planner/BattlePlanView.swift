@@ -18,11 +18,24 @@ enum BattleColumn: String, CaseIterable, Identifiable {
     }
 }
 
+enum BlockedFilter: String, CaseIterable {
+    case any = "Any", blocked = "Blocked", unblocked = "Unblocked"
+
+    func matches(_ task: JSON) -> Bool {
+        switch self {
+        case .any: true
+        case .blocked: task["is_blocked"] == true
+        case .unblocked: task["is_blocked"] != true
+        }
+    }
+}
+
 struct TaskFilter: Equatable {
     var urgency = Set<String>()
     var importance = Set<String>()
     var paths = Set<String>()
-    var activeCount: Int { [urgency, importance, paths].filter { !$0.isEmpty }.count }
+    var blocked: BlockedFilter = .any
+    var activeCount: Int { [urgency, importance, paths].filter { !$0.isEmpty }.count + (blocked == .any ? 0 : 1) }
     var empty: Bool { activeCount == 0 }
 
     static func typeCounts(_ tasks: [JSON]) -> [String: Int] {
@@ -61,7 +74,8 @@ struct TaskFilter: Equatable {
     }
     func includes(_ task: JSON, search: String = "") -> Bool {
         let path = task["task_type"]["name"].string ?? ""
-        return (urgency.isEmpty || urgency.contains(task["urgency"].string ?? ""))
+        return blocked.matches(task)
+            && (urgency.isEmpty || urgency.contains(task["urgency"].string ?? ""))
             && (importance.isEmpty || importance.contains(task["importance"].string ?? ""))
             && (paths.isEmpty || paths.contains(path) || covers(path))
             && (search.isEmpty || task["title"].string?.localizedCaseInsensitiveContains(search) == true
@@ -172,10 +186,15 @@ struct BattlePlanView: View {
     let planner: PlannerStore
     let tracking: TrackingStore
     @AppStorage("battle.sort") private var sort = BattleSort.manual
-    @AppStorage("battle.showDetails") private var showDetails = true
-    @State private var viewTab = BattleViewTab.projects
-    @State private var lastOptions = BattleViewTab.filters
-    @AppStorage("battle.hideCompleted") private var hideCompleted = false
+    @AppStorage("battle.grouping") private var grouping = TaskGrouping.none
+    @AppStorage("battle.lines") private var lines = 2
+    @AppStorage("battle.properties") private var savedProperties: String?
+    private var properties: Set<TaskProperty> {
+        guard let savedProperties else {
+            return UserDefaults.standard.object(forKey: "battle.showDetails") as? Bool == false ? [] : TaskProperty.defaults
+        }
+        return Set(savedProperties.components(separatedBy: ",").compactMap(TaskProperty.init(rawValue:)))
+    }
     @Environment(PlannerPages.self) private var pages
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -197,12 +216,12 @@ struct BattlePlanView: View {
     @State private var reason = ""
 
     private enum Panel: Identifiable {
-        case editor(JSON?), projects, options, collection(String)
+        case editor(JSON?), projects, options(BattleViewTab), collection(String)
         var id: String {
             switch self {
             case let .editor(row): "editor-\(row?.id ?? 0)"
             case .projects: "projects"
-            case .options: "options"
+            case let .options(tab): tab.rawValue
             case let .collection(state): state
             }
         }
@@ -223,7 +242,7 @@ struct BattlePlanView: View {
     }
 
     private var visibleColumns: [BattleColumn] {
-        BattleColumn.allCases.filter { !hideCompleted || $0 != .completed }
+        BattleColumn.allCases
     }
 
     var body: some View {
@@ -294,21 +313,25 @@ struct BattlePlanView: View {
                         }
                     }
                 case .projects: ProjectsView(planner: planner, selectedID: project.map(planner.resolved))
-                case .options:
-                    BattleViewOptions(tab: $viewTab, title: scopeTitle, types: planner.types,
+                case let .options(tab):
+                    let laneTasks = projectTasks.filter {
+                        BattleColumn.of($0) == column && TaskFilter().includes($0, search: search)
+                    }
+                    BattleViewOptions(tab: tab, laneTasks: laneTasks,
+                                      types: planner.types,
                                       counts: TaskFilter.typeCounts(projectTasks), filter: $state.battle.filter,
-                                      sort: $sort, showDetails: $showDetails, hideCompleted: $hideCompleted,
-                                      resultCount: scope.count - (hideCompleted ? columns[.completed]?.count ?? 0 : 0)) {
-                        projectOptions(done: hideCompleted ? [] : columns[.completed] ?? [])
+                                      sort: $sort, properties: Binding(get: { properties }, set: {
+                                          savedProperties = $0.map(\.rawValue).sorted().joined(separator: ",")
+                                      }), grouping: $grouping, lines: $lines) {
+                        projectOptions(done: columns[.completed] ?? [])
                     }
                 case let .collection(state): TaskCollection(planner: planner, state: state, project: project, filter: pages.battle.filter)
                 }
             }
         }
         .onChange(of: sort) { editMode = .inactive }
-        .onChange(of: viewTab) { if viewTab != .projects { lastOptions = viewTab } }
+        .onChange(of: grouping) { editMode = .inactive }
         .onChange(of: column) { editMode = .inactive }
-        .onChange(of: hideCompleted) { reconcileSelection() }
         .onChange(of: planner.projects, initial: true) { reconcileSelection() }
         .onAppear {
             if planner.hasTaskDraft && panel == nil { panel = .editor(nil) }
@@ -316,7 +339,7 @@ struct BattlePlanView: View {
     }
 
     private func reconcileSelection() {
-        pages.battle.reconcile(projects: planner.projects, resolve: planner.resolved, hideCompleted: hideCompleted)
+        pages.battle.reconcile(projects: planner.projects, resolve: planner.resolved)
     }
 
     private func boardHeader(_ columns: [BattleColumn: [JSON]]) -> some View {
@@ -326,7 +349,6 @@ struct BattlePlanView: View {
             Color.hairline.frame(height: 1)
             HStack(spacing: 4) {
                 viewControl
-                Spacer(minLength: 0)
                 if editMode.isEditing {
                     Button("Done") { editMode = .inactive }
                         .frame(minWidth: 44, minHeight: 48)
@@ -413,19 +435,26 @@ struct BattlePlanView: View {
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets())
             }
-            ForEach(rows, id: \.id) { row in
-                taskRow(row)
-                    .moveDisabled(lane == .completed || sort != .manual)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(Color.field)
-                            .padding(.horizontal, 12)
-                    )
-            }.onMove { from, to in
-                guard sort == .manual else { return }
-                attempt { try planner.reorder(rows, from: from, to: to) }
+            let groups = Dictionary(grouping: rows) { grouping.label($0, clock: planner.clock) }
+            ForEach(groups.keys.sorted(), id: \.self) { key in
+                if grouping != .none {
+                    Text(key).font(.timeboxBody(14, weight: .medium)).foregroundStyle(Color.muted)
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
+                ForEach(groups[key] ?? [], id: \.id) { row in
+                    taskRow(row)
+                        .moveDisabled(lane == .completed || sort != .manual || grouping != .none)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(
+                            RoundedRectangle(cornerRadius: 14)
+                                .fill(Color.field)
+                                .padding(.horizontal, 12)
+                        )
+                }.onMove { from, to in
+                    guard sort == .manual && grouping == .none else { return }
+                    attempt { try planner.reorder(rows, from: from, to: to) }
+                }
             }
         }
         .listStyle(.plain)
@@ -490,8 +519,7 @@ struct BattlePlanView: View {
         let count = pages.battle.filter.activeCount
         return HStack(spacing: 0) {
             Button {
-                viewTab = .projects
-                panel = .options
+                panel = .options(.projects)
             } label: {
                 HStack(spacing: 6) {
                     Text(scopeTitle).font(.timeboxBody(16, weight: .medium)).lineLimit(1)
@@ -501,39 +529,46 @@ struct BattlePlanView: View {
             }
             .accessibilityLabel("Projects").accessibilityValue(scopeTitle)
             .accessibilityIdentifier("battle.projects")
-            Color.hairline.frame(width: 1, height: 22)
-            Button {
-                viewTab = lastOptions
-                panel = .options
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "line.3.horizontal.decrease").font(.system(size: 18, weight: .medium))
-                    if count > 0 {
-                        Text("\(count)").font(.timeboxBody(11, weight: .semibold)).foregroundStyle(Color.onAccent)
-                            .padding(.horizontal, 6).padding(.vertical, 2).background(Color.planned, in: Capsule())
+            .background(Color.field, in: Capsule())
+            Spacer(minLength: 4)
+            HStack(spacing: 0) {
+                Button {
+                    panel = .options(.filters)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "line.3.horizontal.decrease").font(.system(size: 18, weight: .medium))
+                        if count > 0 {
+                            Text("\(count)").font(.timeboxBody(11, weight: .semibold)).foregroundStyle(Color.onAccent)
+                                .padding(.horizontal, 6).padding(.vertical, 2).background(Color.planned, in: Capsule())
+                        }
                     }
+                    .padding(.horizontal, 14).frame(minWidth: 48, minHeight: 48).contentShape(Rectangle())
                 }
-                .padding(.horizontal, 14).frame(minWidth: 48, minHeight: 48).contentShape(Rectangle())
-            }
-            .fixedSize()
-            .accessibilityLabel("Filters")
-            .accessibilityHint("Opens filters and display settings")
-            .accessibilityValue(count == 1 ? "1 active filter" : "\(count) active filters")
+                .fixedSize()
+                .accessibilityLabel("Filters")
+                .accessibilityValue(count == 1 ? "1 active filter" : "\(count) active filters")
+                Button {
+                    panel = .options(.display)
+                } label: {
+                    Image(systemName: "slider.horizontal.3").frame(width: 48, height: 48).contentShape(Rectangle())
+                }.accessibilityLabel("Display")
+            }.background(Color.field, in: Capsule())
         }
         .foregroundStyle(Color.ink).buttonStyle(.plain)
-        .background(Color.field, in: Capsule()).overlay(Capsule().strokeBorder(Color.hairline))
     }
 
     private func projectOptions(done: [JSON]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let matches = planner.tasks.filter { BattleColumn.of($0) == column && pages.battle.filter.includes($0, search: search) }
+        let counts = Dictionary(grouping: matches) { $0["project_id"].int ?? 0 }.mapValues(\.count)
+        return VStack(alignment: .leading, spacing: 12) {
             BattleOptionGroup("Tasks") {
-                scopeButton("All Tasks", icon: "list.bullet.rectangle", id: nil)
-                scopeButton("Admin", icon: "tray", id: 0)
+                scopeButton("All Tasks", icon: "list.bullet.rectangle", id: nil, count: matches.count)
+                scopeButton("Admin", icon: "tray", id: 0, count: counts[0, default: 0])
                 Button("Recurring", systemImage: "repeat") { panel = nil; showingRecurring = true }
             }
             BattleOptionGroup("Projects") {
                 ForEach(planner.projects, id: \.id) { row in
-                    scopeButton(row["name"].string ?? "", icon: "folder", id: row.id)
+                    scopeButton(row["name"].string ?? "", icon: "folder", id: row.id, count: counts[row.id, default: 0])
                 }
                 Button("Manage Projects", systemImage: "folder.badge.gearshape") { panel = .projects }
             }
@@ -557,7 +592,7 @@ struct BattlePlanView: View {
                     panel = nil
                     showSearch = true
                 }
-                if column != .completed && sort == .manual {
+                if column != .completed && sort == .manual && grouping == .none {
                     Button(editMode.isEditing ? "Done" : "Reorder Tasks", systemImage: "arrow.up.arrow.down") {
                         panel = nil
                         editMode = editMode.isEditing ? .inactive : .active
@@ -567,7 +602,7 @@ struct BattlePlanView: View {
         }
     }
 
-    private func scopeButton(_ label: String, icon: String, id: Int?) -> some View {
+    private func scopeButton(_ label: String, icon: String, id: Int?, count: Int) -> some View {
         let selected = project.map(planner.resolved) == id
         return Button {
             pages.battle.project = id
@@ -576,6 +611,7 @@ struct BattlePlanView: View {
             HStack {
                 Label(label, systemImage: icon)
                 Spacer()
+                Text(String(count)).foregroundStyle(Color.muted)
                 if selected { Image(systemName: "checkmark") }
             }
         }
@@ -646,22 +682,27 @@ struct BattlePlanView: View {
     private func details(_ row: JSON) -> some View {
         let name = row["title"].string ?? ""
         let done = BattleColumn.of(row) == .completed
-        let project = self.project == nil ? row["project"]["name"].string : nil
-        let type = row["task_type"]["name"].string
-        let due = deadline(row)
-        let status = signals(row).filter { showDetails || $0 == "Blocked" }
+        let props = properties
+        let project = props.contains(.project) && grouping != .project && self.project == nil ? row["project"]["name"].string : nil
+        let type = props.contains(.type) && grouping != .type ? row["task_type"]["name"].string : nil
+        let due = props.contains(.deadline) ? deadline(row) : nil
+        let status = signals(row)
+        let extras = extraProperties(row, props)
         let ready = !done && !planner.pending(row.id) && DayPlanning.candidates([row], search: "").contains { $0.id == row.id }
-        let context = [project, type, due, ready ? "Ready to Plan" : nil, row["blocking_reason"].string].compactMap { $0 }
+        let context = extras.map { $0.text } + [project, type, due, ready ? "Ready to Plan" : nil, row["blocking_reason"].string].compactMap { $0 }
         return Button { panel = .editor(row) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(name).font(.timeboxBody(15, weight: .medium))
                     .strikethrough(done).foregroundStyle(done ? Color.muted : Color.ink)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : lines)
                     .lineSpacing(3).padding(.vertical, 10).padding(.trailing, 12)
                     .frame(minHeight: 44, alignment: .leading)
-                if showDetails && (project != nil || type != nil || due != nil) {
+                if project != nil || type != nil || due != nil || !extras.isEmpty {
                     TaskMetadataFlow(gap: 10) {
                         if let project { contextLabel(project, "folder", .projectInk) }
+                        ForEach(extras, id: \.icon) { item in
+                            contextLabel(item.text, item.icon, item.icon == "calendar.circle" ? .planned : .muted)
+                        }
                         if let type { contextLabel(type, "tag") }
                         if let due { contextLabel(due, "calendar", !done && row["overdue"] == true ? .nowLine : .muted) }
                     }.padding(.bottom, 6)
@@ -669,7 +710,7 @@ struct BattlePlanView: View {
                 if !status.isEmpty {
                     TaskMetadataFlow(gap: 6) {
                         ForEach(status, id: \.self) { signal in
-                            let alert = signal == "Urgent" || signal == "Blocked"
+                            let alert = signal == "Urgency · high" || signal == "Blocked"
                             Text(signal)
                                 .foregroundStyle(alert ? Color.nowLine : Color.muted)
                                 .padding(.vertical, 2).padding(.horizontal, 6).frame(minHeight: 20)
@@ -706,15 +747,33 @@ struct BattlePlanView: View {
         return "Due " + date.formatted(style) + (overdue ? " · overdue" : "")
     }
 
+    private func extraProperties(_ row: JSON, _ props: Set<TaskProperty>) -> [(text: String, icon: String)] {
+        var result: [(String, String)] = []
+        if props.contains(.planned), grouping != .planned, let date = TaskDetail.orderedDates(row, clock: planner.clock).first {
+            let dates = InsightDates(planner.clock)
+            var style = Date.FormatStyle.dateTime.month().day()
+            style.timeZone = planner.clock.calendar.timeZone
+            let diff = planner.clock.calendar.dateComponents([.day], from: dates.today, to: date).day
+            let label = diff == 0 ? "Today" : diff == 1 ? "Tomorrow" : diff == -1 ? "Yesterday" : date.formatted(style)
+            result.append((label, "calendar.circle"))
+        }
+        if props.contains(.duration), let minutes = row["planned_minutes"].int, minutes > 0 {
+            result.append(("\(minutes)m", "clock"))
+        }
+        if props.contains(.spent), let minutes = row["actual_minutes"].int, minutes > 0 {
+            result.append(("\(minutes)m spent", "timer"))
+        }
+        if props.contains(.recurring), row["recurring_template_id"].int != nil { result.append(("Recurring", "repeat")) }
+        return result
+    }
+
     private func signals(_ row: JSON) -> [String] {
         var parts = [String]()
-        if BattleColumn.of(row) != .completed {
-            if row["urgency"] == "high" { parts.append("Urgent") }
-            if row["importance"] == "high" { parts.append("Important") }
-            if row["is_blocked"] == true { parts.append("Blocked") }
-        }
+        if BattleColumn.of(row) != .completed && row["is_blocked"] == true { parts.append("Blocked") }
+        if properties.contains(.urgency), let value = row["urgency"].string { parts.append("Urgency · " + value) }
+        if properties.contains(.importance), let value = row["importance"].string { parts.append("Importance · " + value) }
         let children = row["subtasks"].array
-        if !children.isEmpty { parts.append("\(children.filter { $0["checked"] == true }.count)/\(children.count) subtasks") }
+        if properties.contains(.subtasks) && !children.isEmpty { parts.append("\(children.filter { $0["checked"] == true }.count)/\(children.count) subtasks") }
         return parts
     }
 
@@ -746,7 +805,7 @@ struct BattlePlanView: View {
             }
 
         } else { Button("Reopen") { move(row, to: .todo) } }
-        if column != .completed && sort == .manual {
+        if column != .completed && sort == .manual && grouping == .none {
             Button("Move to top", systemImage: "arrow.up.to.line") { attempt { try planner.moveToBoundary(row, top: true) } }
             Button("Move to bottom", systemImage: "arrow.down.to.line") { attempt { try planner.moveToBoundary(row, top: false) } }
         }
@@ -817,7 +876,7 @@ struct BattlePlanView: View {
 }
 
 /// Metadata wraps between labels, including when Dynamic Type changes the available space.
-private struct TaskMetadataFlow: Layout {
+struct TaskMetadataFlow: Layout {
     let gap: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

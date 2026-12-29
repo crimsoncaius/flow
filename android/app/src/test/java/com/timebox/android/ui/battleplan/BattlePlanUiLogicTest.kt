@@ -1,12 +1,18 @@
 package com.timebox.android.ui.battleplan
 
 import androidx.compose.ui.geometry.Rect
+import com.timebox.android.SessionPreferences
+import com.timebox.android.data.AppPreferences
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import com.timebox.android.data.BattleTask
+import com.timebox.android.data.BlockedFilter
 import com.timebox.android.data.BattlePlanSort
 import com.timebox.android.data.PriorityLevel
 import com.timebox.android.data.Project
 import com.timebox.android.data.Subtask
 import com.timebox.android.data.TaskStatus
+import com.timebox.android.data.TaskCollection
 import com.timebox.android.ui.theme.DarkTimeboxColors
 import com.timebox.android.ui.theme.LightTimeboxColors
 import org.junit.Assert.assertEquals
@@ -18,13 +24,46 @@ import java.util.Locale
 
 class BattlePlanUiLogicTest {
     @Test
+    fun blockedFilterUsesTheSameSessionAsOtherFilters() = runTest {
+        val device = SessionPreferences()
+        val session = SessionPreferences()
+        val first = AppPreferences(device, session)
+        val initial = first.battlePlanPreferences.first()
+        assertEquals(BlockedFilter.Any, initial.blocked)
+        first.setBattlePlanView(initial.copy(blocked = BlockedFilter.Blocked))
+        assertEquals(BlockedFilter.Blocked, AppPreferences(device, session).battlePlanPreferences.first().blocked)
+        assertEquals(BlockedFilter.Any, AppPreferences(device, SessionPreferences()).battlePlanPreferences.first().blocked)
+    }
+
+    @Test
+    fun blockedFilterUpdatesLaneCountsAndCombinesWithPriority() {
+        val blocked = task(1, urgency = PriorityLevel.High).copy(isBlocked = true)
+        val open = task(2, urgency = PriorityLevel.High)
+        val active = task(3, status = TaskStatus.InProgress).copy(isBlocked = true)
+        val state = BattlePlanUiState(tasks = listOf(blocked, open, active))
+        assertEquals(2, state.count(TaskStatus.Open))
+        val only = state.copy(blockedFilter = BlockedFilter.Blocked)
+        assertEquals(listOf(blocked), only.visibleTasks)
+        assertEquals(1, only.count(TaskStatus.InProgress))
+        val hidden = state.copy(blockedFilter = BlockedFilter.Unblocked)
+        assertEquals(listOf(open), hidden.visibleTasks)
+        assertEquals(0, hidden.count(TaskStatus.InProgress))
+        assertEquals(1, hidden.activeFilterCount)
+        assertEquals(3, hidden.copy(collection = TaskCollection.Archived).filteredTasks.size)
+        val filtered = hidden.copy(urgencyFilter = setOf("high"))
+        assertEquals(listOf(open), filtered.visibleTasks)
+        assertEquals(2, filtered.activeFilterCount)
+        assertEquals(2, filtered.copy(blockedFilter = BlockedFilter.Any).visibleTasks.size)
+    }
+
+    @Test
     fun laneFiltersAreSharedOnlyWithinTheSameState() {
         val first = task(1, position = 1)
         val completed = task(2, status = TaskStatus.Completed)
         val state = BattlePlanUiState(tasks = listOf(first, completed))
         assertEquals(listOf(completed, first), state.filteredTasks)
         org.junit.Assert.assertSame(state.filteredTasks, state.filteredTasks)
-        assertEquals(listOf(first), state.copy(hideCompleted = true).filteredTasks)
+        assertEquals(listOf(completed), state.copy(selectedStatus = TaskStatus.Completed).visibleTasks)
         assertEquals(emptyList<BattleTask>(), state.copy(tasks = emptyList()).filteredTasks)
         assertEquals(1, state.count(TaskStatus.Completed))
     }
@@ -200,11 +239,11 @@ class BattlePlanUiLogicTest {
                 .copy(importance = PriorityLevel.Medium, deadlineAt = Instant.parse("2026-09-01T16:30:00Z")),
             task(4, position = 3),
         )
-        val state = BattlePlanUiState(tasks = tasks, timezone = "Asia/Singapore", hideCompleted = true,
+        val state = BattlePlanUiState(tasks = tasks, timezone = "Asia/Singapore",
             urgencyFilter = setOf("high", "medium"), sort = BattlePlanSort.Deadline)
         assertEquals(1, state.activeFilterCount)
         assertEquals(3, state.copy(importanceFilter = setOf("low"), taskTypeFilter = setOf("7")).activeFilterCount)
-        assertEquals(listOf(TaskStatus.Open, TaskStatus.InProgress), state.visibleStatuses)
+        assertEquals(listOf(TaskStatus.Open, TaskStatus.InProgress, TaskStatus.Completed), state.visibleStatuses)
         assertEquals(listOf(2, 3), state.filteredTasks.map { it.id })
         val cleared = state.copy(urgencyFilter = emptySet())
         assertEquals(0, cleared.activeFilterCount)

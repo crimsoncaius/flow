@@ -5,6 +5,21 @@ import TimeboxCore
 
 @MainActor
 struct PlannerPagesTests {
+    @Test func blockedFilterCombinesWithOtherCategories() {
+        let blocked: JSON = ["is_blocked": true, "urgency": "high"]
+        let open: JSON = ["is_blocked": false]
+        var filter = TaskFilter()
+        #expect(filter.includes(blocked) && filter.includes(open))
+        filter.blocked = .blocked
+        #expect(filter.includes(blocked) && !filter.includes(open))
+        #expect(filter.activeCount == 1)
+        filter.blocked = .unblocked
+        #expect(!filter.includes(blocked) && filter.includes(open))
+        filter.urgency.insert("high")
+        #expect(filter.activeCount == 2)
+        #expect(!filter.includes(blocked) && !filter.includes(open))
+    }
+
     @Test func taskSearchMatchesDescriptionsWithoutBypassingFilters() {
         let trips: [JSON] = [
             ["title": "Train to Ipoh", "description": "Locker 42", "urgency": "high"],
@@ -250,15 +265,15 @@ struct PlannerPagesTests {
         pages.battle.project = -7
         pages.battle.column = .completed
         pages.battle.filter.importance = ["high"]
-        pages.battle.reconcile(projects: [["id": 22]], resolve: { $0 == -7 ? 22 : $0 }, hideCompleted: false)
+        pages.battle.reconcile(projects: [["id": 22]], resolve: { $0 == -7 ? 22 : $0 })
         #expect(pages.battle.project == 22)
         #expect(pages.battle.column == .completed)
-        pages.battle.reconcile(projects: [], resolve: { $0 }, hideCompleted: true)
+        pages.battle.reconcile(projects: [], resolve: { $0 })
         #expect(pages.battle.project == nil)
-        #expect(pages.battle.column == .todo)
+        #expect(pages.battle.column == .completed)
         #expect(pages.battle.filter.importance == ["high"])
         pages.battle.project = 0
-        pages.battle.reconcile(projects: [], resolve: { $0 }, hideCompleted: false)
+        pages.battle.reconcile(projects: [], resolve: { $0 })
         #expect(pages.battle.project == 0)
     }
 

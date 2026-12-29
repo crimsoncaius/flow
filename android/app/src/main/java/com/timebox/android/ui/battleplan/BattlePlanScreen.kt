@@ -63,6 +63,9 @@ import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -117,6 +120,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.timebox.android.data.BattleTask
 import com.timebox.android.data.BattlePlanSort
+import com.timebox.android.data.TaskDisplay
+import com.timebox.android.data.TaskGrouping
+import com.timebox.android.data.TaskProperty
 import com.timebox.android.data.PriorityLevel
 import com.timebox.android.data.Project
 import com.timebox.android.data.Subtask
@@ -137,7 +143,7 @@ import kotlin.math.roundToInt
 private data class CardActions(
     val saving: Boolean = false,
     val move: (BattleTask, TaskStatus) -> Unit = { _, _ -> },
-    val showDetails: Boolean = true,
+    val display: TaskDisplay = TaskDisplay(),
     val showProject: Boolean = true,
 )
 private val LocalCard = androidx.compose.runtime.staticCompositionLocalOf { CardActions() }
@@ -155,7 +161,7 @@ internal fun BattlePlanScreen(
     syncNotice: @Composable () -> Unit = {},
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalCard provides CardActions(state.saving, taskActions.move, state.showDetails, state.selectedScope.kind == BattlePlanScopeKind.All),
+        LocalCard provides CardActions(state.saving, taskActions.move, state.display, state.selectedScope.kind == BattlePlanScopeKind.All),
     ) {
         var projectOrderOpen by remember { mutableStateOf(false) }
         if (projectOrderOpen) ProjectOrderDialog(state.projects, state.projectOrderSaving, state.error, projectActions.reorder) { projectOrderOpen = false }
@@ -433,8 +439,8 @@ private fun MobileKanbanBoard(
                     dragLayerCoordinates = it
                     dragLayerBounds = it.boundsInRoot()
                 }
-                .pointerInput(state.saving, state.sort, statuses, state.filteredTasks.map { it.id }) {
-                    if (state.saving || state.sort != BattlePlanSort.Manual) return@pointerInput
+                .pointerInput(state.saving, state.sort, state.display.grouping, statuses, state.filteredTasks.map { it.id }) {
+                    if (state.saving || state.sort != BattlePlanSort.Manual || state.display.grouping != TaskGrouping.None) return@pointerInput
                     detectDragGesturesAfterLongPress(
                         onDragStart = { startOffset ->
                             if (settlingDrop != null) return@detectDragGesturesAfterLongPress
@@ -612,6 +618,7 @@ private fun MobileTaskLane(
     onDropIndicatorBoundsChanged: (Int, Rect?) -> Unit,
 ) {
     val density = LocalDensity.current
+    val grouping = LocalCard.current.display.grouping
     val visibleTasks = tasks.filterNot { it.id == activeDrag?.task?.id }
     val insertionIndex = activeDrag
         ?.takeIf { it.targetStatus == status }
@@ -668,6 +675,15 @@ private fun MobileTaskLane(
                 }
                 if (index < visibleTasks.size) {
                     val task = visibleTasks[index]
+                    if (grouping != TaskGrouping.None) {
+                        val label = task.groupLabel(grouping, serverNow, timezone)
+                        if (visibleTasks.getOrNull(index - 1)?.groupLabel(grouping, serverNow, timezone) != label) {
+                            item(key = "group-$label") {
+                                Text(label, Modifier.padding(start = 4.dp, bottom = 8.dp),
+                                    style = TimeboxTheme.type.label, color = TimeboxTheme.colors.onVariant)
+                            }
+                        }
+                    }
                     item(key = task.navigationId) {
                         MobileKanbanCard(
                             task = task,
@@ -846,7 +862,7 @@ private fun MobileKanbanCard(
 private fun CompactTaskTitle(task: BattleTask, modifier: Modifier = Modifier) {
     val completed = task.status == TaskStatus.Completed
     Text(task.title, modifier = modifier, fontSize = 15.sp, lineHeight = 21.sp,
-        fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        fontWeight = FontWeight.Medium, maxLines = LocalCard.current.display.lines, overflow = TextOverflow.Ellipsis,
         textDecoration = if (completed) TextDecoration.LineThrough else null,
         color = if (completed) TimeboxTheme.colors.onVariant else TimeboxTheme.colors.on)
 }
@@ -858,19 +874,31 @@ private fun CompactTaskMetadata(task: BattleTask, serverNow: java.time.Instant, 
     val completed = task.status == TaskStatus.Completed
     val today = serverNow.atZone(java.time.ZoneId.of(timezone)).toLocalDate()
     val card = LocalCard.current
-    if (!card.showDetails) {
-        if (!completed && task.isBlocked) Box(modifier) { CompactTaskSignal("Blocked", true) }
-        return
-    }
-    val project = task.project.takeIf { card.showProject }
-    val hasContext = task.taskType != null || project != null || task.deadlineDate != null
-    val hasSignals = (!completed && (task.isBlocked || task.urgency == PriorityLevel.High || task.importance == PriorityLevel.High)) || task.subtasks.isNotEmpty()
+    val props = card.display.properties
+    val group = card.display.grouping
+    val project = task.project.takeIf { card.showProject && TaskProperty.Project in props && group != TaskGrouping.Project }
+    val type = task.taskType.takeIf { TaskProperty.Type in props && group != TaskGrouping.Type }
+    val due = task.deadlineDate.takeIf { TaskProperty.Deadline in props }
+    val planned = if (TaskProperty.Planned in props && group != TaskGrouping.Planned)
+        plannedDateSummary(task.plannedDates, serverNow, timezone) else null
+    val duration = TaskProperty.Duration in props && task.plannedMinutes > 0
+    val spent = TaskProperty.Spent in props && task.actualMinutes > 0
+    val recurring = TaskProperty.Recurring in props && task.recurringTemplateId != null
+    val urgent = TaskProperty.Urgency in props && task.urgency != null
+    val important = TaskProperty.Importance in props && task.importance != null
+    val subtasks = TaskProperty.Subtasks in props && task.subtasks.isNotEmpty()
+    val hasContext = type != null || project != null || due != null || planned != null || duration || spent || recurring
+    val hasSignals = (!completed && task.isBlocked) || urgent || important || subtasks
     if (!hasContext && !hasSignals) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (hasContext) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             project?.let { CompactTaskContext(Icons.Outlined.Folder, it.name, "Project") }
-            task.taskType?.let { CompactTaskContext(Icons.AutoMirrored.Outlined.Label, it.name, "Task type") }
-            task.deadlineDate?.let { date ->
+            planned?.let { CompactTaskContext(Icons.Outlined.CalendarToday, it.relativeLabel ?: it.dateLabel, "Planned date", colors.accent) }
+            if (duration) CompactTaskContext(Icons.Outlined.Schedule, "${task.plannedMinutes}m", "Duration")
+            if (spent) CompactTaskContext(Icons.Outlined.Timer, "${task.actualMinutes}m spent", "Time spent")
+            if (recurring) CompactTaskContext(Icons.Outlined.Repeat, "Recurring", "Recurring")
+            type?.let { CompactTaskContext(Icons.AutoMirrored.Outlined.Label, it.name, "Task type") }
+            due?.let { date ->
                 val overdue = !completed && date < today
                 CompactTaskContext(Icons.Outlined.CalendarToday,
                     "Due " + date.format(java.time.format.DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yyyy")) + if (overdue) " · overdue" else "",
@@ -878,10 +906,10 @@ private fun CompactTaskMetadata(task: BattleTask, serverNow: java.time.Instant, 
             }
         }
         if (hasSignals) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (!completed && task.urgency == PriorityLevel.High) CompactTaskSignal("Urgent", true)
-            if (!completed && task.importance == PriorityLevel.High) CompactTaskSignal("Important")
+            if (urgent) CompactTaskSignal("Urgency · ${task.urgency?.wire}", task.urgency == PriorityLevel.High)
+            if (important) CompactTaskSignal("Importance · ${task.importance?.wire}")
             if (!completed && task.isBlocked) CompactTaskSignal("Blocked", true)
-            if (task.subtasks.isNotEmpty()) CompactTaskSignal("${task.subtasks.count { it.checked }}/${task.subtasks.size} subtasks")
+            if (subtasks) CompactTaskSignal("${task.subtasks.count { it.checked }}/${task.subtasks.size} subtasks")
         }
     }
 }
@@ -1155,7 +1183,7 @@ private fun UtilityTaskList(
         if (matches.isEmpty()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalNavigationDockInset.current)) {
                 val archived = state.collection == TaskCollection.Archived
-                val filtered = state.activeFilterCount > 0 || state.selectedScope != BattlePlanScope.All || state.hideCompleted
+                val filtered = state.activeFilterCount > 0 || state.selectedScope != BattlePlanScope.All
                 if (search.isNotEmpty() || filtered) {
                     CenteredEmptyState(
                         icon = Icons.Outlined.Search, title = "No matching Tasks",
