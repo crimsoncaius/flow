@@ -26,7 +26,7 @@ Preconditions: neither `verification` nor `verification/planning` exists. Use a 
 
 ## Permanent deletion
 
-On disposable data, give `notes` a weekly Time Goal and `writing` a daily one. Open **Delete notes**. Leave the review showing one goal open and merge `writing` into `notes` in another tab. Confirm the original deletion. The updated review must show both goals and their target histories. Check that both period reads still succeed after a reload. Only a fresh confirmation may remove them. See the [two-tab test](../../../../frontend/e2e/task-type-deletion.spec.ts).
+On disposable data, give `notes` a weekly Time Goal and `writing` a daily one. Open **More actions for notes** and select **Delete notes**. Leave the review showing one goal open and merge `writing` into `notes` in another tab. Confirm the original deletion. The updated review must show both goals and their target histories. Check that both period reads still succeed after a reload. Only a fresh confirmation may remove them. See the [two-tab test](../../../../frontend/e2e/task-type-deletion.spec.ts).
 
 Repeat on Android and iPhone with an edit to a goal target while deletion is open. Check the new target and the reset choices. Cancel and confirm the goal still exists.
 
