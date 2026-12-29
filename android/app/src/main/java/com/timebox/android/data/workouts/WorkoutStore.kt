@@ -39,7 +39,8 @@ private data class PendingWorkoutAction(
  */
 internal data class WorkoutReview(val command: JsonObject, val seen: WorkoutSnapshot, val before: Workout? = null) {
     val action get() = command.text("action")
-    val canRetry get() = seen.enabled || action == "configure"
+    val canRetry get() = (seen.enabled || action == "configure") &&
+        seen.templateVersionMatches(command) && (action != "replace" || seen.canReplaceExercise(command))
 
     fun outdatedBy(latest: WorkoutSnapshot): Boolean =
         seen.enabled != latest.enabled || seen.conflictScope(command) != latest.conflictScope(command)
@@ -147,8 +148,11 @@ internal class WorkoutStore(
                 restore()
                 val snapshot = journal.projected() ?: return null
                 val command = JsonObject(fields + mapOf("operation_id" to JsonPrimitive(id), "action" to JsonPrimitive(action), "at" to JsonPrimitive(at.toString())))
+                val edited = (command["sets"] as? JsonArray)?.singleOrNull() as? JsonObject
+                val unchecked = action == "edit" && edited?.flag("done") == false
                 val priorTimer = journal.rest?.takeUnless {
-                    action == "delete" && it.setId != null && it.setId == command.text("set_id")
+                    (action == "finish" && command.text("workout") == snapshot.active?.id) ||
+                        ((action == "delete" || unchecked) && it.setId != null && it.setId == command.text("set_id"))
                 }
                 val timer = autoRest?.takeIf { snapshot.settings.autoRest }?.let { exercise ->
                     val duration = snapshot.settings.restOverrides[exercise] ?: snapshot.settings.restSeconds
@@ -265,6 +269,7 @@ internal class WorkoutStore(
                 } ?: return@withLock false
                 val snapshot = reviewed.seen
                 if (retry) {
+                    if (!reviewed.canRetry) return@withLock false
                     val expected = snapshot.previousSet(first.command)
                     val parts = first.command.toMutableMap()
                     if (expected != null) parts["expected_set"] = workoutJson.encodeToJsonElement(WorkoutSet.serializer(), expected)

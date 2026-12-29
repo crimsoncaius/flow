@@ -241,7 +241,7 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
                     ) {
                         PrimaryButton("Add habit", onCreateRoutine, enabled = !state.offline)
                         TextButton(onClick = viewModel::loadCandidates, enabled = !state.offline) {
-                            Text("Track a recurring task or checklist item")
+                            Text("Track an existing task")
                         }
                     }
                 } else if (week.habits.isEmpty()) {
@@ -295,9 +295,6 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
                         TextButton(onClick = viewModel::dismissActionError) { Text("Dismiss") }
                     }
                 }
-                if (week.habits.isNotEmpty()) ContextualHelp(
-                    "Record habits", "Tap a day to record it. Long-press a quota day to remove a session.",
-                )
                 if (!currentEmpty) Column {
                     PrimaryButton(
                         text = "Add habit",
@@ -308,7 +305,7 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
                         height = 44.dp,
                     )
                     TextButton(onClick = viewModel::loadCandidates, enabled = !state.offline) {
-                        Text("Track a recurring task or checklist item")
+                        Text("Track an existing task")
                     }
                 }
             }
@@ -370,7 +367,7 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
                 Text("Track an existing task", style = TimeboxTheme.type.screenTitle, color = colors.on)
                 Spacer(Modifier.height(12.dp))
-                Text("Choose a recurring task or checklist item. Past completions count.",
+                Text("Choose a task that repeats or an item on its checklist. Past completions count.",
                     style = TimeboxTheme.type.bodySmall, color = colors.onVariant)
                 Spacer(Modifier.height(12.dp))
                 val candidates = state.candidates
@@ -434,8 +431,11 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
 @Composable
 private fun WeekdayHeader(weekStart: LocalDate, today: LocalDate) {
     val colors = TimeboxTheme.colors
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(CELL_GAP)) {
-        Spacer(Modifier.width(NAME_COLUMN_WIDTH - CELL_GAP))
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(CELL_GAP),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(NAME_COLUMN_WIDTH - CELL_GAP)) {
+            ContextualHelp("Record habits", "Tap a day to record it. To remove a session, press and hold the day.")
+        }
         (0L..6L).forEach { offset ->
             val date = weekStart.plusDays(offset)
             val isToday = date == today
@@ -457,7 +457,7 @@ private fun WeekdayHeader(weekStart: LocalDate, today: LocalDate) {
             style = TimeboxTheme.type.laneLabel.copy(fontSize = 9.sp),
             color = colors.onVariant,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(TOTAL_COLUMN_WIDTH - CELL_GAP).align(Alignment.Bottom),
+            modifier = Modifier.width(TOTAL_COLUMN_WIDTH - CELL_GAP),
         )
     }
 }

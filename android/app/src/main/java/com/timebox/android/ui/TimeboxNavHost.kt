@@ -741,8 +741,8 @@ private fun NavGraphBuilder.screen(
         Column(Modifier.fillMaxSize().background(TimeboxTheme.colors.bg)) {
             if (route !in listOf(AppRoutes.DayPattern, AppRoutes.Assistant, AppRoutes.RecurringNew,
                     AppRoutes.RecurringEditPattern, AppRoutes.RecurringDetailPattern, AppRoutes.Workouts,
-                    AppRoutes.AppActivity, AppRoutes.Chronicle)) {
-                TimeboxTopBar(routeTitle(route, "", "Calendar"), compact = route == AppRoutes.BattlePlan)
+                    AppRoutes.AppActivity, AppRoutes.Chronicle, AppRoutes.BattlePlan)) {
+                TimeboxTopBar(routeTitle(route, "", "Calendar"))
                 if (route in listOf(AppRoutes.Recurring, AppRoutes.TimeGoals)) {
                     com.timebox.android.ui.components.Hairline()
                 }

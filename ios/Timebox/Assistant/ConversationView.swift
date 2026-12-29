@@ -113,7 +113,8 @@ struct ConversationView: View {
                 if let id = session.conversation, !session.exchanges.isEmpty {
                     Toggle("Ask before making changes", isOn: Binding(get: { session.askBefore }, set: { ask in
                         Task { await session.control(id, ask ? "ask" : "inherit") }
-                    })).font(.timeboxBody(14)).tint(Color.planned).padding(.horizontal)
+                    })).font(.timeboxBody(13.5, weight: .medium)).foregroundStyle(Color.muted)
+                        .tint(Color.planned).frame(minHeight: 48).padding(.horizontal, 20)
                 }
                 AssistantComposer(session: session, voice: voice, conversation: true, showMic: keyboardVisible)
             }
@@ -249,7 +250,7 @@ private struct AssistantComposer: View {
             } else {
                 if session.sending { Button("Stop", systemImage: "stop.fill") { session.stop() } }
                 let empty = session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                HStack(alignment: .bottom, spacing: 4) {
+                HStack(alignment: .bottom, spacing: conversation ? 0 : 4) {
                     if conversation || !voice.recorder.ambient {
                         TextField("What’s on your mind?", text: Binding(get: { session.draft }, set: {
                             voice.recorder.cancel()
@@ -257,13 +258,13 @@ private struct AssistantComposer: View {
                         }), prompt: Text("What’s on your mind?").foregroundStyle(Color.muted), axis: .vertical)
                             .accessibilityIdentifier("assistant.message")
                             .font(.timeboxBody(14)).lineLimit(1...5)
-                            .padding(.vertical, 8).frame(minHeight: 44)
+                            .padding(.vertical, conversation ? 12 : 8).frame(minHeight: conversation ? 48 : 44)
                     }
                     if showMic {
                         VoiceButton(voice: voice, screen: session.context, draftOnly: conversation) { text in
                             if conversation { session.appendDictation(text) }
                             else { session.send(text, voice: true) }
-                        }.tint(Color.muted)
+                        }.tint(Color.muted).frame(minHeight: conversation ? 48 : 44)
                     }
                     if conversation || !voice.recorder.ambient {
                         Button {
@@ -274,17 +275,20 @@ private struct AssistantComposer: View {
                                 .foregroundStyle(empty ? Color.disabledContent : Color.onAccent)
                                 .frame(width: 36, height: 36)
                                 .background(empty ? Color.disabledContainer : Color.planned, in: Circle())
-                                .frame(width: 44, height: 44).contentShape(Circle())
+                                .frame(width: conversation ? 48 : 44, height: conversation ? 48 : 44).contentShape(Circle())
                         }
                         .accessibilityLabel("Send").disabled(empty)
                     }
                 }
-                .padding(.leading, 16).padding(.trailing, 2).padding(.vertical, 7)
-                .background(Color.field, in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color.hairline))
+                .padding(.leading, 16).padding(.trailing, 2).padding(.vertical, conversation ? 2 : 7)
+                .background(Color.field, in: RoundedRectangle(cornerRadius: conversation ? 26 : 22))
+                .overlay(RoundedRectangle(cornerRadius: conversation ? 26 : 22).strokeBorder(Color.hairline))
                 .disabled(session.working || session.decisions.pending || session.decisions.busy)
             }
-        }.padding(10)
+        }
+        .padding(.horizontal, conversation ? 12 : 10)
+        .padding(.top, conversation ? 0 : 10)
+        .padding(.bottom, conversation ? 8 : 10)
     }
 }
 

@@ -121,7 +121,7 @@ def workout_csv(db: Session = Depends(get_db), settings: Settings = Depends(get_
 
 
 @router.post("/workouts")
-def workout_command(request: Request, body: workouts.Command, db: Session = Depends(get_db),
+def workout_command(request: Request, body: workouts.AppCommand, db: Session = Depends(get_db),
                     settings: Settings = Depends(get_settings)):
     try:
         return workouts.execute(db, body, settings.app_timezone, external=_external(request))

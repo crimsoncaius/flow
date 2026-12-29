@@ -18,7 +18,9 @@ struct WorkoutReview: Identifiable {
     private var session: WorkoutSession? { command["workout"].string.flatMap(seen.workout) }
     private var exercise: WorkoutExercise? { session?.exercises.first { $0.id == command["exercise"].string } }
 
-    var canRetry: Bool { seen.enabled || change.action == "configure" }
+    var canRetry: Bool {
+        (seen.enabled || change.action == "configure") && seen.acceptsTemplateVersion(command)
+    }
 
     func outdated(by latest: WorkoutSnapshot) -> Bool {
         var reviewed = change
@@ -40,7 +42,10 @@ struct WorkoutReview: Identifiable {
     }
 
     var notice: String? {
-        if !canRetry { return "Enable Workouts to see the latest saved version." }
+        if !seen.enabled && change.action != "configure" { return "Enable Workouts to see the latest saved version." }
+        if !seen.acceptsTemplateVersion(command) {
+            return "This template changed. Open its latest version or save a new template."
+        }
         if !command["workout"].isNull && session == nil { return "This workout is no longer available." }
         return nil
     }
@@ -53,6 +58,9 @@ struct WorkoutReview: Identifiable {
 
     var contents: [WorkoutContents] {
         if change.action == "discard", let session { return seen.contents(of: session, before: before) }
+        if change.action == "save_template", let session {
+            return session.templateExercises.array.map { seen.contents(of: WorkoutExercise(fields: $0)) }
+        }
         if change.action == "remove", let exercise {
             return [seen.contents(of: exercise, before: change.baseline.array.first.map(WorkoutExercise.init), compared: true)]
         }
@@ -60,7 +68,9 @@ struct WorkoutReview: Identifiable {
     }
 
     var effect: String {
-        let name = command["name"].string ?? "Workout"
+        let templateName = command["template_id"].string.flatMap { seen.template($0)?.name }
+        let start = change.action == "historical" ? command["start"] : command["at"]
+        let name = templateName ?? command["name"].string ?? seen.defaultName(at: start)
         func exerciseName(_ id: JSON) -> String { seen.definition(id.string ?? "").name }
         switch change.action {
         case "discard":
@@ -70,6 +80,10 @@ struct WorkoutReview: Identifiable {
         case "remove":
             return "Retrying will remove \(exerciseName(command["exercise"])) with all its sets and notes from this workout."
         case "delete": return "Retrying will delete this set."
+        case "replace":
+            return "Retrying will replace \(exerciseName(command["exercise"])) with \(exerciseName(command["replacement"]))."
+        case "save_template":
+            return "Retrying will save the completed sets from this workout to \(name)."
         case "start":
             return (seen.current == nil ? "Retrying will start " : "Retrying will switch the Current Activity to ") + name + "."
         case "historical":

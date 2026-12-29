@@ -82,6 +82,18 @@ private final class WorkoutFixture: AuthenticatedAccountFixture, @unchecked Send
 @Suite(.serialized)
 @MainActor
 struct WorkoutStoreTests {
+    @Test func workoutStartKeepsOnlyAvailableLinkedTypesInSettingsOrder() {
+        var snapshot = WorkoutSnapshot(fields: WorkoutFixture.Server().snapshot)
+        #expect(snapshot.startType(preferred: nil) == 12)
+        #expect(snapshot.linkedWorkoutTypes.count == 1)
+        snapshot.fields["types"] = [["id": 12], ["id": 14], ["id": 17]]
+        snapshot.fields["settings"]["task_type_ids"] = [14, 12]
+        #expect(snapshot.startType(preferred: 12) == 12)
+        #expect(snapshot.startType(preferred: 17) == 14)
+        snapshot.fields["settings"]["task_type_ids"] = [42]
+        #expect(snapshot.startType(preferred: 12) == nil)
+    }
+
     @Test func offlinePushRestartsAndFinishesInOrderThenShowsCorrectedComparison() async throws {
         WorkoutFixture.server.withLock { $0 = WorkoutFixture.Server() }
         let session = await syntheticAccountSession(protocolClass: WorkoutFixture.self)
@@ -115,7 +127,12 @@ struct WorkoutStoreTests {
         await reopened.refresh()
         #expect(reopened.snapshot.active?.id == first)
         #expect(reopened.snapshot.active?.elapsed(at: start.addingTimeInterval(360)) == 360)
+        reopened.beginRest(workout: first)
+        #expect(reopened.rest != nil)
         reopened.submit(["action": "finish", "workout": .string(first)], at: start.addingTimeInterval(1_200))
+        #expect(reopened.rest == nil)
+        #expect(reopened.snapshot.workout(first)?.name == "Push")
+        #expect(reopened.snapshot.workout(first)?.sets == 5)
         #expect(reopened.snapshot.active == nil)
         WorkoutFixture.server.withLock { $0.online = true }
         await reopened.refresh()
@@ -503,14 +520,14 @@ struct WorkoutStoreTests {
         try await withStore { store in
             await store.refresh()
             var draft = WorkoutSettingsDraft(store.snapshot.settings)
-            draft.names = "Bench, Run"
+            draft.increment = "5"
             configureElsewhere(["rest_seconds": 210])
             await store.refresh()
             draft.follow(store.snapshot.settings)
             store.submit(["action": "configure", "settings": draft.changes], seen: draft.baseline(store.snapshot))
             await store.refresh()
             #expect(store.pending.isEmpty)
-            #expect(store.snapshot.settings["names"] == ["Bench", "Run"])
+            #expect(store.snapshot.settings["increment"] == 5)
             #expect(store.snapshot.settings["rest_seconds"] == 210)
         }
     }
@@ -558,6 +575,57 @@ struct WorkoutStoreTests {
         #expect(!review.canRetry)
         #expect(review.notice == "Enable Workouts to see the latest saved version.")
         #expect(review.outdated(by: WorkoutSnapshot(fields: ["enabled": true])))
+    }
+
+    @Test func uncheckingKeepsRowsAndOnlyStopsTheirOwnRest() async throws {
+        try await withStore { store in
+            WorkoutFixture.server.withLock { $0.online = false }
+            store.submit(["action": "configure", "settings": ["auto_rest": true]])
+            let workout = try #require(store.submit(["action": "start", "name": "Push", "expected_current": .null]))
+            store.submit(["action": "add", "workout": .string(workout), "exercises": ["bench"]])
+            for reps in [10, 9, 8] { store.submit(log(workout, "bench", 70, reps)) }
+            let sets = try #require(store.snapshot.active?.exercises.first?.sets)
+            try #require(sets.count == 3)
+            store.uncheck(sets[1], in: workout, exercise: "bench")
+            #expect(store.snapshot.active?.sets == 2)
+            #expect(store.pending.last?.baseline == sets[1].fields)
+            #expect(store.rest?.setID == sets[2].id)
+            store.uncheck(sets[2], in: workout, exercise: "bench")
+            #expect(store.rest == nil)
+            #expect(store.snapshot.active?.sets == 1)
+            let rows = try #require(store.snapshot.active?.exercises.first?.sets)
+            #expect(rows.map(\.id) == sets.map(\.id))
+            #expect(rows.map(\.done) == [true, false, false])
+            #expect(rows.map { $0.fields["reps"].int } == [10, 9, 8])
+            #expect(rows[1].fields["weight"] == sets[1].fields["weight"])
+            #expect(rows[1].fields["completed"].isNull)
+        }
+    }
+
+    @Test func deletingOneSetPreservesOtherSetsAndUnrelatedRestTimers() async throws {
+        try await withStore { store in
+            WorkoutFixture.server.withLock { $0.online = false }
+            store.submit(["action": "configure", "settings": ["auto_rest": true]])
+            let workout = try #require(store.submit(["action": "start", "name": "Push", "expected_current": .null]))
+            store.submit(["action": "add", "workout": .string(workout), "exercises": ["bench"]])
+            for reps in [10, 9, 8] { store.submit(log(workout, "bench", 70, reps)) }
+            let sets = try #require(store.snapshot.active?.exercises.first?.sets)
+            try #require(sets.count == 3)
+            @MainActor func delete(_ set: WorkoutSet) {
+                store.submit(["action": "delete", "workout": .string(workout), "exercise": "bench",
+                              "set_id": .string(set.id), "expected_set": set.fields])
+            }
+            delete(sets[1])
+            #expect(store.snapshot.active?.exercises.first?.sets.map(\.id) == [sets[0].id, sets[2].id])
+            #expect(store.pending.last?.baseline == sets[1].fields)
+            #expect(store.rest?.setID == sets[2].id)
+            delete(sets[2])
+            #expect(store.rest == nil)
+            store.beginRest(workout: workout, exercise: "bench")
+            delete(sets[0])
+            #expect(store.rest != nil)
+            #expect(store.snapshot.active?.sets == 0)
+        }
     }
 
     private func withStore(_ test: (WorkoutStore) async throws -> Void) async throws {
@@ -648,7 +716,7 @@ struct WorkoutStoreTests {
             "unfinished": workout("unfinished", "finished", [["id": "3", "done": false, "kind": "working"]])
         ]])
         #expect(snapshot.exerciseHistory("bench").map(\.workout.id) == ["recorded"])
-        #expect(snapshot.workouts.filter(\.canRepeat).map(\.id) == ["recorded"])
+        #expect(snapshot.workouts.filter(\.canRepeat).map(\.id) == ["warmup", "recorded"])
     }
 
     @Test func chartOnlyOffersMeasuresRelevantToTheExercise() {
@@ -660,20 +728,22 @@ struct WorkoutStoreTests {
         #expect(WorkoutChartMetric.duration.valueLabel(60, weightUnit: "kg") == "60 s")
     }
 
-    @Test func quickRepeatKeepsTheNewestWorkoutForEachNameAndHidesDuringTracking() {
-        func workout(_ id: String, _ name: String, _ start: JSON, _ status: JSON = "finished") -> JSON {
+    @Test func quickRepeatGroupsByTemplateOrPerformedExercisesAndHidesDuringTracking() {
+        func workout(_ id: String, _ name: String, _ start: JSON, _ exercise: String,
+                     template: String? = nil, status: JSON = "finished") -> JSON {
             ["id": .string(id), "name": .string(name), "status": status, "start": start,
-             "exercises": [["id": "bench", "sets": [["id": "set", "done": true, "reps": 10]]]]]
+             "template_id": template.map(JSON.string) ?? .null,
+             "exercises": [["id": .string(exercise), "sets": [["id": "set", "done": true, "reps": 10]]]]]
         }
         var snapshot = WorkoutSnapshot(fields: ["workouts": [
-            "a": workout("a", " Push ", "2026-12-20T00:00:00Z"),
-            "b": workout("b", "push", "2026-12-19T00:00:00Z"),
-            "c": workout("c", "Pull", "2026-12-18T00:00:00Z"),
-            "d": workout("d", "Legs", "2026-12-17T00:00:00Z"),
-            "e": workout("e", "Arms", "2026-12-16T00:00:00Z")
+            "a": workout("a", "Morning Workout", "2026-12-20T00:00:00Z", "bench"),
+            "b": workout("b", "Evening Workout", "2026-12-19T00:00:00Z", "bench"),
+            "c": workout("c", "Morning Workout", "2026-12-18T00:00:00Z", "press"),
+            "d": workout("d", "Push", "2026-12-17T00:00:00Z", "bench", template: "push"),
+            "e": workout("e", "Push", "2026-12-16T00:00:00Z", "press", template: "push")
         ]])
         #expect(snapshot.quickRepeats().map(\.id) == ["a", "c", "d"])
-        snapshot.fields["workouts"]["live"] = workout("live", "Push", "2026-12-21T00:00:00Z", "active")
+        snapshot.fields["workouts"]["live"] = workout("live", "Push", "2026-12-21T00:00:00Z", "bench", status: "active")
         #expect(snapshot.quickRepeats().isEmpty)
     }
 
@@ -726,8 +796,10 @@ struct WorkoutStoreTests {
         let workout = try #require(snapshot.workout("current"))
         let exercise = try #require(workout.exercises.first)
         let prior = try #require(snapshot.previous("bench", before: workout))
-        let matched = exercise.workingSetMatches(previous: prior.workingSets)
-        #expect(matched.map { $0?.id } == [nil, "past-first", nil, "past-second"])
+        let drafts = WorkoutSetDrafts()
+        let rows = drafts.storedRows(for: exercise, unit: "kg")
+        let matched = drafts.previousMatches(rows: rows, previous: prior.workingSets)
+        #expect(matched.map { $0?.id } == [nil, "past-first", "past-second", nil])
     }
 
     @Test func summaryVolumeSkipsUnsupportedModesAndChartShowsOnlyComparableChanges() throws {

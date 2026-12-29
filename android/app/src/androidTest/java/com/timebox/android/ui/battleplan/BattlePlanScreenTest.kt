@@ -675,6 +675,7 @@ class BattlePlanScreenTest {
 
     @Test
     fun trashSearchMatchesDescriptionsAndTitlesAndCanBeCleared() {
+        var destination: TaskCollection? = null
         compose.setContent {
             TimeboxTheme(darkTheme = false) {
                 BattlePlanScreen(
@@ -686,10 +687,13 @@ class BattlePlanScreenTest {
                         ),
                     ),
                     onRetry = {},
+                    filterActions = BattlePlanFilterActions(selectCollection = { destination = it }),
                 )
             }
         }
 
+        compose.onNodeWithText("Trash").assertExists()
+        compose.onNodeWithText("Tasks").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput("locker")
         compose.onNodeWithText("Train to Ipoh").fetchSemanticsNode()
         compose.onNode(hasSetTextAction()).performTextInput(" missing")
@@ -697,6 +701,8 @@ class BattlePlanScreenTest {
         compose.onNodeWithContentDescription("Clear search").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("IPOH")
         check(compose.onAllNodesWithText("Train to Ipoh").fetchSemanticsNodes().size == 2)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.runOnIdle { check(destination == TaskCollection.Active) }
     }
 
     @Test

@@ -219,7 +219,7 @@ class WorkoutReviewTest {
 
     @Test fun anIndependentSettingsEditSavesWithoutReview() = runTest {
         store.refresh()
-        val edited = WorkoutSettingsDraft(store.state.value.snapshot!!.settings).copy(names = "Bench, Run")
+        val edited = WorkoutSettingsDraft(store.state.value.snapshot!!.settings).copy(autoRest = true)
         configureElsewhere { it.copy(restSeconds = 210) }
         store.refresh()
         val latest = store.state.value.snapshot!!
@@ -227,7 +227,7 @@ class WorkoutReviewTest {
         store.enqueue("configure", mapOf("settings" to draft.changes(enabled = true)), seen = draft.baseline(latest))
         store.refresh()
         assertEquals(0, store.state.value.pending)
-        assertEquals(listOf("Bench", "Run"), service.snapshot.settings.names)
+        assertTrue(service.snapshot.settings.autoRest)
         assertEquals(210, service.snapshot.settings.restSeconds)
     }
 

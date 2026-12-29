@@ -15,9 +15,11 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -25,16 +27,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.timebox.android.data.workouts.*
+import com.timebox.android.data.parseActivityInstant
 import com.timebox.android.ui.components.SheetSegmented
 import com.timebox.android.ui.theme.TimeboxShapes
 import com.timebox.android.ui.theme.TimeboxTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import kotlinx.serialization.json.*
@@ -197,21 +202,23 @@ private fun ExerciseFiltersSheet(
 }
 
 @Composable
-internal fun ExercisePicker(snapshot: WorkoutSnapshot, workout: Workout, actions: WorkoutAction, add: (List<String>) -> Unit) {
+internal fun ExercisePicker(
+    snapshot: WorkoutSnapshot, workout: Workout, actions: WorkoutAction, replacing: String? = null, add: (List<String>) -> Unit,
+) {
     var filters by remember { mutableStateOf(ExerciseFilters()) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var creating by remember { mutableStateOf(false) }
     val added = workout.exercises.map { it.id }.toSet()
-    val fromPrevious = snapshot.history.firstOrNull {
-        it.id != workout.id && it.status == "finished" && it.name.equals(workout.name, ignoreCase = true) && it.canRepeat
-    }?.loggedExercises.orEmpty().map { it.id }.filterNot { it in added }
+    val fromPrevious = snapshot.history.takeIf { replacing == null && workout.templateId != null }?.firstOrNull {
+        it.startedAt < workout.startedAt && it.templateId == workout.templateId && it.canRepeat
+    }?.performedExercises.orEmpty().map { it.id }.filterNot { it in added }
     ExerciseFilterRows(snapshot, filters) { filters = it }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        WorkoutButton("Add ${selected.size} exercises", selected.isNotEmpty()) { add(selected.toList()) }
+        if (replacing == null) WorkoutButton(if (selected.isEmpty()) "Add" else "Add (${selected.size})", selected.isNotEmpty()) { add(selected.toList()) }
         TextButton(onClick = { creating = true }) { Text("Create exercise") }
     }
     if (fromPrevious.isNotEmpty() && filters == ExerciseFilters()) {
-        WorkoutHeading("From previous ${workout.name}")
+        WorkoutHeading("Previous ${workout.name}")
         fromPrevious.forEach { id ->
             snapshot.library[id]?.let { definition ->
                 WorkoutToggle(definition.name, id in selected) { selected = if (it) selected + id else selected - id }
@@ -220,14 +227,21 @@ internal fun ExercisePicker(snapshot: WorkoutSnapshot, workout: Workout, actions
     }
     val rows = snapshot.searchExercises(filters).filterNot { it.id in added || (filters == ExerciseFilters() && it.id in fromPrevious) }
     rows.forEach { (id, exercise) ->
-        WorkoutToggle("${exercise.name} · ${exercise.equipment}", id in selected) { selected = if (it) selected + id else selected - id }
+        if (replacing == null) {
+            WorkoutToggle("${exercise.name} · ${exercise.equipment}", id in selected) { selected = if (it) selected + id else selected - id }
+        } else {
+            WorkoutBrowseRow(onClick = { add(listOf(id)) }) {
+                Text(exercise.name, style = TimeboxTheme.type.label)
+                Text(exercise.equipment, style = TimeboxTheme.type.bodySmall, color = TimeboxTheme.colors.onVariant)
+            }
+        }
     }
     if (rows.isEmpty() && fromPrevious.isEmpty()) Text("No matching exercises.", style = TimeboxTheme.type.bodySmall)
     if (creating) CustomExerciseSheet { definition ->
         if (definition == null) creating = false else actions.send("create",
             mapOf("custom" to workoutJson.encodeToJsonElement(ExerciseDefinition.serializer(), definition))) {
             creating = false
-            selected = selected + it
+            if (replacing == null) selected = selected + it else add(listOf(it))
         }
     }
 }
@@ -270,10 +284,148 @@ internal enum class ExerciseChart(val label: String, val bars: Boolean = false) 
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private val exerciseTime = DateTimeFormatter.ofPattern("HH:mm")
+private val exerciseFullDay = DateTimeFormatter.ofPattern("d MMM yyyy")
+private val exerciseLongDay = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
+private val exerciseMonthLabel = DateTimeFormatter.ofPattern("MMMM yyyy")
+
+internal data class PerformedExerciseDay(val day: LocalDate, val workout: Workout, val sets: List<WorkoutSet>)
+
+internal fun WorkoutSnapshot.performedExerciseDays(exerciseId: String): List<PerformedExerciseDay> =
+    workouts.values.flatMap { workout ->
+        val sets = workout.exercises.firstOrNull { it.id == exerciseId }?.sets.orEmpty().filter(WorkoutSet::done)
+        val intervals = workout.intervals.map { interval ->
+            parseActivityInstant(interval.start) to interval.end?.let(::parseActivityInstant)
+        }
+        sets.groupBy { set ->
+            // Backfilled or edited measurements may carry a timestamp outside the recorded workout.
+            val completed = set.completed?.let(::parseActivityInstant)
+            if (completed != null && intervals.any { (start, end) -> completed >= start && (end == null || completed <= end) }) {
+                completed.atZone(zone).toLocalDate()
+            } else day(workout)
+        }.map { (date, recorded) -> PerformedExerciseDay(date, workout, recorded) }
+    }.sortedWith(compareByDescending<PerformedExerciseDay> { it.day }
+        .thenByDescending { it.workout.startedAt }.thenByDescending { it.workout.id })
+
+private enum class ExerciseDetailPage(val label: String) { History("History"), Progress("Progress") }
+
 @Composable
 internal fun ExerciseHistory(
     snapshot: WorkoutSnapshot, exerciseId: String, definition: ExerciseDefinition, back: () -> Unit, open: (Workout) -> Unit,
+) {
+    var page by rememberSaveable(exerciseId) { mutableStateOf(ExerciseDetailPage.History) }
+    val tabs = rememberSaveableStateHolder()
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            WorkoutBack(back)
+            Text(definition.name, Modifier.weight(1f), style = TimeboxTheme.type.screenTitle)
+        }
+        SheetSegmented(ExerciseDetailPage.entries.map { it.label }, page.ordinal, { page = ExerciseDetailPage.entries[it] },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+        tabs.SaveableStateProvider("$exerciseId/${page.name}") {
+            when (page) {
+                ExerciseDetailPage.History -> PerformedExerciseHistory(snapshot, exerciseId, definition, open)
+                ExerciseDetailPage.Progress -> ExerciseProgress(snapshot, exerciseId, definition, open)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PerformedExerciseHistory(
+    snapshot: WorkoutSnapshot, exerciseId: String, definition: ExerciseDefinition, open: (Workout) -> Unit,
+) {
+    val today = LocalDate.now(snapshot.zone)
+    val currentMonth = YearMonth.from(today)
+    var monthState by rememberSaveable { mutableStateOf(currentMonth.toString()) }
+    var dayState by rememberSaveable { mutableStateOf<String?>(null) }
+    val month = YearMonth.parse(monthState)
+    val selected = dayState?.let(LocalDate::parse)
+    val entries = remember(snapshot, exerciseId) { snapshot.performedExerciseDays(exerciseId) }
+    val byDay = entries.groupBy { it.day }
+    val marked = byDay.mapValues { (_, entries) -> entries.map { it.workout } }
+    val daysThisMonth = byDay.keys.count { YearMonth.from(it) == currentMonth }
+    val latest = entries.firstOrNull()?.day
+    val visible = if (selected == null) entries.filter { YearMonth.from(it.day) == month } else byDay[selected].orEmpty()
+    fun moveMonth(next: YearMonth) {
+        monthState = next.toString()
+        dayState = null
+    }
+    LazyColumn(contentPadding = workoutListPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            WorkoutCard {
+                WorkoutTotals(listOf(
+                    WorkoutTotal("Last performed", latest?.format(exerciseFullDay) ?: "—",
+                        latest?.let { "Last performed ${it.format(exerciseLongDay)}" } ?: "No performed sets"),
+                    WorkoutTotal("This month", if (daysThisMonth == 1) "1 day" else "$daysThisMonth days",
+                        if (daysThisMonth == 1) "1 training day this month" else "$daysThisMonth training days this month"),
+                ), compact = true)
+                if (latest != null && YearMonth.from(latest) != month) TextButton(onClick = {
+                    moveMonth(YearMonth.from(latest))
+                    dayState = latest.toString()
+                }) { Text("Show last performed") }
+            }
+        }
+        item {
+            WorkoutCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { moveMonth(month.minusMonths(1)) }) {
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month")
+                    }
+                    Text(month.atDay(1).format(exerciseMonthLabel), Modifier.weight(1f).semantics { heading() },
+                        style = TimeboxTheme.type.label)
+                    IconButton(onClick = { moveMonth(month.plusMonths(1)) }, enabled = month < currentMonth) {
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next month")
+                    }
+                }
+                WorkoutWeekHeader()
+                workoutMonthWeeks(month).forEach { week ->
+                    CalendarWeek(week, today, marked, selected = selected, month = month) { day ->
+                        dayState = day.takeUnless { it == selected }?.toString()
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { WorkoutHeading(selected?.format(exerciseLongDay) ?: "Workouts this month") }
+                if (selected != null) TextButton(onClick = { dayState = null }) { Text("Show month") }
+            }
+        }
+        if (visible.isEmpty()) item {
+            Text(when {
+                entries.isEmpty() -> "No sets recorded for this exercise yet."
+                selected != null -> "No sets recorded on this day."
+                else -> "No sets recorded this month."
+            }, style = TimeboxTheme.type.bodySmall, color = TimeboxTheme.colors.onVariant)
+        }
+        items(visible, key = { "${it.day}/${it.workout.id}" }) { entry ->
+            WorkoutBrowseRow(onClick = { open(entry.workout) }, footer = {
+                val best = topWorkingSet(entry.sets.filter(WorkoutSet::isCompletedWork), definition.mode)
+                Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (best != null) Text("Best set · ${best.compactMeasurement(definition.mode)}", style = TimeboxTheme.type.label,
+                        color = TimeboxTheme.colors.done)
+                    entry.sets.forEachIndexed { index, set ->
+                        val details = listOfNotNull(set.reviewMeasurement(definition.mode), set.kind.takeUnless { it == "working" },
+                            set.notes.takeIf { it.isNotBlank() }).joinToString(" · ")
+                        Text("Set ${index + 1} · $details", style = TimeboxTheme.type.bodySmall,
+                            color = TimeboxTheme.colors.onVariant)
+                    }
+                }
+            }) {
+                Text(entry.workout.name + if (entry.workout.partial) " · Partial" else "", style = TimeboxTheme.type.label)
+                val start = entry.workout.startedAt.atZone(snapshot.zone)
+                val time = if (entry.day == start.toLocalDate()) " · ${start.format(exerciseTime)}" else ""
+                Text(entry.day.format(exerciseLongDay) + time, style = TimeboxTheme.type.bodySmall, color = TimeboxTheme.colors.onVariant)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExerciseProgress(
+    snapshot: WorkoutSnapshot, exerciseId: String, definition: ExerciseDefinition, open: (Workout) -> Unit,
 ) {
     var months by rememberSaveable(exerciseId) { mutableIntStateOf(3) }
     val charts = ExerciseChart.forMode(definition.mode)
@@ -304,10 +456,6 @@ internal fun ExerciseHistory(
     }
     var baseline by rememberSaveable(exerciseId) { mutableStateOf<String?>(null) }
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WorkoutBack(back)
-            Text(definition.name, style = TimeboxTheme.type.screenTitle)
-        }
         LazyColumn(contentPadding = workoutListPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 WorkoutCard {
@@ -335,7 +483,7 @@ internal fun ExerciseHistory(
                     Text("${snapshot.day(workout)} · ${row.records.joinToString(" · ")}" + if (workout.partial) " · Partial" else "")
                 }
             }
-            item { WorkoutHeading("Exercise history") }
+            item { WorkoutHeading("Compare workouts") }
             if (entries.isEmpty()) item {
                 Text("No recorded sets in this range.", style = TimeboxTheme.type.bodySmall, color = TimeboxTheme.colors.onVariant)
             }
@@ -345,7 +493,7 @@ internal fun ExerciseHistory(
                     TextButton(onClick = { open(workout) }) {
                         Text("${snapshot.day(workout)} · ${workout.name}" + if (workout.partial) " · Partial" else "")
                     }
-                    row.sets.forEach { Text(it.display(definition.mode), style = TimeboxTheme.type.bodySmall) }
+                    row.sets.filter(WorkoutSet::isCompletedWork).forEach { Text(it.display(definition.mode), style = TimeboxTheme.type.bodySmall) }
                     Text(row.metrics.description(snapshot.settings.unit), style = TimeboxTheme.type.bodySmall)
                     val difference = previous?.takeIf { it.first.id != workout.id }?.let { compareMetrics(row.metrics, it.second.metrics, snapshot.settings.unit) }
                     if (!difference.isNullOrEmpty()) Text(difference, color = TimeboxTheme.colors.accent, style = TimeboxTheme.type.bodySmall)
@@ -496,7 +644,7 @@ internal fun compareMetrics(current: WorkoutMetrics, baseline: WorkoutMetrics, u
 internal fun WorkoutCompare(snapshot: WorkoutSnapshot, workout: Workout, close: () -> Unit, open: (Workout) -> Unit) {
     val candidates = snapshot.history.filter { it.id != workout.id }
     var baselineId by rememberSaveable(workout.id) {
-        mutableStateOf((candidates.firstOrNull { it.name == workout.name } ?: candidates.firstOrNull())?.id)
+        mutableStateOf((candidates.firstOrNull { it.repeatGroup == workout.repeatGroup } ?: candidates.firstOrNull())?.id)
     }
     val baseline = snapshot.workouts[baselineId]
     WorkoutSheet("Compare workouts", close) {

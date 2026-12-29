@@ -33,6 +33,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import com.timebox.android.useDarkSystemBarIcons
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -621,3 +626,13 @@ private val CardTitleStyle = TextStyle(fontFamily = HeadlineFamily, fontWeight =
 private val TimeValueStyle = TextStyle(fontFamily = HeadlineFamily, fontWeight = FontWeight.Light, fontSize = 23.sp, lineHeight = 27.sp, fontFeatureSettings = "tnum")
 private val LabelStyle = TextStyle(fontFamily = BodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
 private val ButtonStyle = TextStyle(fontFamily = BodyFamily, fontWeight = FontWeight.Medium, fontSize = 14.5.sp)
+
+// Each modal sheet owns a window separate from the themed activity.
+@Composable
+internal fun SheetStatusBar() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val darkIcons = useDarkSystemBarIcons(TimeboxTheme.colors.isDark)
+    LaunchedEffect(window, darkIcons) {
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = darkIcons
+    }
+}

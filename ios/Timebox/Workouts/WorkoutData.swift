@@ -95,15 +95,6 @@ struct WorkoutExercise: Identifiable {
     var workingSets: [WorkoutSet] { sets.filter(\.countsAsWorking) }
     var hasRecordedWork: Bool { sets.contains(where: \.countsAsWorking) }
 
-    func workingSetMatches(previous: [WorkoutSet]) -> [WorkoutSet?] {
-        var ordinal = 0
-        return sets.map { set in
-            guard set.countsAsWorking else { return nil }
-            defer { ordinal += 1 }
-            return previous.indices.contains(ordinal) ? previous[ordinal] : nil
-        }
-    }
-
     func topSet(in mode: WorkoutMode, unit: String) -> WorkoutSet? {
         func score(_ set: WorkoutSet) -> (Double, Int) {
             let reps = set.totalReps(for: mode)
@@ -115,6 +106,35 @@ struct WorkoutExercise: Identifiable {
             }
         }
         return workingSets.max { score($0) < score($1) }
+    }
+}
+
+struct WorkoutTemplate: Identifiable {
+    let fields: JSON
+    var id: String { fields["id"].string ?? "" }
+    var name: String { fields["name"].string ?? "" }
+    var version: Int { fields["version"].int ?? 0 }
+    var exercises: [WorkoutExercise] { fields["exercises"].array.map(WorkoutExercise.init) }
+
+    var startFields: JSON {
+        let ids = exercises.flatMap { exercise in
+            exercise.sets.map { _ in JSON.string(UUID().uuidString.lowercased()) }
+        }
+        return ["template_id": .string(id), "template_version": .int(version), "planned_ids": .array(ids)]
+    }
+
+    func plannedExercises(ids: [JSON]) -> [JSON] {
+        guard exercises.reduce(0, { $0 + $1.sets.count }) == ids.count else { return [] }
+        var identifiers = ids.makeIterator()
+        return exercises.map { exercise in
+            var row = exercise.fields
+            row["sets"] = .array(exercise.sets.map { set in
+                var planned = set.fields
+                planned["id"] = identifiers.next() ?? .null
+                return planned
+            })
+            return row
+        }
     }
 }
 
@@ -131,7 +151,31 @@ struct WorkoutSession: Identifiable {
     var exercises: [WorkoutExercise] { fields["exercises"].array.map(WorkoutExercise.init) }
     var sets: Int { exercises.flatMap(\.sets).filter(\.done).count }
     var setLabel: String { sets == 1 ? "1 set" : "\(sets.formatted()) sets" }
-    var canRepeat: Bool { !active && exercises.contains(where: \.hasRecordedWork) }
+    var performedExercises: [WorkoutExercise] { exercises.filter { $0.sets.contains(where: \.done) } }
+    var canRepeat: Bool { !active && !performedExercises.isEmpty }
+    enum RepeatGroup: Hashable {
+        case template(String), exercises([String])
+    }
+    var repeatGroup: RepeatGroup {
+        templateID.map(RepeatGroup.template) ?? .exercises(performedExercises.map(\.id).sorted())
+    }
+    var templateID: String? { fields["template_id"].string }
+    var templateVersion: Int? { fields["template_version"].int }
+    var plannedSetIDs: Set<String> { Set(fields["planned_ids"].array.compactMap(\.string)) }
+
+    var templateExercises: JSON {
+        .array(performedExercises.map { exercise in
+            let sets = exercise.sets.filter(\.done).map { set in
+                var planned = set.fields
+                planned["id"] = ""
+                planned["done"] = false
+                planned["notes"] = ""
+                planned["completed"] = .null
+                return planned
+            }
+            return ["id": .string(exercise.id), "notes": "", "sets": .array(sets)]
+        })
+    }
     var recordCount: Int { exercises.reduce(0) { $0 + $1.records.count } }
     var activity: Int? { fields["activity"].int }
     var taskType: Int? { fields["task_type_id"].int }
@@ -307,6 +351,30 @@ struct WorkoutSnapshot {
     var settings: JSON { fields["settings"] }
     var unit: String { settings["unit"].string ?? "kg" }
     var types: [JSON] { fields["types"].array }
+    var linkedWorkoutTypes: [JSON] {
+        settings["task_type_ids"].array.compactMap { id in types.first { $0["id"] == id } }
+    }
+    func startType(preferred: Int?) -> Int? {
+        let linked = linkedWorkoutTypes
+        return linked.first { $0.id == preferred }?.id ?? linked.first?.id
+    }
+    func startCommand(repeating previous: WorkoutSession? = nil, resuming interrupted: WorkoutSession? = nil,
+                      template: WorkoutTemplate? = nil, plan: JSON? = nil) -> JSON? {
+        let preferred = interrupted?.taskType ?? previous?.taskType
+        guard let type = plan?["task_type_id"].int ?? startType(preferred: preferred) else { return nil }
+        var command: JSON = ["action": "start", "task_type_id": .int(type), "expected_current": fields["current"]]
+        if let previous {
+            command["repeat"] = .string(previous.id)
+            command["performed_only"] = true
+        }
+        if let interrupted { command["resume"] = .string(interrupted.id) }
+        if let plan { command["planned_block_id"] = .int(plan.id) }
+        if let template {
+            for (key, value) in template.startFields.object { command[key] = value }
+        }
+        return command
+    }
+
     var plans: [JSON] { fields["plans"].array }
     var current: Int? { fields["current"].int }
     var workouts: [WorkoutSession] {
@@ -329,12 +397,28 @@ struct WorkoutSnapshot {
         }
     }
 
+    var templates: [WorkoutTemplate] {
+        fields["templates"].object.values.map(WorkoutTemplate.init)
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func template(_ id: String) -> WorkoutTemplate? {
+        fields["templates"].object[id].map(WorkoutTemplate.init)
+    }
+
+    func defaultName(at timestamp: JSON) -> String {
+        guard let date = TrackingTime.parse(timestamp) else { return "Workout" }
+        return switch calendar.component(.hour, from: date) {
+        case ..<12: "Morning Workout"
+        case ..<18: "Afternoon Workout"
+        default: "Evening Workout"
+        }
+    }
+
     func quickRepeats() -> [WorkoutSession] {
         guard active == nil else { return [] }
-        var names = Set<String>()
-        return Array(workouts.filter { workout in
-            workout.canRepeat && names.insert(workout.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()).inserted
-        }.prefix(3))
+        var seen = Set<WorkoutSession.RepeatGroup>()
+        return Array(workouts.filter { $0.canRepeat && seen.insert($0.repeatGroup).inserted }.prefix(3))
     }
 
     func volume(for workout: WorkoutSession) -> Double? {
@@ -373,6 +457,16 @@ struct WorkoutSnapshot {
             }.first
     }
 
+    func acceptsTemplateVersion(_ command: JSON) -> Bool {
+        guard let id = command["template_id"].string else { return true }
+        guard let template = template(id), template.version == command["template_version"].int else { return false }
+        if command["action"] == "save_template", let workoutID = command["workout"].string {
+            let session = workout(workoutID)
+            return session?.templateID == id && session?.templateVersion == template.version
+        }
+        return true
+    }
+
     func guardFor(_ command: JSON) -> JSON {
         let session = workout(command["workout"].string ?? "")
         let exercise = session?.exercises.first { $0.id == command["exercise"].string }
@@ -384,7 +478,24 @@ struct WorkoutSnapshot {
                 uniquingKeysWith: { _, actual in actual }
             ))
         case "start":
-            return ["current": fields["current"], "active": active.map { .string($0.id) } ?? .null]
+            var result: JSON = ["current": fields["current"], "active": active.map { .string($0.id) } ?? .null]
+            if let id = command["template_id"].string { result["template_version"] = template(id)?.fields["version"] ?? .null }
+            if command["performed_only"] == true, let id = command["repeat"].string {
+                let prior = workout(id)
+                result["repeat"] = [
+                    "exercises": .array((prior?.performedExercises ?? []).map { .string($0.id) }),
+                    "template_id": prior?.fields["template_id"] ?? .null,
+                    "template_version": prior?.fields["template_version"] ?? .null
+                ]
+            }
+            return result
+        case "save_template":
+            return ["workout": session?.templateExercises ?? .null, "status": session?.fields["status"] ?? .null,
+                    "template_id": session?.fields["template_id"] ?? .null,
+                    "template_version": command["template_id"].string.flatMap { template($0)?.fields["version"] } ?? .null]
+        case "replace":
+            return ["exercise": exercise.map(exerciseScope) ?? .null,
+                    "available": .bool(!(session?.exercises.contains { $0.id == command["replacement"].string } ?? true))]
         case "update":
             if !command["exercise"].isNull { return exercise?.fields["notes"] ?? .null }
             let keys = ["name", "notes", "partial"].filter { !command[$0].isNull }
@@ -438,6 +549,24 @@ struct WorkoutSnapshot {
             fields["library"][operation] = command["custom"]
             return
         }
+        if action == "save_template" {
+            let workout = WorkoutSession(fields: session)
+            let source = command["template_id"].string.flatMap(template)
+            guard !session.isNull, !workout.active, !workout.performedExercises.isEmpty else { return }
+            if let requested = command["template_id"].string {
+                guard let source, requested == workout.templateID, source.version == command["template_version"].int else { return }
+            }
+            let templateID = source?.id ?? operation
+            let version = (source?.version ?? 0) + 1
+            fields["templates"][templateID] = [
+                "id": .string(templateID), "name": .string(source?.name ?? command["name"].string ?? ""),
+                "version": .int(version), "exercises": workout.templateExercises
+            ]
+            session["template_id"] = .string(templateID)
+            session["template_version"] = .int(version)
+            fields["workouts"][id] = session
+            return
+        }
         if action == "discard" {
             if session["status"] == "active" { fields["current"] = .null }
             sessions.removeValue(forKey: id)
@@ -452,12 +581,23 @@ struct WorkoutSnapshot {
                session["intervals"].array.contains(where: { TrackingTime.parse($0["start"]) == time }) { return }
             let end = live ? .null : command["end"]
             if session.isNull {
-                let prior = sessions[command["repeat"].string ?? ""]?["exercises"].array ?? []
+                let prior = command["repeat"].string.flatMap(workout)
+                let selected = command["template_id"].string.flatMap(template)
+                if !command["template_id"].isNull && selected?.version != command["template_version"].int { return }
+                let inheritsTemplate = command["performed_only"] == true
+                let linked = inheritsTemplate ? prior?.templateID.flatMap(template) : nil
+                let copied = (inheritsTemplate ? prior?.performedExercises : prior?.exercises) ?? []
+                let exercises = selected?.plannedExercises(ids: command["planned_ids"].array) ??
+                    copied.map { ["id": .string($0.id), "notes": "", "sets": []] }
                 session = [
-                    "id": .string(id), "name": command["name"].string.map(JSON.string) ?? "Workout",
+                    "id": .string(id),
+                    "name": .string(selected?.name ?? linked?.name ?? command["name"].string ?? defaultName(at: start)),
                     "notes": "", "partial": false, "start": start, "task_type_id": command["task_type_id"],
-                    "exercises": .array(prior.map { ["id": $0["id"], "notes": "", "sets": []] })
+                    "exercises": .array(exercises)
                 ]
+                if selected != nil { session["planned_ids"] = command["planned_ids"] }
+                session["template_id"] = (selected?.id ?? (inheritsTemplate ? prior?.templateID : nil)).map(JSON.string) ?? .null
+                session["template_version"] = (selected?.version ?? (inheritsTemplate ? prior?.templateVersion : nil)).map(JSON.int) ?? .null
             }
             session["status"] = live ? "active" : "finished"
             session["end"] = end
@@ -499,6 +639,17 @@ struct WorkoutSnapshot {
             if let last = intervals.indices.last { intervals[last]["end"] = at }
             session["intervals"] = .array(intervals)
             fields["current"] = .null
+            let planned = WorkoutSession(fields: session).plannedSetIDs
+            if !planned.isEmpty {
+                exercises = exercises.map { exercise in
+                    var pruned = exercise
+                    pruned["sets"] = .array(exercise["sets"].array.filter { set in
+                        set["done"] == true || !planned.contains(set["id"].string ?? "")
+                    })
+                    return pruned
+                }
+                session["planned_ids"] = .null
+            }
         case "update":
             if let index { exercises[index]["notes"] = command["notes"] }
             else {
@@ -511,6 +662,12 @@ struct WorkoutSnapshot {
             }
         case "remove":
             if let index { exercises.remove(at: index) }
+        case "replace":
+            if session["status"] == "active", let index, let replacement = command["replacement"].string,
+               !exercises[index]["sets"].array.contains(where: { $0["done"] == true }),
+               !exercises.contains(where: { $0["id"].string == replacement }) {
+                exercises[index] = ["id": .string(replacement), "notes": "", "sets": []]
+            }
         case "move":
             if let index, let position = command["position"].int {
                 let row = exercises.remove(at: index)
@@ -563,6 +720,8 @@ struct WorkoutChange: Codable, Identifiable {
         case "finish": "Finish workout"
         case "historical": "Log past workout"
         case "configure": "Change Workouts settings"
+        case "save_template": command["template_id"].isNull ? "Save workout template" : "Update workout template"
+        case "replace": "Replace exercise"
         default: "\(action.capitalized) workout data"
         }
     }
@@ -575,6 +734,14 @@ extension WorkoutChange {
             return Self.sameSet(latest, baseline)
         case "remove":
             return Self.sameExercises(latest, baseline)
+        case "replace":
+            return latest["available"] == baseline["available"] &&
+                Self.sameExercises([latest["exercise"]], [baseline["exercise"]])
+        case "save_template":
+            return latest["template_id"] == baseline["template_id"] &&
+                latest["status"] == baseline["status"] &&
+                latest["template_version"] == baseline["template_version"] &&
+                Self.sameExercises(latest["workout"], baseline["workout"])
         case "discard":
             if case .array = baseline {
                 return !latest.isNull && Self.sameExercises(latest["exercises"], baseline)

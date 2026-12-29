@@ -48,14 +48,48 @@ internal fun WorkoutSnapshot.project(command: JsonObject): WorkoutSnapshot {
             val id = resume?.id ?: operation
             val status = if (action == "start") "active" else "finished"
             val interval = WorkoutInterval(-1, start, end)
+            val requestedTemplate = command.text("template_id")
+            val template = templates[requestedTemplate]
+            val plannedIds = command.ids("planned_ids")
+            if (requestedTemplate != null && (template == null || template.version != command.number("template_version") ||
+                    template.exercises.sumOf { it.sets.size } != plannedIds.size || plannedIds.toSet().size != plannedIds.size)) return this
+            val performedOnly = command.flag("performed_only") == true
+            val inheritedTemplateId = repeat?.templateId.takeIf { performedOnly }
+            val repeatedExercises = if (performedOnly) repeat?.performedExercises else repeat?.exercises
             val pending = resume?.copy(status = status, end = end, intervals = resume.intervals + interval)
-                ?: Workout(id, command.text("name") ?: repeat?.name ?: "Workout", status = status, start = start, end = end,
+                ?: Workout(id, template?.name ?: command.text("name") ?: templates[inheritedTemplateId]?.name
+                    ?: repeat?.name.takeUnless { performedOnly } ?: defaultName(start),
+                    status = status, start = start, end = end,
                     taskTypeId = command.number("task_type_id") ?: settings.taskTypeIds.firstOrNull(),
-                    intervals = listOf(interval), exercises = repeat?.exercises.orEmpty().map { WorkoutExercise(it.id) })
+                    intervals = listOf(interval),
+                    exercises = template?.plannedExercises(plannedIds) ?: repeatedExercises.orEmpty().map { WorkoutExercise(it.id) },
+                    templateId = template?.id ?: inheritedTemplateId,
+                    templateVersion = template?.version ?: repeat?.templateVersion.takeIf { performedOnly },
+                    plannedIds = plannedIds)
             val before = if (action == "start") active?.let { workouts + (it.id to it.stopped()) } ?: workouts else workouts
             copy(workouts = before + (id to pending), current = if (action == "start") null else current)
         }
-        "finish" -> changed(target) { it.stopped() }.copy(current = null)
+        "finish" -> changed(target) { workout ->
+            val stopped = workout.stopped()
+            if (workout.plannedIds.isEmpty()) stopped else stopped.copy(
+                exercises = stopped.exercises.map { row ->
+                    row.copy(sets = row.sets.filter { it.done || it.id !in workout.plannedIds })
+                },
+                plannedIds = emptyList(),
+            )
+        }.copy(current = null)
+        "save_template" -> {
+            val workout = workouts[target]?.takeUnless { it.status == "active" } ?: return this
+            val plan = workout.templateExercises()
+            if (plan.isEmpty() || !templateVersionMatches(command)) return this
+            val existing = templates[command.text("template_id")]
+            val template = if (existing == null) {
+                val name = command.text("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return this
+                WorkoutTemplate(operation, name, 1, plan)
+            } else existing.copy(version = existing.version + 1, exercises = plan)
+            changed(target) { it.copy(templateId = template.id, templateVersion = template.version) }
+                .copy(templates = templates + (template.id to template))
+        }
         "discard" -> copy(workouts = workouts - target.orEmpty(), current = if (active?.id == target) null else current)
         "create" -> command["custom"]?.let {
             copy(library = library + (operation to workoutJson.decodeFromJsonElement(ExerciseDefinition.serializer(), it)))
@@ -73,6 +107,15 @@ internal fun WorkoutSnapshot.project(command: JsonObject): WorkoutSnapshot {
             workout.copy(exercises = items)
         }
         "remove" -> changed(target) { it.copy(exercises = it.exercises.filterNot { row -> row.id == exercise }) }
+        "replace" -> {
+            if (!canReplaceExercise(command)) return this
+            val replacement = command.text("replacement") ?: return this
+            changed(target) { workout ->
+                workout.copy(exercises = workout.exercises.map { row ->
+                    if (row.id == exercise) WorkoutExercise(replacement) else row
+                })
+            }
+        }
         "update" -> changed(target) { workout ->
             if (exercise == null) workout.copy(
                 name = command.text("name") ?: workout.name,
@@ -139,7 +182,19 @@ internal fun WorkoutSnapshot.conflictScope(command: JsonObject, canonicalComplet
             val values = workoutJson.encodeToJsonElement(WorkoutSettings.serializer(), settings) as JsonObject
             listOf(enabled.takeIf { patch?.contains("enabled") == true }, patch?.keys?.map { values[it] })
         }
-        "start" -> listOf(current, active?.id, workouts[command.text("resume")]?.status)
+        "start" -> {
+            val template = command.text("template_id")?.let { id -> listOf(id, templates[id]?.version) }.orEmpty()
+            val repeat = workouts[command.text("repeat")].takeIf { command.flag("performed_only") == true }
+            val performed = if (command.flag("performed_only") == true) {
+                listOf(repeat?.status, repeat?.templateId, repeat?.templateVersion, repeat?.performedExercises?.map { it.id })
+            } else emptyList()
+            listOf(current, active?.id, workouts[command.text("resume")]?.status) + template + performed
+        }
+        "save_template" -> listOf(workout?.status, workout?.templateId, workout?.templateVersion,
+            workout?.templateExercises()?.map { row -> row.copy(sets = row.sets.map(WorkoutSet::comparable)) },
+            templates[command.text("template_id")]?.version)
+        "replace" -> listOf(workout?.status, workout?.exercises?.map { it.id }, exercise?.notes?.trim(),
+            exercise?.sets?.map { it.comparable().copy(completed = null) })
         "finish" -> listOf(workout?.status, active?.id)
         "discard" -> listOf(workout?.status, workout?.name, workout?.notes?.trim(), workout?.partial, workout?.timeScope(),
             workout?.exercises?.map { listOf(it.id, it.notes.trim(), it.sets.map(WorkoutSet::comparable)) })
@@ -163,6 +218,22 @@ internal fun WorkoutSnapshot.conflictScope(command: JsonObject, canonicalComplet
         else -> emptyList()
     }
     return workoutJson.encodeToString(refs.map { it?.toString() })
+}
+
+internal fun WorkoutSnapshot.templateVersionMatches(command: JsonObject): Boolean {
+    val id = command.text("template_id") ?: return true
+    val version = command.number("template_version") ?: return false
+    if (templates[id]?.version != version) return false
+    if (command.text("action") != "save_template") return true
+    val workout = workouts[command.text("workout")] ?: return false
+    return workout.templateId == id && workout.templateVersion == version
+}
+
+internal fun WorkoutSnapshot.canReplaceExercise(command: JsonObject): Boolean {
+    val workout = workouts[command.text("workout")]?.takeIf { it.status == "active" } ?: return false
+    val old = workout.exercises.find { it.id == command.text("exercise") } ?: return false
+    val replacement = command.text("replacement") ?: return false
+    return old.sets.none(WorkoutSet::done) && replacement in library && workout.exercises.none { it.id == replacement }
 }
 
 /** An open set editor holds the version it loaded. A sync since then is a conflict to review. */

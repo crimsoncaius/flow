@@ -15,7 +15,7 @@ from app.core.config import get_settings
 from app.models.activity import ActivityState
 from app.models.battle_plan import RecurringTemplate
 from app.schemas.task_type import TaskTypeCreate
-from app.schemas.workouts import Command, Preferences, RecordedSet
+from app.schemas.workouts import AppCommand, Command, Preferences, RecordedSet
 from app.services import activity_service, task_type_service, workout_progress
 from app.services.activity_reconciliation import instant, stamp
 from app.services.exercise_library import LIBRARY
@@ -33,8 +33,8 @@ from app.services.workout_activity import (
 
 
 class Disabled(ValueError):
-    def __init__(self):
-        super().__init__("Enable Workouts in Settings under Plugins first.")
+    def __init__(self, reason="Enable Workouts in Settings under Plugins first."):
+        super().__init__(reason)
 
 
 def enabled(state):
@@ -112,6 +112,8 @@ def snapshot_with_timeline(db, timezone=None, *, external=False, export=False):
         workouts={},
         current=None,
     )
+    if not external:
+        result["templates"] = data.get("templates", {}) if prefs.enabled or export else {}
     if not prefs.enabled and not export:
         return result, None
     allowed = matching_types(types, prefs.task_type_ids)
@@ -122,6 +124,10 @@ def snapshot_with_timeline(db, timezone=None, *, external=False, export=False):
     result["library"] = LIBRARY | data.get("custom", {})
     for key, w in timeline.sessions.items():
         projected = timeline.project(w, now)
+        if external:
+            projected.pop("template_id", None)
+            projected.pop("template_version", None)
+            projected.pop("planned_ids", None)
         for ex in projected["exercises"]:
             for entry in ex["sets"]:
                 entry.setdefault("left_reps", None)
@@ -131,10 +137,60 @@ def snapshot_with_timeline(db, timezone=None, *, external=False, export=False):
     return result, timeline
 
 
-def start_session(data, c, key, timeline, journal, prefs):
+def selected_template(data, c):
+    template = data.get("templates", {}).get(c.template_id)
+    require(
+        template and template["version"] == c.template_version,
+        "This template changed. Refresh and review it before continuing.",
+    )
+    return template
+
+
+def save_template(data, session, c):
+    """Snapshot the performed prescription without storing session notes, IDs or timestamps."""
+    exercises = []
+    for row in session["exercises"]:
+        sets = [
+            dict(entry, id="", done=False, completed=None, notes="") for entry in row["sets"] if entry["done"]
+        ]
+        if sets:
+            exercises.append(dict(id=row["id"], notes="", sets=sets))
+    require(exercises, "Complete a set before saving a template.")
+    require(sum(len(row["sets"]) for row in exercises) <= 10000, "Too many sets for one template.")
+    if c.template_id:
+        previous = selected_template(data, c)
+        require(
+            session.get("template_id") == previous["id"]
+            and session.get("template_version") == previous["version"],
+            "Update the original version or save a new template.",
+        )
+        key, name, version = previous["id"], previous["name"], previous["version"] + 1
+    else:
+        key, name, version = str(c.operation_id), c.name, 1
+    data.setdefault("templates", {})[key] = dict(id=key, name=name, version=version, exercises=exercises)
+    session.update(template_id=key, template_version=version)
+
+
+def session_label(at, timezone):
+    hour = instant(at).astimezone(ZoneInfo(timezone or get_settings().app_timezone)).hour
+    return "Morning Workout" if hour < 12 else "Afternoon Workout" if hour < 18 else "Evening Workout"
+
+
+def start_session(data, c, key, timeline, journal, prefs, *, external=False):
     existing = timeline.sessions
     require(key not in existing, "Workout ID already in use.")
-    name = c.name or "Workout"
+    template = selected_template(data, c) if c.template_id else None
+    started = c.start if c.action == "historical" else journal.at
+    name = (
+        template["name"]
+        if template
+        else c.name or ("Workout" if external else session_label(started, journal.timezone))
+    )
+    if c.repeat:
+        previous = existing.get(c.repeat)
+        require(previous)
+        if c.performed_only and previous.get("template_id"):
+            name = data["templates"][previous["template_id"]]["name"]
     if c.resume:
         previous = existing.get(c.resume)
         require(
@@ -163,12 +219,32 @@ def start_session(data, c, key, timeline, journal, prefs):
         previous["updated"] = stamp(journal.at)
         data["workouts"][c.resume] = previous
         return
-    session = new_session(key, name, c.start if c.action == "historical" else journal.at, [ref])
+    session = new_session(key, name, started, [ref])
     session["original_types"] = {ref: started_type}
     session.update(notes=c.notes or "", partial=bool(c.partial), finished=c.action == "historical")
+    if template:
+        session.update(template_id=template["id"], template_version=template["version"])
+        session["exercises"] = deepcopy(template["exercises"])
+        planned = [s for row in session["exercises"] for s in row["sets"]]
+        require(
+            len(planned) == len(c.planned_ids) == len(set(c.planned_ids)),
+            "Each planned set needs a unique ID.",
+        )
+        for entry, set_id in zip(planned, c.planned_ids, strict=True):
+            entry["id"] = str(set_id)
+        session["planned_ids"] = [s["id"] for s in planned]
     if c.repeat:
-        require(c.repeat in existing)
-        session["exercises"] = [dict(id=e["id"], notes="", sets=[]) for e in existing[c.repeat]["exercises"]]
+        session["exercises"] = [
+            dict(id=e["id"], notes="", sets=[])
+            for e in previous["exercises"]
+            if not c.performed_only or any(s["done"] for s in e["sets"])
+        ]
+        if c.performed_only:
+            require(session["exercises"], "Choose a workout with completed sets.")
+            if previous.get("template_id"):
+                session.update(
+                    template_id=previous["template_id"], template_version=previous["template_version"]
+                )
     if c.action == "historical" and c.sets:
         batch = c.model_copy(update={"action": "log", "add_if_missing": True})
         edit_exercises(session, batch, LIBRARY | data["custom"], journal.at)
@@ -209,6 +285,14 @@ def update_session(data, c, timeline, journal, prefs):
             data["workouts"].pop(c.workout, None)
             return
         session["finished"] = True
+        # Never remove an independently logged unfinished set.
+        planned = set(session.pop("planned_ids", []))
+        if planned:
+            for row in session["exercises"]:
+                row["sets"] = [s for s in row["sets"] if s["done"] or s["id"] not in planned]
+    elif c.action == "save_template":
+        require(timeline.active() is not session, "Finish the workout before saving a template.")
+        save_template(data, session, c)
     elif c.action == "relink":
         require(not blocks, "The workout is already linked.")
         if c.restore_type:
@@ -261,6 +345,16 @@ def edit_exercises(w, c, library, at):
             "Select exercises that aren't already in the workout.",
         )
         items.extend(dict(id=i, notes=c.notes or "", sets=[]) for i in ids)
+    elif c.action == "replace":
+        require(
+            exercise and not any(s["done"] for s in exercise["sets"]),
+            "Keep completed sets with their exercise.",
+        )
+        require(
+            c.replacement in library and all(row["id"] != c.replacement for row in items),
+            "Choose an exercise that isn't already in the workout.",
+        )
+        items[items.index(exercise)] = dict(id=c.replacement, notes="", sets=[])
     elif c.action in ("move", "remove"):
         require(exercise)
         items.remove(exercise)
@@ -316,6 +410,15 @@ def execute(db, c: Command, timezone, *, external=False, commit=True, confirmed_
     payload = c.model_dump(mode="json")
     if not c.add_if_missing:
         payload.pop("add_if_missing")
+    # Preserve the original wire digest for queued commands predating templates.
+    if not isinstance(c, AppCommand):
+        c = AppCommand.model_validate(c.model_dump(exclude_unset=True))
+    app_fields = AppCommand.model_fields.keys() - Command.model_fields.keys()
+    for field in app_fields:
+        if not payload.get(field):
+            payload.pop(field, None)
+    if external and (c.action in ("save_template", "replace") or app_fields.intersection(payload)):
+        raise Disabled("Manage templates and replace exercises in the app.")
     if c.settings:
         payload["settings"] = c.settings.model_dump(mode="json", exclude_unset=True)
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -345,7 +448,7 @@ def execute(db, c: Command, timezone, *, external=False, commit=True, confirmed_
             db, state, state.reporting_timezone or timezone, c, timeline, at, confirmed_at=confirmed_at
         )
         if c.action in ("start", "historical"):
-            start_session(data, c, key, timeline, journal, prefs)
+            start_session(data, c, key, timeline, journal, prefs, external=external)
         else:
             update_session(data, c, timeline, journal, prefs)
     data["revision"] += 1

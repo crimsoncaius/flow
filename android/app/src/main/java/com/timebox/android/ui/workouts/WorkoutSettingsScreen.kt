@@ -81,7 +81,6 @@ internal fun WorkoutSettingsPane(store: WorkoutStore, state: WorkoutState, close
         TextButton(onClick = { close(); openTypes() }) { Text("Manage Task Types") }
         WorkoutChoiceMenu("Weight unit · ${draft.unit}", listOf("kg", "lb"), { it }) { edits = draft.copy(unit = it) }
         if (snapshot.enabled) {
-            WorkoutInput("Workout shortcuts (comma separated)", draft.names, { edits = draft.copy(names = it) })
             WorkoutInput("Weight increment", draft.increment, { edits = draft.copy(increment = it) }, keyboard = KeyboardType.Decimal)
             WorkoutHeading("Rest timer")
             WorkoutToggle("Start rest after logging a set", draft.autoRest) { edits = draft.copy(autoRest = it) }

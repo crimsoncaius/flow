@@ -53,24 +53,23 @@ internal fun rememberWorkoutStore(repository: TimeboxRepository): WorkoutStore? 
     }
 }
 
-/** The snapshot is what the person confirmed or edited, or null when the screen is live. */
-internal typealias WorkoutAction = (String, Map<String, JsonElement>, String?, WorkoutSnapshot?, (String) -> Unit) -> Unit
+/** The snapshot is what the person reviewed. The callback receives null when local saving fails. */
+internal typealias WorkoutAction = (String, Map<String, JsonElement>, String?, WorkoutSnapshot?, (String?) -> Unit) -> Unit
 
 @Composable
 internal fun workoutActions(store: WorkoutStore): WorkoutAction {
     val scope = rememberCoroutineScope()
     return { action, fields, rest, seen, saved ->
         scope.launch {
-            store.enqueue(action, fields, rest, seen)?.let { id ->
-                saved(id)
-                store.refresh()
-            }
+            val id = store.enqueue(action, fields, rest, seen)
+            saved(id)
+            if (id != null) store.refresh()
         }
     }
 }
 
 internal fun WorkoutAction.send(action: String, fields: Map<String, JsonElement>, seen: WorkoutSnapshot? = null, done: (String) -> Unit = {}) =
-    invoke(action, fields, null, seen, done)
+    invoke(action, fields, null, seen) { it?.let(done) }
 
 @Composable
 internal fun WorkoutAlerts(store: WorkoutStore?, state: WorkoutState) {
@@ -207,8 +206,10 @@ internal fun WorkoutSheet(
     HideNavigate()
     ModalBottomSheet(
         onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         containerColor = TimeboxTheme.colors.sheet, contentColor = TimeboxTheme.colors.on, shape = TimeboxShapes.sheet,
     ) {
+        com.timebox.android.ui.components.SheetStatusBar()
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp)) {
             Text(title, Modifier.semantics { heading() }, style = TimeboxTheme.type.screenTitle)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),

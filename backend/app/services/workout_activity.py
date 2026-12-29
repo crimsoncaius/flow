@@ -125,6 +125,7 @@ class Timeline:
         return dict(
             id=session["id"],
             name=session["name"],
+            **{k: session[k] for k in ("template_id", "template_version", "planned_ids") if k in session},
             notes=session["notes"],
             partial=session["partial"],
             exercises=session["exercises"],

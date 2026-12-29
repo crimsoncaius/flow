@@ -13,6 +13,7 @@ struct WorkoutLibraryView: View {
 
     let store: WorkoutStore
     let workout: WorkoutSession?
+    var replacing: String?
     var open: ((String) -> Void)?
     @State private var selected: Set<String> = []
     @State private var selectionOrder: [String] = []
@@ -21,6 +22,7 @@ struct WorkoutLibraryView: View {
     @State private var equipment = ""
     @State private var muscle = ""
     @State private var sheet: Sheet?
+    @State private var replacingSeen: WorkoutSnapshot?
     @FocusState private var searching: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -28,12 +30,12 @@ struct WorkoutLibraryView: View {
     private var dates: WorkoutDates { WorkoutDates(calendar: snapshot.calendar) }
     private var filterCount: Int { (equipment.isEmpty ? 0 : 1) + (muscle.isEmpty ? 0 : 1) }
     private var suggestions: [WorkoutDefinition] {
-        guard let workout,
+        guard replacing == nil, let workout, let templateID = workout.templateID,
               let previous = snapshot.workouts.first(where: {
-                  $0.id != workout.id && $0.canRepeat && $0.date < workout.date &&
-                      $0.name.localizedCaseInsensitiveCompare(workout.name) == .orderedSame
+                  $0.id != workout.id && $0.canRepeat && $0.date < workout.date && $0.templateID == templateID
               }) else { return [] }
-        return previous.exercises.filter(\.hasRecordedWork).map { snapshot.definition($0.id) }
+        let added = Set(workout.exercises.map(\.id))
+        return previous.performedExercises.filter { !added.contains($0.id) }.map { snapshot.definition($0.id) }
     }
 
     private func definitions(using usage: [String: [WorkoutExerciseOccurrence]]) -> [WorkoutDefinition] {
@@ -75,10 +77,9 @@ struct WorkoutLibraryView: View {
             if let workout {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(selected.isEmpty ? "Add" : "Add (\(selected.count))") {
-                        if store.submit(["action": "add", "workout": .string(workout.id),
-                                         "exercises": .array(selectionOrder.map(JSON.string))]) != nil { dismiss() }
-                    }.disabled(selected.isEmpty).accessibilityIdentifier("workouts.library.add")
+                    Button(replacing == nil ? selected.isEmpty ? "Add" : "Add (\(selected.count))" : "Replace") {
+                        saveSelection(workout)
+                    }.disabled(selected.isEmpty).accessibilityIdentifier(replacing == nil ? "workouts.library.add" : "workouts.library.replace")
                 }
             }
         }
@@ -94,7 +95,10 @@ struct WorkoutLibraryView: View {
             }
             .tint(Color.planned)
         }
-        .navigationTitle(workout == nil ? "Workouts" : "Add Exercises")
+        .onAppear {
+            if replacing != nil && replacingSeen == nil { replacingSeen = snapshot }
+        }
+        .navigationTitle(replacing != nil ? "Replace Exercise" : workout == nil ? "Workouts" : "Add Exercises")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -214,9 +218,27 @@ struct WorkoutLibraryView: View {
         .accessibilityAddTraits(checked ? .isSelected : [])
     }
 
+    private func saveSelection(_ workout: WorkoutSession) {
+        let command: JSON
+        if let replacing, let replacement = selectionOrder.first {
+            command = ["action": "replace", "workout": .string(workout.id),
+                       "exercise": .string(replacing), "replacement": .string(replacement)]
+        } else {
+            command = ["action": "add", "workout": .string(workout.id),
+                       "exercises": .array(selectionOrder.map(JSON.string))]
+        }
+        if store.submit(command, seen: replacingSeen) != nil { dismiss() }
+    }
+
     private func toggle(_ id: String) {
         if selected.contains(id) { selected.remove(id); selectionOrder.removeAll { $0 == id } }
-        else { selected.insert(id); selectionOrder.append(id) }
+        else if replacing != nil {
+            selected = [id]
+            selectionOrder = [id]
+        } else {
+            selected.insert(id)
+            selectionOrder.append(id)
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 package com.timebox.android.ui.workouts
 
 import com.timebox.android.data.workouts.Workout
+import com.timebox.android.data.workouts.WorkoutChoice
 import com.timebox.android.data.workouts.WorkoutExercise
 import com.timebox.android.data.workouts.WorkoutSet
 import com.timebox.android.data.workouts.WorkoutSnapshot
@@ -10,15 +11,23 @@ import java.math.RoundingMode
 import java.util.Locale
 import kotlin.math.abs
 
+internal val WorkoutSnapshot.linkedWorkoutTypes: List<WorkoutChoice>
+    get() = settings.taskTypeIds.mapNotNull { id -> types.firstOrNull { it.id == id } }
+
+internal fun List<WorkoutChoice>.startType(preferred: Int?): Int? =
+    firstOrNull { it.id == preferred }?.id ?: firstOrNull()?.id
+
+internal val Workout.repeatGroup
+    get() = templateId to if (templateId == null) performedExercises.map { it.id }.sorted() else emptyList()
+
 internal fun WorkoutSnapshot.quickRepeats(): List<Workout> {
     if (active != null) return emptyList()
-    return history.asSequence().filter(Workout::canRepeat)
-        .distinctBy { it.name.trim().lowercase(Locale.ROOT) }.take(3).toList()
+    return history.asSequence().filter(Workout::canRepeat).distinctBy(Workout::repeatGroup).take(3).toList()
 }
 
-internal fun WorkoutSnapshot.exercisePreview(workout: Workout): String = buildList {
-    addAll(workout.exercises.take(2).map { library[it.id]?.name ?: it.id })
-    if (workout.exercises.size > 2) add("+${workout.exercises.size - 2}")
+internal fun WorkoutSnapshot.exercisePreview(exercises: List<WorkoutExercise>): String = buildList {
+    addAll(exercises.take(2).map { library[it.id]?.name ?: it.id })
+    if (exercises.size > 2) add("+${exercises.size - 2}")
 }.joinToString(" · ")
 
 internal val Workout.workingVolume: Double?
@@ -49,7 +58,7 @@ internal fun WorkoutSnapshot.historyTraining(workout: Workout): HistoryTraining 
 
 private val kgPerPound = BigDecimal("0.45359237")
 
-private fun topWorkingSet(sets: List<WorkoutSet>, mode: String): WorkoutSet? = when (mode) {
+internal fun topWorkingSet(sets: List<WorkoutSet>, mode: String): WorkoutSet? = when (mode) {
     "seconds" -> sets.maxByOrNull { it.seconds ?: 0 }
     "bodyweight" -> sets.maxByOrNull { it.reps ?: 0 }
     else -> sets.maxWithOrNull(compareBy<WorkoutSet> { set ->
@@ -95,13 +104,11 @@ internal fun WorkoutSet.compactMeasurement(mode: String): String {
     }
 }
 
-internal data class PreviousSetMatches(val recorded: List<WorkoutSet?>, val next: WorkoutSet?)
-
-internal fun WorkoutExercise.matchPreviousSets(previous: WorkoutExercise?): PreviousSetMatches {
+// Compare the same working row before and after its checkmark is toggled.
+internal fun List<WorkoutSet>.matchPreviousSets(previous: WorkoutExercise?): List<WorkoutSet?> {
     val past = previous?.sets.orEmpty().filter(WorkoutSet::isCompletedWork)
     var ordinal = 0
-    val matches = sets.map { set -> if (set.isCompletedWork) past.getOrNull(ordinal++) else null }
-    return PreviousSetMatches(matches, past.getOrNull(ordinal))
+    return map { set -> if (set.kind == "warm-up") null else past.getOrNull(ordinal++) }
 }
 
 internal fun WorkoutSet.copyForNewSet() = copy(id = "", kind = "working", notes = "", done = true, completed = null)

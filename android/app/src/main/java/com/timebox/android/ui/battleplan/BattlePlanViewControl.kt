@@ -95,10 +95,12 @@ internal fun BattlePlanViewControl(
     val selected = tab ?: return
     ModalBottomSheet(
         onDismissRequest = { tab = null },
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.lowest, scrimColor = colors.scrim,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
     ) {
+        com.timebox.android.ui.components.SheetStatusBar()
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             SheetSegmented(ViewTab.entries.map { it.name }, selected.ordinal, { index ->
                 tab = ViewTab.entries[index]

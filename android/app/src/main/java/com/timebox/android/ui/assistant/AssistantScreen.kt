@@ -229,8 +229,9 @@ fun AssistantScreen(
             } }) { Text("↑ Earlier response ready") }
         }
         if (state.exchanges.isNotEmpty() && !state.ambientHistory) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Ask before making changes", Modifier.weight(1f), style = TimeboxTheme.type.bodySmall)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Ask before making changes", Modifier.weight(1f), style = TimeboxTheme.type.label, color = colors.onVariant)
                 com.timebox.android.ui.components.TimeboxSwitch(state.askBefore,
                     { controller.updateConversation(if (it) "ask" else "inherit") }, "Ask before making changes")
             }
@@ -334,11 +335,11 @@ private fun AssistantComposer(draft: String, onDraft: (String) -> Unit, onDictat
             style = TimeboxTheme.type.bodySmall, color = colors.onVariant)
     }
     // Starts as a one-line pill; the field grows with the draft while Send stays at the bottom.
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), color = colors.field, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, colors.hairline)) {
-        Row(Modifier.padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp), color = colors.field, shape = RoundedCornerShape(26.dp), border = BorderStroke(1.dp, colors.hairline)) {
+        Row(Modifier.padding(start = 16.dp, end = 2.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
                 BasicTextField(value = draft, onValueChange = onDraft,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).focusRequester(focus).semantics { contentDescription = "Message Assistant" },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).focusRequester(focus).semantics { contentDescription = "Message Assistant" },
                     textStyle = TimeboxTheme.type.body.copy(color = colors.on), cursorBrush = SolidColor(colors.on), maxLines = 5,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     decorationBox = { field -> Box { if (draft.isEmpty()) Text(placeholder, style = TimeboxTheme.type.body, color = colors.onVariant, maxLines = 1); field() } })
@@ -348,10 +349,13 @@ private fun AssistantComposer(draft: String, onDraft: (String) -> Unit, onDictat
             if (busy) IconButton(onClick = onStop) {
                 Icon(Icons.Outlined.Stop, contentDescription = "Stop", Modifier.size(18.dp))
             }
-            FilledIconButton(onClick = { speech.cancel(); onSend() }, enabled = draft.isNotBlank(),
-                modifier = Modifier.padding(bottom = 6.dp).size(36.dp), shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.on, contentColor = colors.bg, disabledContainerColor = colors.disabledContainer, disabledContentColor = colors.disabledContent)) {
-                Icon(Icons.Outlined.ArrowUpward, contentDescription = "Send", Modifier.size(18.dp))
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                FilledIconButton(onClick = { speech.cancel(); onSend() }, enabled = draft.isNotBlank(),
+                    modifier = Modifier.size(36.dp), shape = CircleShape,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = colors.onAccent,
+                        disabledContainerColor = colors.disabledContainer, disabledContentColor = colors.disabledContent)) {
+                    Icon(Icons.Outlined.ArrowUpward, contentDescription = "Send", Modifier.size(18.dp))
+                }
             }
         }
     }
