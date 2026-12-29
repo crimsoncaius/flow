@@ -35,7 +35,7 @@ Remove local sibling tabs duplicated by the directory. Keep destination-specific
 
 ## Shelf, state, visibility, and Back (revised 2026-10-29)
 
-- Launch on the last main destination with the shelf closed; use Day on first launch. Remember only the destination across restarts, not its selected date, scroll position, or draft. Existing feature preferences retain their own persistence rules.
+- Launch on Day at Today with the shelf closed unless an explicit link supplies a destination. Existing feature preferences retain their own persistence rules.
 - The shelf pushes the full-width current page right, leaving a visible strip. A left swipe on the shelf, tapping that strip, or Android Back closes it. Selecting a destination opens that screen and closes the shelf.
 - Main destination headers use a sidebar-panel icon to open the shelf. Existing horizontal page gestures retain their meaning; there is no swipe-right opening gesture.
 - Keep the current grouped directory, all destinations under fixed headings, and a selected-state indication for the current screen.
@@ -54,7 +54,7 @@ The Shortcut Bar uses equally spaced icons with accessible names and a tonal sel
 - Day and Battle Plan are the initial shortcuts. Any directory destination can be selected, including Settings; users can remove all shortcuts.
 - Edit shortcuts is accessible through the Navigation Shelf's Preferences group. It supports all directory destinations without a three-item limit, removing and reordering them, and an editable shortcut bar with long-press drag reordering, edge scrolling, visible remove buttons, and accessible move/remove actions. The Shortcuts title collapses on scroll. The Back arrow and system Back return to the surface that opened the editor.
 - Each selection, removal and reorder updates the bar immediately and persists the ordered list on this Android installation. An empty saved list remains empty across restarts. Preferences do not synchronize between devices.
-- Shortcuts use the same navigation path as directory selection, including preserved destination state and Back behavior. Selecting the current shortcut does nothing. Day resumes its selected date rather than jumping to Today.
+- Shortcuts use the same navigation path as directory selection, including preserved destination state and Back behavior. Selecting the current shortcut does nothing. Opening Day from another destination selects Today. Explicit links keep their target date. Returning from the background preserves the selection until the reporting date changes.
 - The entire dock follows the existing visibility rules. The editor hides the originating surface and returns there after Save or Cancel.
 
 The Shortcuts header comparison is on branch `prototype/shortcut-header`, commit `d7985dcc`. Variant C keeps the screen title visible as the list scrolls.

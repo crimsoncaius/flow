@@ -5,6 +5,26 @@ import TimeboxCore
 
 @MainActor
 struct PlannerPagesTests {
+    @Test func dayShortcutAndOvernightReturnUseReportingToday() throws {
+        let zone = try #require(TimeZone(identifier: "Asia/Singapore"))
+        let instant = try Date("2026-11-06T15:59:00Z", strategy: .iso8601)
+        let evening = ReportingClock(timeZone: zone) { instant }
+        let morning = ReportingClock(timeZone: zone) { instant.addingTimeInterval(120) }
+        let pages = PlannerPages()
+        let selected = instant.addingTimeInterval(-86400)
+        pages.day = selected
+        pages.background(clock: evening)
+        pages.resume(clock: evening)
+        #expect(pages.day == selected)
+        pages.background(clock: evening)
+        pages.resume(clock: morning)
+        #expect(pages.day == morning.now)
+        pages.day = selected
+        pages.selectShortcut(.battlePlan, clock: morning)
+        pages.selectShortcut(.day, clock: morning)
+        #expect(pages.day == morning.now)
+    }
+
     @Test func taskSearchMatchesDescriptionsWithoutBypassingFilters() {
         let trips: [JSON] = [
             ["title": "Train to Ipoh", "description": "Locker 42", "urgency": "high"],

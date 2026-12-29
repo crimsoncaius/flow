@@ -1,6 +1,6 @@
 import { NotificationBell } from '../features/assistant/NotificationCentre'
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { getActivityRepository } from '../features/activity/activityRepository'
 import { plannerSync } from '../features/battle-plan/plannerSync'
 import { CurrentActivityControl } from '../features/activity/CurrentActivityControl'
@@ -98,6 +98,8 @@ export function Layout({ children, mainClassName }: { children: ReactNode; mainC
   const { snapshot: workouts, active: activeWorkout } = useWorkouts()
   const pages = destinations.filter(item => item.to !== '/workouts' || workouts?.enabled)
   const zone = useSyncExternalStore(plannerSync?.subscribe ?? noSubscription, plannerZone)
+  const navigate = useNavigate()
+  const healthZone = useRef<string | null>(null)
   const [today, setToday] = useState<string | null>(null)
   const [shortcuts, setShortcuts] = useState(readShortcuts)
   const visibleShortcuts = shortcuts.filter(item => pages.includes(item))
@@ -126,7 +128,10 @@ export function Layout({ children, mainClassName }: { children: ReactNode; mainC
     // Health only fills in until activity reports a zone. Its reply can predate a saved zone change.
     let settled = false
     const fallback = (value: string | null) => { if (!settled) setToday(value) }
-    if (!zone) void api.health().then(health => fallback(health.today)).catch(() => fallback(null))
+    if (!zone) void api.health().then(health => {
+      healthZone.current = health.timezone
+      fallback(health.today)
+    }).catch(() => fallback(null))
     const unsubscribe = repository.subscribe(() => {
       const snapshot = repository.getSnapshot().snapshot
       if (!snapshot) return
@@ -135,6 +140,28 @@ export function Layout({ children, mainClassName }: { children: ReactNode; mainC
     })
     return () => { settled = true; unsubscribe() }
   }, [zone])
+  useEffect(() => {
+    const repository = getActivityRepository()
+    let hiddenDay: string | undefined
+    function visibilityChanged() {
+      const reportingZone = zone ?? repository.getSnapshot().snapshot?.reporting_timezone ?? healthZone.current
+      if (!reportingZone) return
+      const current = calendarIsoDateInTimeZone(new Date(repository.now()), reportingZone)
+      if (document.hidden) {
+        hiddenDay = current
+        return
+      }
+      if (hiddenDay && hiddenDay !== current) {
+        setToday(current)
+        if (pathname.startsWith('/day/') && pathname !== `/day/${current}`) {
+          navigate(`/day/${current}`, { replace: true })
+        }
+      }
+      hiddenDay = undefined
+    }
+    document.addEventListener('visibilitychange', visibilityChanged)
+    return () => document.removeEventListener('visibilitychange', visibilityChanged)
+  }, [navigate, pathname, zone])
   // A remounted rail must link directly to the cached Day before health replies.
   const dayDate = zone ? calendarIsoDateInTimeZone(new Date(getActivityRepository().now()), zone) : today
   const query = new URLSearchParams(search)

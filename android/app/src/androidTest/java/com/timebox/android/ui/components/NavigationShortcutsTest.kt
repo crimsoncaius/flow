@@ -1,6 +1,5 @@
 package com.timebox.android.ui.components
 
-import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import com.timebox.android.ui.assistant.AssistantButton
@@ -13,32 +12,16 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.width
 import androidx.compose.ui.unit.height
-import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import com.timebox.android.data.AppPreferences
 import com.timebox.android.ui.AppRoutes
 import com.timebox.android.ui.theme.TimeboxTheme
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
 class NavigationShortcutsTest {
     @get:Rule val compose = createComposeRule()
-
-    @Test fun lastMainDestinationIsDeviceLocalAndSurvivesNewPreferencesInstance() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val preferences = AppPreferences(context)
-        val previous = preferences.lastMainDestination.first()
-        try {
-            preferences.setLastMainDestination(AppRoutes.Trends)
-            assertEquals(AppRoutes.Trends, AppPreferences(context).lastMainDestination.first())
-        } finally {
-            preferences.setLastMainDestination(previous ?: AppRoutes.DayPattern)
-        }
-    }
 
     @Test fun menuRemainsAvailableWithoutPins() {
         var opened = false

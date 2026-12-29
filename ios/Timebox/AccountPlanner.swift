@@ -64,6 +64,10 @@ struct AccountPlanner: View {
         _voice = State(initialValue: VoiceCapture(planner: planner, tracking: tracking))
     }
 
+    private var shortcutSelection: Binding<Destination> {
+        Binding(get: { pages.selection }, set: { pages.selectShortcut($0, clock: planner.clock) })
+    }
+
     private func openDay(_ target: Date) {
         if pages.selection == .day { pages.day = target }
         else {
@@ -134,7 +138,7 @@ struct AccountPlanner: View {
             }
         } else {
             HStack(spacing: 12) {
-                ShortcutBar(selection: $pages.selection, pinned: layout.wrappedValue.pinned) { more = true }
+                ShortcutBar(selection: shortcutSelection, pinned: layout.wrappedValue.pinned) { more = true }
                 if pages.selection == .conversation && planner.ready {
                     ConversationMic(session: assistant, voice: voice)
                         .padding(.bottom, 8)
@@ -278,7 +282,7 @@ struct AccountPlanner: View {
         .accessibilityHidden(more)
         .overlay {
             if more {
-                ShortcutMenu(selection: $pages.selection, layout: layout, presented: $more,
+                ShortcutMenu(selection: shortcutSelection, layout: layout, presented: $more,
                              accountLabel: accountLabel,
                              assistant: pages.selection == .conversation ? nil : { assistant.expanded = true },
                              shortcutChanges: shortcutChanges,
@@ -379,6 +383,10 @@ struct AccountPlanner: View {
         }
         .task(id: "\(activeAccount)-\(assistant.sending)-\(assistant.queueRevision)") {
             if activeAccount { await assistant.observeCommands() }
+        }
+        .onChange(of: phase) {
+            if phase == .background { pages.background(clock: planner.clock) }
+            if phase == .active { pages.resume(clock: planner.clock) }
         }
         .task(id: phase) { if phase == .active { await assistant.decisions.recover() } }
         .environment(\.calendar, planner.clock.calendar)

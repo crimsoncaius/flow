@@ -24,6 +24,14 @@ final class AccountUITests: XCTestCase {
         XCTAssertTrue(app.buttons["shortcut.more"].isHittable)
         app.buttons["day.today"].tap()
         XCTAssertEqual(heading.value as? String, today)
+        timeline.swipeRight()
+        XCTAssertNotEqual(heading.value as? String, today)
+        app.buttons["shortcut.battlePlan"].tap()
+        let day = app.buttons["shortcut.day"]
+        XCTAssertTrue(day.waitForExistence(timeout: 5))
+        day.tap()
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertEqual(heading.value as? String, today)
     }
 
     @MainActor func testProjectPickerReplacesTaskActionsAndBackRestoresThem() throws {

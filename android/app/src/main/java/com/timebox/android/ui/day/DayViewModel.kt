@@ -169,7 +169,6 @@ class DayViewModel(
     private val _state = MutableStateFlow(DayUiState())
     val state: StateFlow<DayUiState> = _state.asStateFlow()
     private var typesLoaded = false
-    private var todayResolved = false
     private var appActivityRequestId = 0L
     private val pageRequestVersions = mutableMapOf<LocalDate, Int>()
     // Keep pending manual moves visible while the activity journal catches up: each card and its whole new span.
@@ -240,43 +239,41 @@ class DayViewModel(
      * yesterday in UTC. The summary endpoint carries the same `meta` as a day fetch but
      * does not create the date it is asked about, so probing with it cannot leave a
      * stray empty day in the archive.
-     *
-     * Resolved once per process. Afterwards this is an ordinary reload, which keeps the
-     * date the user navigated to instead of yanking them back to today.
      */
     fun openToday() {
+        val selected = _state.value.date
+        val request = appActivityRequestId
         launchScope.launch {
-            repository.reportingToday(_state.value.date).fold(
-                onSuccess = { today ->
-                    todayResolved = true
-                    _state.update { it.copy(today = today) }
-                    if (_state.value.date == today) load(today)
-                    goToDate(today, scrollToNow = true)
-                },
-                onFailure = { error -> _state.update { it.copy(message = error.apiError.message) } },
-            )
+            // A cached page's today may predate an overnight resume.
+            val today = if (activityRepository?.state?.value?.snapshot != null) reportingDate() else {
+                if (repository.cachedDay(selected) == null) runCatching { repository.getActivity() }
+                repository.reportingToday(selected).getOrNull()
+            }
+            if (request != appActivityRequestId || selected != _state.value.date) return@launch
+            if (today == null) return@launch load()
+            _state.update { it.copy(today = today) }
+            if (selected == today) load(today)
+            goToDate(today, scrollToNow = true)
         }
     }
 
-    fun start() {
+    fun reportingDate(): LocalDate? {
+        val zone = activityRepository?.state?.value?.snapshot?.reportingTimezone
+            ?: _state.value.day?.timezone ?: return null
+        return (activityRepository?.now() ?: Instant.now()).atZone(ZoneId.of(zone)).toLocalDate()
+    }
+
+    fun resumeDay(previous: LocalDate?) {
+        val today = reportingDate() ?: return
+        if (previous != null && previous != today) openToday()
+    }
+
+    fun start(selectToday: Boolean = false) {
         launchScope.launch {
             val active = repository.getActiveActualBlock().getOrNull()
             _state.update { it.copy(activeActualAvailable = active != null) }
         }
-        if (todayResolved || _state.value.appActivityRequest != null) {
-            load()
-            return
-        }
-        val priorActivityRequest = appActivityRequestId
-        launchScope.launch {
-            if (repository.cachedDay(_state.value.date) == null) runCatching { repository.getActivity() }
-            val today = repository.reportingToday(_state.value.date).getOrNull()
-            // A session link may have opened a historical date while Today was resolving.
-            if (appActivityRequestId != priorActivityRequest) return@launch
-            todayResolved = today != null
-            if (today != null) _state.update { it.copy(today = today) }
-            load(today ?: _state.value.date)
-        }
+        if (selectToday && _state.value.appActivityRequest == null) openToday() else load()
     }
 
     /** Battle Plan is independent of the timeline: failure leaves Day fully usable. */
@@ -461,7 +458,6 @@ class DayViewModel(
         val state = _state.value
         val loaded = state.day ?: return
         if (request.date != loaded.date || !state.currentPage.materialized) return
-        todayResolved = true
         if (!request.reviewGap || state.sheetOpen || state.saving || state.isPlanningMode) return
         // A newly materialized page may still be waiting for the journal overlay.
         val day = activityRepository?.state?.value?.snapshot?.projectDay(request.date, loaded) ?: loaded

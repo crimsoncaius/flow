@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Layout } from './Layout'
 import { getActivityRepository } from '../features/activity/activityRepository'
@@ -149,6 +149,26 @@ describe('Layout navigation', () => {
     expect(day()).toHaveAttribute('href', '/day/2026-12-26')
     await act(async () => reply(response({ status: 'ok', today: '2026-12-25', timezone: 'UTC' })))
     expect(day()).toHaveAttribute('href', '/day/2026-12-26')
+  })
+
+  it('keeps a dated link on a short return and opens Today across reporting midnight', async () => {
+    function Path() { return <p>{useLocation().pathname}</p> }
+    const repository = getActivityRepository()
+    const now = vi.spyOn(repository, 'now').mockReturnValue(Date.parse('2026-12-25T15:59:00Z'))
+    vi.spyOn(repository, 'getSnapshot').mockReturnValue({ ...repository.state, snapshot: { reporting_timezone: 'Asia/Singapore' } as never })
+    const hidden = vi.spyOn(document, 'hidden', 'get')
+    function visibility(value: boolean) {
+      hidden.mockReturnValue(value)
+      fireEvent(document, new Event('visibilitychange'))
+    }
+    render(<MemoryRouter initialEntries={['/day/2026-12-20']}><Layout><Path /></Layout></MemoryRouter>)
+    visibility(true)
+    visibility(false)
+    expect(screen.getByText('/day/2026-12-20')).toBeInTheDocument()
+    visibility(true)
+    now.mockReturnValue(Date.parse('2026-12-25T16:01:00Z'))
+    visibility(false)
+    expect(await screen.findByText('/day/2026-12-26')).toBeInTheDocument()
   })
 
   it('uses health until activity is available', async () => {

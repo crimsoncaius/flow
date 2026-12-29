@@ -110,7 +110,6 @@ class AppPreferences internal constructor(
 
 
     private object Keys {
-        val lastMainDestination = stringPreferencesKey("last_main_destination")
         val navigationShortcuts = stringPreferencesKey("navigation_shortcuts")
         val personalSpeechHints = booleanPreferencesKey("personal_speech_hints")
         val cloudTranscription = booleanPreferencesKey("cloud_transcription")
@@ -159,13 +158,6 @@ class AppPreferences internal constructor(
             importance = prefs[Keys.battlePlanImportance].toPreferenceSet(),
             taskTypes = prefs[Keys.battlePlanTaskTypes].toPreferenceSet(),
         )
-    }
-
-    /** Last main screen only; transient screen state is not persisted here. */
-    val lastMainDestination: Flow<String?> = store.data.map { it[Keys.lastMainDestination] }
-
-    suspend fun setLastMainDestination(route: String) {
-        store.edit { it[Keys.lastMainDestination] = route }
     }
 
     /** Null means unconfigured; an empty list is an intentional choice. Order is significant. */

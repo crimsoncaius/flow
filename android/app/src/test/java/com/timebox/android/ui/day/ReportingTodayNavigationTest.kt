@@ -102,7 +102,7 @@ class ReportingTodayNavigationTest {
     @Test fun aSessionJumpSupersedesAStillLoadingTodayAndExpiresIfTheUserMovesOn() = runTest {
         val model = dayModel()
         val date = LocalDate.parse("2026-11-03")
-        model.start()
+        model.start(selectToday = true)
         model.openAppActivity(date, 120, reviewGap = true)
         runCurrent()
         assertEquals(date, model.state.value.date)
@@ -112,6 +112,24 @@ class ReportingTodayNavigationTest {
         assertNull(model.state.value.appActivityRequest)
         assertFalse(model.state.value.sheetOpen)
         assertNull(model.state.value.message)
+    }
+
+    @Test fun explicitDateSurvivesFirstVisitAndSameDayResumeUntilANewDayVisit() = runTest {
+        val model = dayModel()
+        val selected = LocalDate.parse("2026-11-01")
+        model.goToDate(selected)
+        model.start()
+        runCurrent()
+        model.resumeDay(model.reportingDate())
+        runCurrent()
+        assertEquals(selected, model.state.value.date)
+        model.resumeDay(model.reportingDate()!!.minusDays(1))
+        runCurrent()
+        assertEquals(LocalDate.parse("2026-11-06"), model.state.value.date)
+        model.goToDate(selected)
+        model.start(selectToday = true)
+        runCurrent()
+        assertEquals(LocalDate.parse("2026-11-06"), model.state.value.date)
     }
 
     @Test fun reminderTodayRequestReplacesPreviouslySelectedDayWithServerToday() = runTest {

@@ -71,7 +71,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.timebox.android.ui.components.NavigationMenu
-import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.produceState
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -197,12 +196,6 @@ fun TimeboxApp(
     onSignOut: (() -> Unit)? = null,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
-    // Read once before creating the graph; subsequent selections must not change its start.
-    val launchRoute by produceState<String?>(null, repository) {
-        val saved = repository.lastMainDestination.first()
-        value = saved?.takeIf { candidate -> navigationDestinations.any { it.route == candidate } } ?: AppRoutes.DayPattern
-    }
-    val initialRoute = launchRoute ?: return
     val application = LocalContext.current.applicationContext as TimeboxApplication
     val accountPlanner = LocalAccountPlanner.current
     val activityRepository = plannerActivityRepository()
@@ -275,25 +268,23 @@ fun TimeboxApp(
     val recurringState by recurringViewModel.state.collectAsState()
     val recurringEditorState by recurringEditorViewModel.state.collectAsState()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val route = backStackEntry?.destination?.route ?: initialRoute
-    LaunchedEffect(route, workoutsEnabled) {
-        if (navigationDestinations.any { it.route == route } && (route != AppRoutes.Workouts || workoutsEnabled)) {
-            repository.setLastMainDestination(route)
-        }
-    }
-    val startDestination = remember(initialRoute) {
-        when (initialRoute) {
-            AppRoutes.DayPattern -> AppRoutes.day(dayState.date)
-            AppRoutes.Workouts -> AppRoutes.workouts()
-            else -> initialRoute
-        }
-    }
+    val route = backStackEntry?.destination?.route ?: AppRoutes.DayPattern
     val lifecycleOwner = LocalLifecycleOwner.current
     var appResumed by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, _ ->
+        var stoppedEntry: String? = null
+        var stoppedDate: LocalDate? = null
+        val observer = LifecycleEventObserver { _, event ->
+            val entry = navController.currentBackStackEntry
+            if (event == Lifecycle.Event.ON_STOP) {
+                stoppedEntry = entry?.takeIf { it.destination.route == AppRoutes.DayPattern }?.id
+                stoppedDate = dayViewModel.reportingDate()
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                if (stoppedEntry != null && stoppedEntry == entry?.id) dayViewModel.resumeDay(stoppedDate)
+                stoppedEntry = null
+            }
             appResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -320,7 +311,7 @@ fun TimeboxApp(
     }
     LaunchedEffect(appResumed, route, workoutSnapshot?.enabled, workoutState.pending) {
         if (appResumed && route == AppRoutes.Workouts && workoutSnapshot?.enabled == false && workoutState.pending == 0) {
-            navController.navigate(AppRoutes.day(dayState.date)) {
+            navController.navigate(AppRoutes.Today) {
                 popUpTo(AppRoutes.Workouts) { inclusive = true }
             }
         }
@@ -395,19 +386,17 @@ fun TimeboxApp(
         when (route) {
             AppRoutes.DayPattern -> {
                 val entryId = backStackEntry?.id ?: return@LaunchedEffect
-                // A Day entry's argument seeds selection once. Returning from another tab
-                // must retain any newer date selected inside the mounted screen.
+                // Back preserves paging within an entry. Directory visits create a fresh Today entry.
                 val firstOpen = openedDayEntryIds.add(entryId)
                 if (assistantDate != null) {
                     if (dayViewModel.state.value.date == assistantDate) dayViewModel.load(assistantDate)
                     else dayViewModel.goToDate(assistantDate)
-                } else if (firstOpen && routeDateArgument == AppRoutes.TodayArg) dayViewModel.openToday()
-                else {
+                } else {
                     if (firstOpen) {
                         routeDate?.let(dayViewModel::goToDate)
                         if (routeBlockId != null) dayViewModel.noteBlockLanding()
                     }
-                    dayViewModel.start()
+                    dayViewModel.start(selectToday = firstOpen && routeDateArgument == AppRoutes.TodayArg)
                 }
                 // Navigation can reuse the admitted snapshot. Explicit refreshes
                 // after a type mutation still read the complete hierarchy.
@@ -669,14 +658,14 @@ fun TimeboxApp(
             if (!navController.popBackStack()) break
         }
         val destination = when (target) {
-            AppRoutes.DayPattern -> AppRoutes.day(dayState.date)
+            AppRoutes.DayPattern -> AppRoutes.Today
             AppRoutes.Workouts -> AppRoutes.workouts()
             else -> target
         }
         navController.navigate(destination) {
-            popUpTo(navController.graph.id) { saveState = true }
+            popUpTo(navController.graph.id) { saveState = route != AppRoutes.DayPattern }
             launchSingleTop = true
-            restoreState = true
+            restoreState = target != AppRoutes.DayPattern
         }
         navController.currentBackStackEntry?.savedStateHandle?.set("directoryRoot", true)
     }
@@ -1121,7 +1110,7 @@ fun TimeboxApp(
                             if (activeWorkout != null) {
                                 WorkoutResumeBar(activeWorkout) { navController.navigate(AppRoutes.workouts(it)) }
                             }
-                            Box(Modifier.weight(1f)) { TimeboxNavHost(navigation, startDestination) }
+                            Box(Modifier.weight(1f)) { TimeboxNavHost(navigation, AppRoutes.Today) }
                         }
                     }
                 }

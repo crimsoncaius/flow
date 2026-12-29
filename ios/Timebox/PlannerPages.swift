@@ -54,6 +54,25 @@ final class PlannerPages {
     var collapsedTypeIDs: Set<Int> = []
     let history = History()
 
+    private var backgroundDay: String?
+
+    func selectShortcut(_ target: Destination, clock: ReportingClock) {
+        guard target != selection else { return }
+        if target == .day { day = clock.now }
+        selection = target
+    }
+
+    func background(clock: ReportingClock) {
+        backgroundDay = selection == .day ? clock.today : nil
+    }
+
+    func resume(clock: ReportingClock) {
+        defer { backgroundDay = nil }
+        if selection == .day, let backgroundDay, backgroundDay != clock.today {
+            day = clock.now
+        }
+    }
+
     private var reportingZone: TimeZone?
 
     /// A branch may change in Task Types or during sync while Tasks is off screen.

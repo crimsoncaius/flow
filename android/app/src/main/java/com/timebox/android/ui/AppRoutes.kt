@@ -37,7 +37,8 @@ object AppRoutes {
     const val TaskDeepLinkPattern = "timebox://battle-plan/task/{$TaskIdArg}"
     const val DayDeepLinkPattern = "timebox://day/{$DateArg}?blockId={$BlockIdArg}"
     const val TodayArg = "today"
-    const val TodayDeepLink = "timebox://day/$TodayArg"
+    const val Today = "day/$TodayArg"
+    const val TodayDeepLink = "timebox://$Today"
 
     fun today(now: Instant, reportingTimezone: String): String = day(now.atZone(ZoneId.of(reportingTimezone)).toLocalDate())
 

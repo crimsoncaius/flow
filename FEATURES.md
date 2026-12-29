@@ -5,6 +5,8 @@ The last column gives a focused check. The five linked web recipes include setup
 For terminology see [CONTEXT.md](CONTEXT.md), for decisions see [ADRs](docs/adr/), and for test environments see [AGENTS.md](AGENTS.md#verification).
 
 Start with [web routes and global controls](frontend/src/App.tsx) or [Android navigation](android/app/src/main/java/com/timebox/android/ui/TimeboxNavHost.kt).
+On web, Android and iOS, verify a fresh launch opens Day at Today. Open a dated Day link, background briefly and verify the date stays selected. Switch to Tasks and choose Day, or return after midnight in the reporting time zone, and verify Today opens. See [web navigation](frontend/src/components/Layout.tsx), [Android navigation](android/app/src/main/java/com/timebox/android/ui/TimeboxApp.kt) and [iOS navigation](ios/Timebox/AccountPlanner.swift).
+
 Web paths are browser routes. Android links point to native screens or services.
 On Android phones, the [main activity](android/app/src/main/AndroidManifest.xml) stays in portrait. With auto-rotate enabled, turn the phone sideways on Day and check that the timeline and Shortcut Bar stay in place.
 A feature on both platforms can have different controls, permissions and save behavior.
