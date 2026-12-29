@@ -647,3 +647,17 @@ class RemoteQueueTests(unittest.TestCase):
         self.assertIn(ascii(owner), source)
         self.assertIn(ascii(f"review-mac:{module.ROOT}"), source)
         compile(source, "<stdin>", "exec")
+
+    @patch.object(module, "WINDOWS", False)
+    @patch.object(module, "windows_queue")
+    @patch.object(module.subprocess, "run")
+    def test_probe_only_after_successful_bind_and_preserve_hold(self, run, queue):
+        args = ["--windows", "bind-t3", "private-ticket", "emulator-5554"]
+        queue.return_value = 1
+        self.assertEqual(module.main(args), 1)
+        run.assert_not_called()
+        queue.return_value = 0
+        run.return_value.returncode = 1
+        self.assertEqual(module.main(args), 0)
+        self.assertEqual(run.call_args.args[0][-2:], ["--serial", "emulator-5554"])
+        self.assertNotIn("private-ticket", run.call_args.args[0])

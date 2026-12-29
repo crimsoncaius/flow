@@ -116,7 +116,9 @@ browser or Supabase project. It installs beside Flow and Flow Review.
 3. Follow the [T3 install steps](../docs/agents/t3-devices.md#steps) with
    `com.timebox.android.issue353.dev`. Launch with
    `<agent-device> open com.timebox.android.issue353.dev --relaunch`.
-   The app always connects to `http://10.0.2.2:18054/` on the emulator host.
+   The emulator defaults to `http://10.0.2.2:18054/`. For a dedicated server,
+   match `-PdevApiPort=PORT` to `scripts.dev_accounts --port PORT`. See the
+   [Windows preflight](../docs/agents/t3-devices.md#windows-device-panel).
 4. Choose **Alice** for three tasks and a planned block, **Bob** for a separate
    reading list task, or **New User** for an empty planner on first sign-in.
    Use **Settings → Sign out** to switch. Reopening the app restores the same

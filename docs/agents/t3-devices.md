@@ -77,6 +77,16 @@ the intended server. If only the Mac can reach it, select the Mac unless
 Windows was explicitly required. Never expose the Dev server or restart another
 chat's server to make a device eligible.
 
+From a Mac, check the exact Flow Dev APK before reserving. Run from the repo
+root. The probe reads the emulator URL from the APK, checks Windows loopback
+health and expects the synthetic auth route to reject an empty profile. It
+creates no sessions. The default is 18054. For an isolated port, match
+`-PdevApiPort=PORT` to `scripts.dev_accounts --port PORT`.
+
+```sh
+python3 scripts/t3_windows_check.py --apk android/app/build/outputs/apk/dev/app-dev.apk
+```
+
 After building, send **one** request with all compatible T3 AVD names in
 preference order. Use only the assigned name for an explicit device. From
 the Mac, use the Windows SSH option for all queue operations in this worktree.
@@ -97,6 +107,38 @@ Follow the same [install and verification steps](#steps) with the APK built
 from the working tree under review. Use the bound command and the returned
 host and device IDs through [shutdown](#lifecycle). Report host, AVD and
 serial together because serials can repeat across machines.
+
+### Windows WSL2 readiness
+
+From the Mac, `--windows bind-t3` automatically checks the WSL video path
+after registering the hold. On failure the read-only probe retries once
+after 5.2 seconds. A successful bind still means the hold is active even if
+the probe warns. Do not bind again. Check the
+[relay log](t3-wsl-video.md#managed-wsl-relay) and resolve the failure before
+offering review. This check cannot reconnect the Device panel.
+
+Before handoff run the following with this thread's active serial and the
+exact installed Dev APK. Omit the APK flag for other builds. The standalone
+command exits nonzero on a persistent failure.
+
+```sh
+python3 scripts/t3_windows_check.py --serial "$SERIAL" --apk android/app/build/outputs/apk/dev/app-dev.apk
+```
+
+Check the result before inviting review. The probe tests the WSL ADB display and power
+queries and the relay's HTTP/2 handshake independently. Confirm a fresh
+`device_screenshot` and moving video in the panel while exercising the flow.
+For Dev, use the bound command to relaunch, inspect the snapshot and confirm
+the intended account and fixture after sync. Host checks cannot validate a
+saved session or guest networking. If signed out after a server restart,
+sign back into the intended synthetic profile and verify the data again.
+For “Could not verify this account”, check the route, retry through Flow
+once after connectivity returns and report persistent failure. Never extract
+credentials, clear app data or reset a shared server to diagnose this.
+
+If blocked, follow [the incident and recovery notes](t3-wsl-video.md).
+Keep renewing an active hold while investigating. Protect any retained
+review with `review-t3` even if blocked and report the gap.
 
 ## Mac emulator admission
 

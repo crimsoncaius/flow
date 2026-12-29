@@ -965,7 +965,14 @@ def main(argv=None, **pool_options):
             parser.error("On Windows run the helper directly without --windows.")
         if args.action not in t3_actions + ("status", "reserve-t3", "release-t3", "cancel"):
             parser.error("Run managed device commands from the matching checkout on Windows.")
-        return windows_queue(argv[1:])
+        result = windows_queue(argv[1:])
+        if result == 0 and args.action == "bind-t3":
+            # The hold is committed. Keep its result independent of WSL readiness.
+            check = ROOT / "scripts/t3_windows_check.py"
+            if subprocess.run([sys.executable, str(check), "--serial", args.serial]).returncode:
+                print("T3 hold is active but WSL readiness failed. Do not bind again. "
+                      "Inspect the relay log and recheck before review.", file=sys.stderr)
+        return result
     pool = Pool(readonly=args.action == "status", **pool_options)
     if args.action == "status":
         if args.summary:
