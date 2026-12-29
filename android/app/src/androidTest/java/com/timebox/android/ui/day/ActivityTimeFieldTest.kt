@@ -25,6 +25,20 @@ class ActivityTimeFieldTest {
         compose.onNodeWithContentDescription("End time").performClick()
     }
 
+    @Test fun wheelsStopAtNowAndExtendWithoutMovingTheSelectedMinute() {
+        open("Asia/Singapore")
+        val hour = compose.onNodeWithTag("timePicker.hour")
+        val minute = compose.onNodeWithTag("timePicker.minute")
+        hour.performSemanticsAction(SemanticsActions.SetProgress) { it(23f) }
+        minute.performSemanticsAction(SemanticsActions.SetProgress) { it(59f) }
+        compose.onNodeWithText("Set 08:13").assertIsDisplayed()
+        compose.runOnIdle { now = Instant.parse("2026-10-03T00:14:00Z") }
+        compose.mainClock.advanceTimeBy(20_100)
+        compose.onNodeWithText("Set 08:13").assertIsDisplayed()
+        minute.performSemanticsAction(SemanticsActions.SetProgress) { it(59f) }
+        compose.onNodeWithText("Set 08:14").assertIsDisplayed()
+    }
+
     @Test fun nowUsesTheMinuteOfTheTap() {
         open("Asia/Singapore")
         compose.runOnIdle { now = Instant.parse("2026-10-03T00:14:05Z") }

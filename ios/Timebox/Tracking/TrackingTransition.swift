@@ -128,7 +128,7 @@ struct TrackingTransitionTimeline: View {
         .onChange(of: store.snapshot["server_at"], initial: true) { _, _ in loadBlocks() }
         .onChange(of: store.hasPendingChanges) { _, _ in loadBlocks() }
         .sheet(isPresented: $showingTime) {
-            TimePickerDraft(TimeSelection(selected, clock: axis.clock)) { $draft in
+            DatedTimeDraft(selected, clock: axis.clock, actual: true) { $draft, now, latest in
                 TimeboxTimePicker(
                     kicker: question,
                     minute: $draft.minute,
@@ -140,7 +140,7 @@ struct TrackingTransitionTimeline: View {
                     },
                     chips: axis.day(draft.instant) == axis.day(now)
                         ? TimeChip.recent(calendar: axis.calendar) { draft.instant = min($0, store.now) } : [],
-                    preferredStep: 1,
+                    preferredStep: 1, latest: latest,
                     problem: { _ in
                         draft.isSkipped ? TimePicking.skippedTime
                             : draft.instant > store.now ? "Choose a time up to now"

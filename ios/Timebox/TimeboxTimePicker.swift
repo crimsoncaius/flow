@@ -17,6 +17,7 @@ struct TimeboxTimePicker<Accessory: View>: View {
     @Binding var minute: Int
     let meta: (Int) -> String?
     let chips: [TimeChip]
+    let latest: Int
     let preferredStep: Int
     let confirmVerb: String
     let problem: (Int) -> String?
@@ -27,7 +28,7 @@ struct TimeboxTimePicker<Accessory: View>: View {
     @State private var contentHeight: CGFloat?
 
     init(kicker: String, minute: Binding<Int>, lane: TimePickerLane? = nil, subtitle: String? = nil,
-         meta: @escaping (Int) -> String? = { _ in nil }, chips: [TimeChip] = [], preferredStep: Int = 5,
+         meta: @escaping (Int) -> String? = { _ in nil }, chips: [TimeChip] = [], preferredStep: Int = 5, latest: Int = 1439,
          confirmVerb: String = "Set", problem: @escaping (Int) -> String? = { _ in nil },
          onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void,
          @ViewBuilder accessory: () -> Accessory) {
@@ -37,6 +38,7 @@ struct TimeboxTimePicker<Accessory: View>: View {
         self.subtitle = subtitle
         self.meta = meta
         self.chips = chips
+        self.latest = latest
         self.preferredStep = preferredStep
         self.confirmVerb = confirmVerb
         self.problem = problem
@@ -124,10 +126,11 @@ struct TimeboxTimePicker<Accessory: View>: View {
     }
 
     private var wheels: some View {
-        let minutes = TimePicking.minuteOptions(step: step)
+        let last = minute / 60 == latest / 60 ? latest % 60 : 59
+        let minutes = TimePicking.minuteOptions(step: step, last: last)
         return HStack(spacing: 0) {
-            Picker("Hour", selection: Binding(get: { minute % 1440 / 60 }, set: { minute = $0 * 60 + minute % 60 })) {
-                ForEach(0..<24, id: \.self) { Text(String(format: "%02d", $0)).font(.heading(24)).monospacedDigit().tag($0) }
+            Picker("Hour", selection: Binding(get: { minute % 1440 / 60 }, set: { minute = TimePicking.snap($0 * 60 + minute % 60, step: step, latest: latest) })) {
+                ForEach(0...(latest / 60), id: \.self) { Text(String(format: "%02d", $0)).font(.heading(24)).monospacedDigit().tag($0) }
             }
             .pickerStyle(.wheel).frame(width: 96).clipped()
             .accessibilityIdentifier("timePicker.hour")
@@ -151,7 +154,7 @@ struct TimeboxTimePicker<Accessory: View>: View {
                     let on = option == step
                     Button {
                         chosenStep = option
-                        minute = TimePicking.snap(minute % 1440, step: option)
+                        minute = TimePicking.snap(minute % 1440, step: option, latest: latest)
                     } label: {
                         Text("\(option) min").font(.timeboxBody(12, weight: .medium)).monospacedDigit()
                             .foregroundStyle(on ? Color.planned : Color.muted)
@@ -197,12 +200,45 @@ struct TimeboxTimePicker<Accessory: View>: View {
 
 extension TimeboxTimePicker where Accessory == EmptyView {
     init(kicker: String, minute: Binding<Int>, lane: TimePickerLane? = nil, subtitle: String? = nil,
-         meta: @escaping (Int) -> String? = { _ in nil }, chips: [TimeChip] = [], preferredStep: Int = 5,
+         meta: @escaping (Int) -> String? = { _ in nil }, chips: [TimeChip] = [], preferredStep: Int = 5, latest: Int = 1439,
          confirmVerb: String = "Set", problem: @escaping (Int) -> String? = { _ in nil },
          onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void) {
         self.init(kicker: kicker, minute: minute, lane: lane, subtitle: subtitle, meta: meta, chips: chips,
-                  preferredStep: preferredStep, confirmVerb: confirmVerb, problem: problem,
+                  preferredStep: preferredStep, latest: latest, confirmVerb: confirmVerb, problem: problem,
                   onCancel: onCancel, onConfirm: onConfirm) { EmptyView() }
+    }
+}
+
+/// Refresh the limit independently of the draft, including when the app becomes active.
+struct DatedTimeDraft<Content: View>: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var selection: TimeSelection
+    @State private var now = Date.now
+    let actual: Bool
+    let content: (Binding<TimeSelection>, Date, Int) -> Content
+
+    init(_ date: Date, clock: ReportingClock, actual: Bool,
+         @ViewBuilder content: @escaping (Binding<TimeSelection>, Date, Int) -> Content) {
+        _selection = State(initialValue: TimeSelection(actual ? min(date, .now) : date, clock: clock))
+        self.actual = actual
+        self.content = content
+    }
+
+    var body: some View {
+        let axis = DayAxis(clock: selection.clock)
+        let today = actual && axis.day(selection.instant) == axis.day(now)
+        content($selection, now, today ? axis.minute(now) : 1439)
+            .onChange(of: selection.instant) { _, date in
+                if actual && date > Date.now { selection.instant = .now }
+            }
+            .task(id: phase) {
+                guard actual, phase == .active else { return }
+                while !Task.isCancelled {
+                    now = .now
+                    if selection.instant > now { selection.instant = now }
+                    try? await Task.sleep(for: .seconds(60 - now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)))
+                }
+            }
     }
 }
 
@@ -299,12 +335,12 @@ struct TimeboxDateTimeField: View {
         }
         .environment(\.timeZone, zone)
         .sheet(isPresented: $picking) {
-            TimePickerDraft(TimeSelection(value, clock: ReportingClock(timeZone: zone))) { $draft in
+            DatedTimeDraft(value, clock: ReportingClock(timeZone: zone), actual: actual) { $draft, _, latest in
                 TimeboxTimePicker(
                     kicker: title, minute: $draft.minute,
                     lane: actual ? .actual : nil,
                     subtitle: draft.instant.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: zone)),
-                    meta: { _ in draft.isSkipped ? nil : ago(draft.instant) }, chips: nowChips($draft.instant), preferredStep: actual ? 1 : 5,
+                    meta: { _ in draft.isSkipped ? nil : ago(draft.instant) }, chips: nowChips($draft.instant), preferredStep: actual ? 1 : 5, latest: latest,
                     problem: { _ in draft.isSkipped ? TimePicking.skippedTime : nil },
                     onCancel: { picking = false }, onConfirm: { value = draft.instant; picking = false })
             }

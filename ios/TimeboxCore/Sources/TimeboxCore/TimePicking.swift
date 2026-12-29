@@ -12,15 +12,15 @@ public enum TimePicking {
     }
 
     /// The minute wheel's values for `step`.
-    public static func minuteOptions(step: Int) -> [Int] {
-        Array(stride(from: 0, to: 60, by: step))
+    public static func minuteOptions(step: Int, last: Int = 59) -> [Int] {
+        Array(stride(from: 0, through: last, by: step))
     }
 
     /// Moves a minute of the day onto the nearest minute of `step` within the same hour.
-    public static func snap(_ minuteOfDay: Int, step: Int) -> Int {
+    public static func snap(_ minuteOfDay: Int, step: Int, latest: Int = 1439) -> Int {
         let hour = minuteOfDay / 60
         let minute = min(Int((Double(minuteOfDay % 60) / Double(step)).rounded()) * step, 60 - step)
-        return hour * 60 + minute
+        return min(hour * 60 + minute, latest / step * step)
     }
 
     /// Shown instead of Set for a time that clocks skip on the chosen date.

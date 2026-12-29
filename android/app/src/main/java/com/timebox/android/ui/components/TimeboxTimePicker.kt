@@ -98,12 +98,12 @@ internal fun initialTimeStep(time: LocalTime, preferred: Int): Int =
     if (preferred in TimePickerSteps && time.minute % preferred == 0) preferred else 1
 
 /** The minute wheel's values for [step]. */
-internal fun minuteOptions(step: Int): List<Int> = (0 until 60 step step).toList()
+internal fun minuteOptions(step: Int, last: Int = 59): List<Int> = (0..last step step).toList()
 
 /** Moves [time] onto the nearest minute of [step] within the same hour. */
-internal fun snapToStep(time: LocalTime, step: Int): LocalTime {
+internal fun snapToStep(time: LocalTime, step: Int, latest: LocalTime = LocalTime.MAX): LocalTime {
     val minute = ((time.minute / step.toFloat()).roundToInt() * step).coerceAtMost(60 - step)
-    return LocalTime.of(time.hour, minute)
+    return minOf(LocalTime.of(time.hour, minute), LocalTime.of(latest.hour, latest.minute / step * step))
 }
 
 /** Always 24-hour: Flow shows `HH:mm` everywhere. */
@@ -137,11 +137,15 @@ fun TimeboxTimePicker(
     preferredStep: Int = 5,
     problem: (LocalTime) -> String? = { null },
     confirmVerb: String = "Set",
+    latest: LocalTime = LocalTime.MAX,
 ) {
     val colors = TimeboxTheme.colors
     val opening = remember(initial) { LocalTime.of(initial.hour, initial.minute) }
     var time by rememberSaveable { mutableStateOf(opening) }
     var step by rememberSaveable { mutableIntStateOf(initialTimeStep(opening, preferredStep)) }
+    LaunchedEffect(latest) {
+        if (time > latest) time = snapToStep(time, step, latest)
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -197,10 +201,10 @@ fun TimeboxTimePicker(
                                 .background(colors.accentTint).border(1.dp, colors.accentBorder, TimeboxShapes.field),
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TimeboxWheel("Hour", HourLabels, Hours.indexOf(time.hour), "timePicker.hour", Modifier.width(76.dp)) { time = time.withHour(Hours[it]) }
+                            TimeboxWheel("Hour", HourLabels.take(latest.hour + 1), time.hour, "timePicker.hour", Modifier.width(76.dp)) { time = snapToStep(time.withHour(it), step, latest) }
                             Text(":", Modifier.padding(horizontal = 6.dp), style = PickerWheelStyle, color = colors.onVariant)
-                            val minutes = minuteOptions(step)
-                            val minuteLabels = remember(step) { minutes.map { "%02d".format(it) } }
+                            val minutes = minuteOptions(step, if (time.hour == latest.hour) latest.minute else 59)
+                            val minuteLabels = remember(minutes) { minutes.map { "%02d".format(it) } }
                             key(step) {
                                 TimeboxWheel("Minute", minuteLabels, minutes.indexOf(time.minute).coerceAtLeast(0), "timePicker.minute", Modifier.width(76.dp)) { time = time.withMinute(minutes[it]) }
                             }
@@ -212,7 +216,7 @@ fun TimeboxTimePicker(
                             TimePickerSteps.forEach { option ->
                                 PickerPill("$option min", selected = option == step, outlined = false) {
                                     step = option
-                                    time = snapToStep(time, option)
+                                    time = snapToStep(time, option, latest)
                                 }
                             }
                         }

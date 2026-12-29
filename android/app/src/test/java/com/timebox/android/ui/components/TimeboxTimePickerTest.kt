@@ -5,6 +5,16 @@ import org.junit.Test
 import java.time.LocalTime
 
 class TimeboxTimePickerTest {
+    @Test fun `latest minute expands without advancing selection or rounding into the future`() {
+        val now = LocalTime.of(15, 54)
+        assertEquals(54, minuteOptions(1, now.minute).last())
+        assertEquals(55, minuteOptions(1, now.plusMinutes(1).minute).last())
+        assertEquals(now, snapToStep(now, 1, now.plusMinutes(1)))
+        assertEquals(LocalTime.of(15, 50), snapToStep(now, 5, now))
+        assertEquals(LocalTime.of(14, 59), snapToStep(LocalTime.of(14, 59), 1, now))
+        assertEquals(listOf(0), minuteOptions(15, 0))
+    }
+
     @Test fun `opens at the preferred step unless the value is off its grid`() {
         assertEquals(5, initialTimeStep(LocalTime.of(10, 30), 5))
         assertEquals(1, initialTimeStep(LocalTime.of(10, 7), 5))

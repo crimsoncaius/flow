@@ -158,18 +158,19 @@ struct BlockTimeField: View {
         .accessibilityValue(Text("\(date, format: .dateTime.day().month(.abbreviated)), \(axis.label(date))"))
         .accessibilityIdentifier(id)
         .sheet(isPresented: $picking) {
-            TimePickerDraft(TimeSelection(date, clock: axis.clock)) { $selection in
+            DatedTimeDraft(date, clock: axis.clock, actual: lane == .actual) { $selection, now, latest in
                 TimeboxTimePicker(
                     kicker: (lane == .planned ? "Planned · " : "Actual · ") + title,
                     minute: $selection.minute,
                     lane: lane, subtitle: subtitle, meta: { _ in selection.isSkipped ? nil : length(selection.instant) },
                     chips: chips($selection.instant),
-                    preferredStep: lane == .actual ? 1 : 5,
+                    preferredStep: lane == .actual ? 1 : 5, latest: latest,
                     problem: { _ in selection.isSkipped ? TimePicking.skippedTime : nil },
                     onCancel: { picking = false }, onConfirm: { date = selection.instant; picking = false }
                 ) {
                     VStack(alignment: .leading, spacing: 8) {
-                        DatePicker("Date", selection: $selection.day, displayedComponents: .date)
+                        DatePicker("Date", selection: $selection.day, in: ...(lane == .actual ? now : Date.distantFuture), displayedComponents: .date)
+                            .environment(\.timeZone, axis.zone)
                             .font(.timeboxBody(13.5))
                         TimeOccurrencePicker(title: title, value: $selection.instant, clock: axis.clock)
                         Text(axis.zone.identifier).font(.footnote).foregroundStyle(Color.muted)

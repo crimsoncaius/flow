@@ -114,3 +114,13 @@ private func selection(_ stamp: String, _ zone: String = "America/New_York") thr
     chips[1].choose()
     #expect(chosen == (try Date("2026-10-03T00:09:00Z", strategy: .iso8601)))
 }
+
+@Test func latestMinuteExpandsWithoutMovingSelectionOrRoundingIntoFuture() {
+    let now = 15 * 60 + 54
+    #expect(TimePicking.minuteOptions(step: 1, last: 54).last == 54)
+    #expect(TimePicking.minuteOptions(step: 1, last: 55).last == 55)
+    #expect(TimePicking.snap(now, step: 1, latest: now + 1) == now)
+    #expect(TimePicking.snap(now, step: 5, latest: now) == now - 4)
+    #expect(TimePicking.snap(899, step: 1, latest: now) == 899)
+    #expect(TimePicking.minuteOptions(step: 15, last: 0) == [0])
+}
