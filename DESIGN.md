@@ -533,9 +533,11 @@ When starting from a plan, prefill the recording’s Note from the Planned Block
 
 ### Day sheets and dialogs
 
-Day sheets and their confirmation dialogs share one frame. A lane-colored kicker and dot sit above a light Manrope title; block sheets use the time range as the title with duration on the right. Sheets open fully expanded on an **opaque** surface, with a scrolling body and pinned footer. Cancel (or a view-only secondary action) sits left; the primary sits right and names its result ("Stop at 11:12") or disabled reason ("No changes").
+Day sheets and their confirmation dialogs share one frame. A lane-colored kicker and dot sit above a light Manrope title; block sheets use the time range as the title with duration on the right. Sheets open fully expanded on an **opaque** surface, with a scrolling body and pinned footer. Most sheets place Cancel or a secondary action on the left and name the primary result on the right.
 
-There is no separate visible Close button. Swipe, Back, scrim, and Cancel follow the sheet's dismissal/discard contract; busy work prevents dismissal. View-only sheets retain an accessible Close action. Keyboard insets shrink the available body instead of covering the footer. Related time uses the other lane's tint, or amber when replacing recorded time. Red is reserved for a destructive primary. This frame is specific to Day; do not automatically impose lane kickers on unrelated task or settings sheets. See [TimeboxSheet](android/app/src/main/java/com/timebox/android/ui/components/TimeboxSheet.kt).
+Planned and ended Actual Block editors pin a red trash icon and red Delete block text on the left and Save on the right. Save stays disabled until something changes. Confirm deletion before removing a block. An imported meeting that can be excluded shows Exclude from Day instead. New blocks and Log time use a single full-width Create button. These editors omit Cancel and ask before discarding edits. Keep the separate actions for live tracking and Plan mode placements.
+
+There is no separate visible Close button. Swipe, Back, scrim, and Cancel follow the sheet's dismissal/discard contract; busy work prevents dismissal. View-only sheets retain an accessible Close action. Keyboard insets shrink the available body instead of covering the footer. Related time uses the other lane's tint, or amber when replacing recorded time. Use red for Delete block and destructive confirmation buttons. This frame is specific to Day; do not automatically impose lane kickers on unrelated task or settings sheets. See [TimeboxSheet](android/app/src/main/java/com/timebox/android/ui/components/TimeboxSheet.kt).
 
 ### Date sheet
 

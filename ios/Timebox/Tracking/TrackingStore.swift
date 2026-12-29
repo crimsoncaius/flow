@@ -388,7 +388,7 @@ final class TrackingStore {
         catch { taskProblem = DayIssue.explain(error) }
     }
 
-    // Plan Now and Undo carry stable save IDs. Record as planned uses a fingerprint
+    // Plan Now and Undo carry stable save IDs. Record Actual as planned uses a fingerprint
     // and is never retried automatically after an unknown result.
     func planNow(_ preview: TrackingPlan) async throws {
         let body = try preview.request()

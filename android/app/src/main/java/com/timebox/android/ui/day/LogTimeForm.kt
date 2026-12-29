@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import com.timebox.android.data.Lane
 import com.timebox.android.data.TaskType
 import com.timebox.android.ui.components.SheetHelp
+import com.timebox.android.ui.components.SheetSecondary
 import com.timebox.android.ui.components.SheetPrimary
 import com.timebox.android.ui.components.SheetTextField
 import com.timebox.android.ui.components.TimeboxSheet
@@ -31,6 +32,7 @@ internal fun LogTimeForm(
     pendingPath: String? = null,
     fromAppActivity: Boolean = false,
     linkedTaskId: Int? = null,
+    changed: Boolean = false,
 ) {
     val colors = TimeboxTheme.colors
     val range = runCatching {
@@ -48,10 +50,12 @@ internal fun LogTimeForm(
         meta = minutes?.let(::elapsedDuration),
         onDismiss = onDismiss,
         busy = saving,
+        confirmDiscard = changed,
+        secondary = SheetSecondary.None,
         primary = when {
             saving -> SheetPrimary.Disabled("Saving…")
             minutes == null -> SheetPrimary.Disabled("Choose a valid time range")
-            else -> SheetPrimary.Action("Log ${elapsedDuration(minutes)}", onSave)
+            else -> SheetPrimary.Action("Create", onSave)
         },
     ) {
         AppActivityEvidence(

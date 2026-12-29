@@ -602,7 +602,7 @@ class DayViewModel(
         }
     }
 
-    /** Swipe, Back, scrim and Cancel all discard the sheet's unsaved edits. */
+    /** Close the sheet after the editor has handled any unsaved edits. */
     fun closeSheet() {
         _state.update {
             it.copy(

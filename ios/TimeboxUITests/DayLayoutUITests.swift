@@ -5,7 +5,7 @@ final class DayLayoutUITests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_FIXTURE"] == "1")
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["TIMEBOX_DEV_PORT"] = "18290"
+        app.launchEnvironment["TIMEBOX_DEV_PORT"] = ProcessInfo.processInfo.environment["TIMEBOX_DEV_PORT"] ?? "18290"
         app.launchEnvironment["TIMEBOX_TEST_RUN"] = UUID().uuidString
         app.launchArguments = ["-account-ui-tests"]
         app.launch()
@@ -48,7 +48,7 @@ final class DayLayoutUITests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_FIXTURE"] == "1")
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["TIMEBOX_DEV_PORT"] = "18290"
+        app.launchEnvironment["TIMEBOX_DEV_PORT"] = ProcessInfo.processInfo.environment["TIMEBOX_DEV_PORT"] ?? "18290"
         app.launchEnvironment["TIMEBOX_TEST_RUN"] = UUID().uuidString
         app.launchArguments = ["-account-ui-tests"]
         app.launch()
@@ -148,14 +148,35 @@ final class DayLayoutUITests: XCTestCase {
         let summary = app.descendants(matching: .any)["day.intervalSummary"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
         let range = summary.label
+        XCTAssertEqual(app.buttons["day.saveBlock"].label, "Save")
+        XCTAssertTrue(app.buttons["Delete block"].isHittable)
+        XCTAssertFalse(app.buttons["Cancel"].exists)
         XCTAssertFalse(app.buttons["day.saveBlock"].isEnabled)
-        tap("day.adjustments")
-        tap("day.adjust.5")
+        XCTAssertFalse(app.buttons["day.adjustments"].exists)
+        // The Day tracking control can remain in the hierarchy behind the sheet.
+        let editor = app.scrollViews.containing(.any, identifier: "day.intervalSummary").firstMatch
+        XCTAssertTrue(editor.buttons["day.start"].exists)
+        XCTAssertTrue(editor.buttons["Record Actual as planned"].exists ||
+                      editor.buttons["Record Actual until now"].exists)
+        XCTAssertFalse(editor.buttons["Start tracking"].exists)
+        XCTAssertFalse(editor.buttons["Switch to this block"].exists)
+        tap("day.start")
+        let minute = app.pickerWheels.element(boundBy: 1)
+        XCTAssertTrue(minute.waitForExistence(timeout: 5))
+        minute.adjust(toPickerWheelValue: "05")
+        tap("timePicker.confirm")
+        XCTAssertTrue(app.buttons["timePicker.confirm"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["day.saveBlock"].isEnabled)
-        tap("Cancel")
+        func swipeToDismiss() {
+            let handle = app.buttons["Sheet Grabber"].firstMatch
+            let start = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+            start.press(forDuration: 0.05, thenDragTo: bottom, withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        swipeToDismiss()
         tap("Keep editing")
         XCTAssertNotEqual(summary.label, range)
-        tap("Cancel")
+        swipeToDismiss()
         tap("Discard changes")
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
         XCTAssertEqual(plan.label, before)

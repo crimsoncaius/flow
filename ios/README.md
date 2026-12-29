@@ -31,7 +31,7 @@ With the Dev service running, use a second terminal to add sample plans and fini
 backend/.venv/bin/python ios/Testing/fixture.py review-day
 ```
 
-Open **Day → Today** as Alice. The blue column shows planned time and the teal column shows recorded time. Tap a planned block, open **Move or resize**, and move it five minutes. Try **Cancel → Keep editing** and **Cancel → Discard changes**. Tap the sliders in Day and choose **More options (…) → Show blocks as a list** to inspect short blocks. VoiceOver and accessibility text sizes use the list automatically. In **More → Settings → Appearance**, try Dark and then restore System. Changes to the synthetic account are visible on other clients using the same fixture.
+Open **Day → Today** as Alice. The blue column shows planned time and the teal column shows recorded time. Tap a planned block, open **Start**, and change the time by five minutes. Swipe down on the block sheet and choose **Keep editing**. Swipe down again and choose **Discard changes**. Tap the sliders in Day and choose **More options (…) → Show blocks as a list** to inspect short blocks. VoiceOver and accessibility text sizes use the list automatically. In **More → Settings → Appearance**, try Dark and then restore System. Changes to the synthetic account are visible on other clients using the same fixture.
 
 ## Compare with Android
 

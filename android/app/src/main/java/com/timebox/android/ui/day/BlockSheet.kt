@@ -40,10 +40,10 @@ import com.timebox.android.data.TimeBlock
 import com.timebox.android.ui.components.CardLink
 import com.timebox.android.ui.components.LinkedTaskRow
 import com.timebox.android.ui.components.RelatedCard
-import com.timebox.android.ui.components.SheetDeleteRow
 import com.timebox.android.ui.components.SheetField
 import com.timebox.android.ui.components.SheetHelp
 import com.timebox.android.ui.components.SheetOutlinedButton
+import com.timebox.android.ui.components.SheetSecondary
 import com.timebox.android.ui.components.SheetPrimary
 import com.timebox.android.ui.components.SheetProperty
 import com.timebox.android.ui.components.SheetTextField
@@ -71,7 +71,7 @@ import java.time.format.DateTimeFormatter
 
 /**
  * The Planned Block sheet, for a saved block or a new one. Every edit stays in the sheet until
- * Save (or Create block); dismissing discards it. Actual blocks open [ActivityActualEditor].
+ * Save (or Create); dismissing an edit asks before discarding it. Actual blocks open [ActivityActualEditor].
  *
  * @param onChangeTimes records the time fields' values; dragging on the timeline saves on its own.
  */
@@ -118,13 +118,22 @@ fun BlockSheet(
         compactHeader = block?.googleCalendar != null,
         meta = elapsedDuration((label?.minutes ?: (state.sheetEnd - state.sheetStart)).toLong().coerceAtLeast(0)),
         onDismiss = onDismiss,
-        busy = state.saving && isDraft,
+        busy = state.saving,
+        confirmDiscard = if (isDraft) state.startInput != null || state.endInput != null ||
+            state.nameInput.isNotEmpty() || state.noteInput.isNotEmpty() ||
+            state.draft?.taskTypeId != null || state.draft?.pendingTypePath != null
+        else state.plannedSheetChanged,
+        secondary = when {
+            isDraft || block == null -> SheetSecondary.None
+            block.googleCalendar?.frozen == false -> SheetSecondary.Action("Exclude from Day", { deleting = true })
+            else -> SheetSecondary.DeleteBlock { deleting = true }
+        },
         primary = when {
-            isDraft -> if (state.saving) SheetPrimary.Disabled("Creating…") else SheetPrimary.Action("Create block", onCreateDraft)
+            isDraft -> if (state.saving) SheetPrimary.Disabled("Creating…") else SheetPrimary.Action("Create", onCreateDraft)
             state.saving -> SheetPrimary.Disabled("Saving…")
             timesError != null -> SheetPrimary.Disabled("Fix the times to save")
-            !state.plannedSheetChanged -> SheetPrimary.Disabled("No changes")
-            else -> SheetPrimary.Action("Save changes", onSave)
+            !state.plannedSheetChanged -> SheetPrimary.Disabled("Save")
+            else -> SheetPrimary.Action("Save", onSave)
         },
     ) {
         if (block?.googleCalendar != null) {
@@ -226,10 +235,6 @@ fun BlockSheet(
                 )
             }
         }
-        if (block?.googleCalendar != null && !block.googleCalendar.frozen) {
-            androidx.compose.material3.TextButton(onClick = { deleting = true }, enabled = !state.saving) { Text("Leave this meeting out") }
-        }
-        else if (block != null) SheetDeleteRow(onClick = { deleting = true }, enabled = !state.saving)
     }
 
     if (deleting && block != null) TimeboxDialog(
