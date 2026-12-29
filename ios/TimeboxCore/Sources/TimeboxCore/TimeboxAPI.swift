@@ -56,10 +56,20 @@ public struct TimeboxAPI: Sendable {
     private let baseURL: URL
     private let session: URLSession
 
-    public init(baseURL: URL, configuration: URLSessionConfiguration = .ephemeral) throws {
+    /// CoreDevice assigns a private IPv6 address on the wired developer tunnel.
+    public static func usbFixture(host: String, port: UInt16) -> URL? {
+        guard port != 0, host.wholeMatch(of: /fd[0-9a-f]{2}(?::[0-9a-f]{1,4}){2}::2/) != nil else { return nil }
+        return URL(string: "http://[\(host)]:\(port)")
+    }
+
+    public init(baseURL: URL, configuration: URLSessionConfiguration = .ephemeral,
+                usbFixtureHost: String? = nil) throws {
+        let usb = usbFixtureHost.flatMap { host in
+            baseURL.port.flatMap { UInt16(exactly: $0) }.flatMap { Self.usbFixture(host: host, port: $0) }
+        }
         let loopback = ["localhost", "127.0.0.1", "::1"].contains(baseURL.host() ?? "")
         guard let host = baseURL.host(), !host.isEmpty,
-              baseURL.scheme == "https" || (loopback && baseURL.scheme == "http"),
+              baseURL.scheme == "https" || baseURL == usb || (loopback && baseURL.scheme == "http"),
               baseURL.user == nil, baseURL.password == nil,
               baseURL.query == nil, baseURL.fragment == nil else { throw URLError(.badURL) }
         self.baseURL = baseURL

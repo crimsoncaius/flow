@@ -11,7 +11,7 @@ Start Docker and use the following commands from the repository root.
 backend/.venv/bin/python ios/Testing/fixture.py serve
 ```
 
-The iPhone Simulator endpoint is `http://127.0.0.1:18056`. The API is on 18057. To share this fixture with Android Dev, build Android with `-PdevApiPort=18056`. For parallel reviews, pass a different `--port` to **every** invocation and reserve the following port as well. A busy port stops startup. The script never stops a previous review.
+For a [physical USB iPhone](../README.md#physical-usb-iphone), run the wired relay alongside this fixture. The iPhone Simulator endpoint is `http://127.0.0.1:18056`. The API is on 18057. To share this fixture with Android Dev, build Android with `-PdevApiPort=18056`. For parallel reviews, pass a different `--port` to **every** invocation and reserve the following port as well. A busy port stops startup. The script never stops a previous review.
 
 The proxy buffers HTTP responses and only injects faults on selected planner routes. The [full runner](#full-account-and-simulator-check) uses direct API connections for streaming, voice and WebSocket scenarios.
 

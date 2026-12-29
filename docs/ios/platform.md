@@ -2,7 +2,7 @@
 
 P03 · 20 December 2026 · [Work packages](work.md) · [Release checks](verification.md#testflight-runbook)
 
-**Dev can proceed.** Xcode 27.3 reports Swift 6.4.4 and the iPhoneOS and iPhoneSimulator 27.3 SDKs. Both SDKs list 18.0 in `SupportedTargets → ValidDeploymentTargets` in `SDKSettings.json`. Set the minimum explicitly to iOS 18.0. The SDK default is 27.3. This confirms compiler support only. The [simulator checks](evidence.md) use iOS 27.2 and local accounts. The available device list has no physical iPhone or iOS 18 simulator and the local Keychain reports zero valid code-signing identities. The [deployment checklist](../../ios/Testing/Accounts.md) covers the settings needed for a signed build. A minimum-version run and the beta cohort’s OS range are outstanding.
+**Dev can proceed.** Xcode 27.3 reports Swift 6.4.4 and the iPhoneOS and iPhoneSimulator 27.3 SDKs. Both SDKs list 18.0 in `SupportedTargets → ValidDeploymentTargets` in `SDKSettings.json`. Set the minimum explicitly to iOS 18.0. The SDK default is 27.3. This confirms compiler support only. The [simulator checks](evidence.md) use iOS 27.2 and local accounts. On 29 December 2026, signed Dev on the [wired iPhone 17e](../agents/usb-phones.md) loaded Alice’s Day and synced with the same disposable server as the Samsung. The [deployment checklist](../../ios/Testing/Accounts.md) covers the settings needed for a signed build. A minimum-version run and the beta cohort’s OS range are outstanding.
 
 ## Deferred checks
 
@@ -22,7 +22,7 @@ The current review uses an iPhone simulator and synthetic accounts. Continue dev
 | Owner | Evidence and next check | Until verified |
 | --- | --- | --- |
 | Integrator · P02/P06 | Keep Dev simulator fixtures and the [synthetic account host](../../backend/scripts/dev_accounts.py) on loopback. Review uses isolated HTTPS staging. Use separate bundle identities and prevent Beta from importing test identities, endpoints or auth bypasses. | Never distribute Dev or switch to a production account to test a missing fixture. |
-| Platform and team administrator · P10/P12 | Team access, registered app and control extension IDs, matching [signing profiles](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/), App Store Connect record, staging domain access and a physical test phone are unverified. Record a signed install and callback outcome without identifiers. | Continue simulator tests. Defer signed hardware checks. |
+| Platform and team administrator · P10/P12 | Review and Beta [signing profiles](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/), App Store Connect and staging access still need verification. Record a signed install and callback outcome without identifiers. | Keep automatic checks on synthetic Dev. Obtain separate approval for hosted hardware checks. |
 | Product owner · P03/P40 | Confirm intended eventual distribution under [Apple guidelines §2.2](https://developer.apple.com/app-store/review/guidelines/). A private beta can precede a public app. A permanently private app needs a distribution decision. Identify eligible [internal testers or an external group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) and plan for beta review. | Keep builds local. TestFlight enrollment and [Flow invitations](../account-rollout.md#trial-367) are independent. |
 
 ## Three distinct browser flows

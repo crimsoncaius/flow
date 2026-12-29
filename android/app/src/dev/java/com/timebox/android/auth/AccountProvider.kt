@@ -12,7 +12,8 @@ internal object AccountProvider {
     private val origin = BuildConfig.DEFAULT_BASE_URL.toHttpUrl()
 
     fun configuredHttp(client: Call.Factory = accountAuthClient()): AccountAuthHttp {
-        require(BuildConfig.DEBUG && BuildConfig.MULTI_USER && origin.host == "10.0.2.2" && origin.scheme == "http")
+        require(BuildConfig.DEBUG && BuildConfig.MULTI_USER && origin.scheme == "http")
+        require(origin.host == "10.0.2.2" || origin.host == "127.0.0.1")
         require(BuildConfig.SUPABASE_PROJECT.isEmpty() && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isEmpty())
         return AccountAuthHttp(origin, null, null, client)
     }

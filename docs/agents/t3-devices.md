@@ -9,8 +9,9 @@ are separate from the emulators used for review.
 Honor an explicit host or device assignment. Otherwise check `device_list`
 and reuse this chat's suitable device under `open` before starting a new one.
 Use one interactive emulator per chat.
-Leave other chats' booted or reserved devices alone. Physical devices require
-explicit user assignment.
+Leave other chats' booted or reserved devices alone. Use the separate
+[USB phone workflow](usb-phones.md) for hardware checks and overflow.
+Only the two locally enrolled phones are preapproved for synthetic Dev checks.
 
 - Try [Windows](#windows-device-panel) first, even for a live Mac panel.
   Check [capacity](android-emulators.md#windows-offload) before each new boot.
@@ -19,7 +20,9 @@ explicit user assignment.
   other compatible emulators. Switch API level or model without asking.
   Exclude `Pixel_9_API_37_9`, the user's design reference emulator, unless
   they explicitly assign it. Never wipe or delete it. If all eligible
-  devices are busy, wait in the shared queue below.
+  devices are busy, try the enrolled Samsung for compatible Dev checks before
+  waiting in the Mac queue. Use `reserve-t3 --no-wait` for the Mac attempt.
+  Keep only one live request.
 
 Reinstalling can preserve app data. Check the signed-in account before testing.
 
@@ -102,7 +105,9 @@ automatically. Physical phones do not need emulator slots. For a new emulator,
 after the build run this on the device host from the repo root. Substitute the
 eligible AVD names from `device_list` in preference order. Include busy
 candidates so one request can choose the first available emulator or wait.
-For an explicit assignment pass only that AVD.
+For an explicit assignment pass only that AVD. For interactive Dev checks
+with USB overflow, add `--no-wait` to the command below. On busy exit 3,
+try the [Samsung](usb-phones.md) before submitting a waiting request.
 
 ```sh
 python3 scripts/android-emulator.py reserve-t3 --owner "task-id: review" Pixel_9_API_37 Pixel_9_API_36 Pixel_9_API_35
@@ -156,6 +161,9 @@ Keep the `DEFAULT` category on the [launcher filter](../../android/app/src/main/
 so agent-device can launch the app on API 33+.
 
 ## Lifecycle
+
+These shutdown instructions apply only to virtual devices. For phones
+follow [release and handoff](usb-phones.md#release-and-handoff).
 
 Leave the updated app in front for review and report its serial. Keep any
 required backend available. Stop temporary devices when testing ends.

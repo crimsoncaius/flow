@@ -10,7 +10,7 @@ The [Xcode project](../Timebox.xcodeproj/project.pbxproj) targets iPhone on iOS 
 
 | Scheme | App ID | Control ID | Environment |
 | --- | --- | --- | --- |
-| TimeboxDev | `com.timebox.ios.dev` | `com.timebox.ios.dev.controls` | Simulator only. Alice, Bob and New User connect to `http://127.0.0.1:18056`. Set the launch environment variable `TIMEBOX_DEV_PORT` to match a different fixture port. |
+| TimeboxDev | `com.timebox.ios.dev` | `com.timebox.ios.dev.controls` | On Simulator, Alice, Bob and New User connect to `http://127.0.0.1:18056`. Set `TIMEBOX_DEV_PORT` for a different port. Use the [wired relay](../README.md#physical-usb-iphone) on the enrolled phone. |
 | TimeboxReview | `com.timebox.ios.review` | `com.timebox.ios.review.controls` | Isolated HTTPS staging with invited Google accounts. |
 | TimeboxBeta | `com.caiuschew.flow` | `com.caiuschew.flow.controls` | Separately configured hosted deployment. No Dev sign-in path. |
 

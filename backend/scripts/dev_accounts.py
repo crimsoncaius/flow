@@ -1,6 +1,8 @@
 """Launch Flow with synthetic accounts on loopback and a disposable database."""
 
+import argparse
 import os
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from secrets import token_urlsafe
 from time import monotonic
@@ -171,7 +173,29 @@ def configure_battle_plan_sync(app: FastAPI, admin: sa.Engine) -> None:
                 app.add_api_route("/dev" + route.path, route.endpoint, methods=["POST"])
 
 
-def main() -> None:
+@contextmanager
+def local_database():
+    """Use an isolated Unix socket when Docker is unavailable on the phone host."""
+    from alembic.config import Config
+
+    from alembic import command
+    from scripts.verify_native_push import postgres
+
+    with postgres() as url:
+        get_settings().database_url = url
+        command.upgrade(Config("alembic.ini"), "head")
+        admin = sa.create_engine(url)
+        runtime = sa.create_engine(admin.url.set(username="planner"), pool_size=1, max_overflow=0)
+        try:
+            with admin.begin() as connection:
+                connection.exec_driver_sql("CREATE ROLE planner LOGIN NOBYPASSRLS")
+            yield admin, runtime
+        finally:
+            runtime.dispose()
+            admin.dispose()
+
+
+def main(*, local_postgres: bool = False) -> None:
     settings = get_settings()
     settings.supabase_url = f"http://127.0.0.1:{API_PORT}"
     settings.supabase_publishable_key = "sb_publishable_dev_accounts"
@@ -184,7 +208,7 @@ def main() -> None:
     settings.openai_api_key = None
     settings.subq_api_key = None
     profiles = fixture_profiles()
-    with disposable_database() as (admin, runtime):
+    with local_database() if local_postgres else disposable_database() as (admin, runtime):
         os.environ["TIMEBOX_ADMIN_ACCOUNT_ID"] = str(prepare_database(admin, runtime, profiles))
         settings.database_url = runtime.url.render_as_string(hide_password=False)
         get_engine.cache_clear()
@@ -201,4 +225,13 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--local-postgres", action="store_true", help="Create a temporary local cluster via PG_BIN"
+    )
+    parser.add_argument("--port", type=int, default=API_PORT)
+    args = parser.parse_args()
+    if not 1024 <= args.port <= 65535:
+        parser.error("Choose a port between 1024 and 65535.")
+    API_PORT = args.port
+    main(local_postgres=args.local_postgres)

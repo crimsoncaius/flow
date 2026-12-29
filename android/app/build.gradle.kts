@@ -100,7 +100,9 @@ android {
             buildConfigField("boolean", "BATTLE_PLAN_WRITES", (battlePlanSync && battlePlanWrites).toString())
             val devPort = providers.gradleProperty("devApiPort").getOrElse("18054").toInt()
             require(devPort in 1024..65535)
-            buildConfigField("String", "DEFAULT_BASE_URL", "\"http://10.0.2.2:$devPort/\"")
+            val usb = providers.gradleProperty("devUsb").getOrElse("false").toBooleanStrict()
+            val devHost = if (usb) "127.0.0.1" else "10.0.2.2"
+            buildConfigField("String", "DEFAULT_BASE_URL", "\"http://$devHost:$devPort/\"")
             resValue("string", "review_app_name", "Flow Dev")
         }
         debug {

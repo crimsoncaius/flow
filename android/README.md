@@ -100,6 +100,10 @@ With the updated account backend, use **Settings → ChatGPT plan** to connect d
 
 Dev and configured account builds use [local planner sync](../docs/agents/battle-plan-sync.md) by default. Use `-PbattlePlanWrites=false` for drain-only review. For an online baseline with no pending work use `-PbattlePlanSync=false` on Dev or `-PaccountBattlePlanSync=false` on account builds. Single-user builds are unchanged.
 
+For a physical Samsung, follow the [USB phone workflow](../docs/agents/usb-phones.md).
+The Dev-only `-PdevUsb=true` build connects to loopback through an ADB reverse
+port. Rebuild without that property for an emulator.
+
 Use **Flow Dev** on an Android emulator to work on the planner without a
 browser or Supabase project. It installs beside Flow and Flow Review.
 

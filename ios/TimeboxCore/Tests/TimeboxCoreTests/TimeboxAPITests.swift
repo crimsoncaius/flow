@@ -152,3 +152,16 @@ private func fixtureAPI() throws -> TimeboxAPI {
     } catch is CancellationError {}
     for await _ in Fixture.streamStopped.stream { break }
 }
+
+@Test func wiredFixtureRequiresExplicitMatchingHost() throws {
+    let host = "fd89:f1f2:d762::2"
+    let url = try #require(TimeboxAPI.usbFixture(host: host, port: 18056))
+    #expect(url.absoluteString == "http://[fd89:f1f2:d762::2]:18056")
+    _ = try TimeboxAPI(baseURL: url, usbFixtureHost: host)
+    #expect(throws: URLError.self) { try TimeboxAPI(baseURL: url) }
+    #expect(throws: URLError.self) { try TimeboxAPI(baseURL: url, usbFixtureHost: "fdab:1:2::2") }
+    for invalid in ["example.com", "192.168.1.1", "2001:db8:1::2", "fd89:f1f2:d762::1", host + "]@example.com"] {
+        #expect(TimeboxAPI.usbFixture(host: invalid, port: 18056) == nil)
+    }
+    #expect(TimeboxAPI.usbFixture(host: host, port: 0) == nil)
+}

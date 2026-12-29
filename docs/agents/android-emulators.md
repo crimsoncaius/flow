@@ -62,7 +62,8 @@ CPU or memory pressure, active builds, free disk and the required SDK image
 even below the limit. Skip unhealthy or incompatible hosts. For ordinary
 Windows-first routing use `--no-wait`. A busy result (exit 3 with
 `Emulator pool busy`) leaves no ticket. Use [Mac admission](#mac-admission)
-and wait there if necessary. For Windows-only work omit `--no-wait` and
+and try [USB overflow](usb-phones.md) before waiting there for an interactive
+Dev session. For Windows-only work omit `--no-wait` and
 wait on Windows. Never race hosts. After a disconnect check the original
 queue for a wait or grant before retrying or switching hosts.
 

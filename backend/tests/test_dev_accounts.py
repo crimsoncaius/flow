@@ -113,3 +113,25 @@ def test_local_logout_revokes_the_requested_pair(dev_client):
     assert invalid.json() == {"error_code": "refresh_token_not_found"}
     assert dev_client.get("/identity", headers=bearer(second["access_token"])).status_code == 200
     assert refresh(dev_client, second["refresh_token"]).status_code == 200
+
+
+def test_local_dev_database_is_private_and_disposable(monkeypatch):
+    import os
+    from pathlib import Path
+
+    if not os.getenv("PG_BIN"):
+        pytest.skip("Set PG_BIN to exercise the temporary local Postgres fixture")
+    settings = dev_accounts.get_settings()
+    monkeypatch.setattr(settings, "database_url", settings.database_url)
+    monkeypatch.setenv("PGPASSFILE", os.getenv("PGPASSFILE", ""))
+    with dev_accounts.local_database() as (admin, runtime):
+        path = Path(admin.url.query["host"])
+        assert path.is_dir()
+        with admin.connect() as connection:
+            assert connection.exec_driver_sql("SHOW listen_addresses").scalar_one() == ""
+        dev_accounts.prepare_database(admin, runtime, dev_accounts.fixture_profiles())
+        with runtime.connect() as connection:
+            assert connection.exec_driver_sql(
+                "SELECT NOT rolbypassrls AND NOT rolsuper FROM pg_roles WHERE rolname = current_user"
+            ).scalar_one()
+    assert not path.exists()

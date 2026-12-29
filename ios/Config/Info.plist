@@ -22,6 +22,19 @@
     <string>$(TIMEBOX_CALLBACK_HOST)</string>
     <key>TimeboxPhonePlanEnabled</key>
     <string>$(TIMEBOX_PHONE_PLAN_ENABLED)</string>
+    <!--
+#if TIMEBOX_USB
+    -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Connect to the synthetic Flow Dev fixture on your Mac.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+    <!--
+#endif
+    -->
     <key>NSMicrophoneUsageDescription</key>
     <string>Speak a request to the Assistant or record Quick Tracking instructions.</string>
     <key>NSSpeechRecognitionUsageDescription</key>

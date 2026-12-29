@@ -1,8 +1,9 @@
 import CryptoKit
 import Foundation
 import Security
+import TimeboxCore
 
-/// Hosted builds accept only build-time configuration. The simulator's synthetic
+/// Hosted builds accept only build-time configuration. Dev synthetic
 /// profiles never share a token origin, keychain namespace or grant with Google.
 struct AccountDeployment: Sendable {
     let origin: URL
@@ -14,7 +15,13 @@ struct AccountDeployment: Sendable {
         #if TIMEBOX_DEV
         let port = ProcessInfo.processInfo.environment["TIMEBOX_DEV_PORT"] ?? UserDefaults.standard.string(forKey: "TIMEBOX_DEV_PORT") ?? "18056"
         guard let number = UInt16(port), number != 0 else { return nil }
+        #if targetEnvironment(simulator)
         return Self(port: number)
+        #else
+        guard let host = UserDefaults.standard.string(forKey: "TimeboxUSBHost"),
+              let url = TimeboxAPI.usbFixture(host: host, port: number) else { return nil }
+        return Self(fixture: url)
+        #endif
         #else
         return Self(hosted: Bundle.main.infoDictionary ?? [:])
         #endif
@@ -22,7 +29,11 @@ struct AccountDeployment: Sendable {
 
     #if TIMEBOX_DEV
     init(port: UInt16) {
-        origin = URL(string: "http://127.0.0.1:\(port)")!
+        self.init(fixture: URL(string: "http://127.0.0.1:\(port)")!)
+    }
+
+    private init(fixture: URL) {
+        origin = fixture
         auth = origin.appending(path: "auth/v1")
         key = nil
         callbackHost = nil

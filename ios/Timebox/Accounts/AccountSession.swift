@@ -162,8 +162,14 @@ final class AccountSession {
         let transport = configuration.copy() as! URLSessionConfiguration
         transport.httpAdditionalHeaders = (configuration.httpAdditionalHeaders ?? [:]).merging(
             ["X-Timebox-Installation": AssistantDelivery.shared.installation]) { _, new in new }
+        #if TIMEBOX_DEV && !targetEnvironment(simulator)
+        let usbHost = UserDefaults.standard.string(forKey: "TimeboxUSBHost")
+        #else
+        let usbHost: String? = nil
+        #endif
         guard let deployment,
-              let api = try? TimeboxAPI(baseURL: deployment.origin, configuration: transport) else {
+              let api = try? TimeboxAPI(baseURL: deployment.origin, configuration: transport,
+                                        usbFixtureHost: usbHost) else {
             self.api = nil
             provider = nil
             store = nil

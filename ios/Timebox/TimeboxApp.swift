@@ -82,6 +82,11 @@ struct TimeboxApp: App {
             }
             #endif
             await session.restore()
+            #if TIMEBOX_DEV && !targetEnvironment(simulator)
+            if session.phase == .signedOut, ProcessInfo.processInfo.arguments.contains("-TimeboxUSBStartAlice") {
+                await session.signIn(.alice)
+            }
+            #endif
         }
         .onChange(of: session.active.map(ObjectIdentifier.init), initial: true) { open(session.active) }
         .onOpenURL { receive($0) }

@@ -607,6 +607,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				TIMEBOX_ACTIVITY_GROUP = group.com.timebox.ios.dev.activity;
+				"TIMEBOX_ACTIVITY_GROUP[sdk=iphoneos*]" = "";
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
@@ -695,7 +696,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/ActivityReport.plist;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Config/SimulatorActivityGroup.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/ActivityReport.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/DevActivityReport.entitlements;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.timebox.ios.dev.activity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
