@@ -1,0 +1,192 @@
+<!doctype html>
+<!-- Throwaway Day study. Compare a collapsing sheet, a pinned sheet and a minimal time strip. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Flow · Timeline prototype</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#e9e9e7;font:15px system-ui;color:#292b2d;user-select:none;-webkit-user-select:none}
+main{position:relative;margin:auto;max-width:510px;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:#fafaf9;--ink:#3565b3}
+button,input,textarea{font:inherit;color:inherit;border:0;background:none;min-width:0}
+button{cursor:pointer;min-height:42px;padding:0 12px;font-weight:550}
+button:active{opacity:.55}
+header,.row{display:flex;align-items:center;gap:8px}
+header{padding:12px 8px 6px 18px}
+strong{font-size:23px;letter-spacing:-.7px}
+small{color:#73767c;font-size:13px}
+.space{flex:1}
+#labels,#grid{display:grid;grid-template-columns:52px 1fr 1fr;gap:5px;margin-right:9px}
+#labels{text-align:center;font-size:13px;font-weight:600;padding:9px 0;color:#616369}
+#scroll{overflow-y:auto;overscroll-behavior:none;scrollbar-width:none;flex:1;border-top:1px solid #ddd}
+#grid{height:2592px;margin-top:14px;margin-bottom:270px}
+#hours,.lane{position:relative}
+#hours span{position:absolute;right:2px;transform:translateY(-50%);font:12px system-ui;color:#73767c}
+.lane{background:repeating-linear-gradient(#dcdeda 0 1px,transparent 1px 54px,#eee 54px 55px,transparent 55px 108px)}
+.block,#draft{position:absolute;left:1px;right:1px;border-radius:10px}
+.block{padding:7px 8px;text-align:left;overflow:hidden;min-height:0;display:block;font-size:14px;font-weight:600;line-height:18px;color:#32425a;background:#e1e9f6;border:1px solid #fafaf9}
+.block span{display:block;font-size:12px;font-weight:400;opacity:.8}
+#actual .block{background:#dbebe5;color:#264c43}
+.block:nth-child(3n+2){background:#f5ead1;color:#604f2a}
+#draft{border:2px solid var(--ink);background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink);touch-action:none;z-index:2;cursor:grab;box-shadow:0 3px 8px #0001}
+#caption{display:block;overflow:hidden;height:100%;padding:6px 9px;font-size:14px;font-weight:650;pointer-events:none}
+i{position:absolute;width:46px;height:46px;display:grid;place-items:center;cursor:ns-resize}
+i:after{content:"";width:13px;height:13px;background:var(--ink);border:2px solid white;border-radius:50%;box-shadow:0 1px 4px #0003}
+#start{top:-24px;left:-5px} #end{bottom:-24px;right:-5px}
+footer,#sheet{position:absolute;bottom:0;left:0;right:0;background:white;z-index:4;box-shadow:0 -4px 22px #25252512;border-radius:24px 24px 0 0;padding:0 14px 14px}
+footer{text-align:center;padding:11px;font-size:13px;color:#62656a}
+#switch{background:#303235;color:white;border-radius:24px;width:max-content;margin:9px auto 0;display:flex;align-items:center}
+#switch button{font-size:20px;width:48px}
+#sheet{transition:transform .2s;max-height:100%;overflow:auto}
+#grip{display:block;width:100%;min-height:25px;touch-action:none}
+#grip:before{content:"";display:block;margin:auto;background:#c9cace;width:40px;height:4px;border-radius:4px}
+#save{background:var(--ink);color:white;border-radius:24px;padding:0 21px}
+#title{display:block;width:100%;font-size:22px;font-weight:550;padding:9px 12px}
+#range{font-variant-numeric:tabular-nums;color:var(--ink);text-align:left;background:#f3f5f7;border-radius:12px;white-space:nowrap}
+#more{padding:0 6px}
+#extra{padding:16px 10px}
+textarea{display:block;width:100%;background:#f5f5f4;border-radius:12px;padding:14px;margin:10px 0 20px;resize:none}
+#remove{color:#ac3939}
+.full #sheet{height:100%;border-radius:0}
+.full #extra{display:block}
+#extra,.full #more,.full #quick,.full #stripCancel,.editing #reset,.slim:not(.full) #title,.slim:not(.full) #actions,.drag #sheet,.editing footer{display:none}
+.drag.pinned #sheet{display:block}
+.drag #readout{display:block}
+#readout{display:none;position:absolute;bottom:10px;z-index:6;left:50%;transform:translateX(-50%);background:#25282b;color:white;font-weight:550;padding:12px 20px;border-radius:30px;white-space:nowrap;pointer-events:none}
+.pinned #readout{top:8px;bottom:auto}
+#exact{padding:12px 4px}
+input[type=time]{font-size:16px;background:#eee;padding:7px;border-radius:8px;width:42%}
+[hidden]{display:none!important}
+</style>
+<main>
+<header><strong>Wednesday</strong><small>30 Dec</small><div class="space"></div><button id="reset">Reset day</button></header>
+<div id="labels"><div></div><div>Plan</div><div>Actual</div></div>
+<div id="scroll"><div id="grid"><div id="hours"></div><div class="lane" id="plan"></div><div class="lane" id="actual"></div></div></div>
+<footer>Tap a gap to add a block or a block to edit it
+<div id="switch"><button id="prev">‹</button><b id="variant"></b><button id="next">›</button></div></footer>
+<div id="draft" hidden><b id="caption"></b><i id="start"></i><i id="end"></i></div>
+<div id="readout"></div>
+<section id="sheet" hidden>
+<button id="grip" aria-label="Expand or collapse editor"></button>
+<div class="row" id="actions"><button id="cancel">Cancel</button><b id="kind" class="space"></b><button id="save">Save</button></div>
+<input id="title" placeholder="Add title" autocomplete="off">
+<div class="row"><button id="stripCancel" hidden aria-label="Cancel">×</button><button id="range" class="space"></button><button id="more">Details ↑</button><button id="quick" hidden>Save</button></div>
+<div id="exact" hidden><input type="time" id="from"> – <input type="time" id="to"></div>
+<div id="extra"><small>Notes</small><textarea rows="4" placeholder="Add a note"></textarea><button id="remove">Delete block</button></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), app=document.querySelector('main'), sc=$('scroll'), sheet=$('sheet'), draft=$('draft'), title=$('title'), notes=document.querySelector('textarea')
+const px=1.8, clamp=(n,a,b)=>Math.min(b,Math.max(a,n)), time=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
+let blocks,d,drag,variant=0
+for(let h=0;h<=24;h++) $('hours').innerHTML+='<span style="top:'+h*108+'px">'+time(h*60)+'</span>'
+function reset(){
+ blocks=[['plan',480,525,'Breakfast'],['plan',540,630,'Draft proposal'],['plan',690,720,'Team sync'],['plan',750,810,'Lunch'],['plan',900,960,'Design review'],['plan',1050,1110,'Run'],['actual',495,540,'Breakfast'],['actual',540,590,'Draft proposal'],['actual',645,675,'Customer call'],['actual',700,735,'Team sync'],['actual',765,815,'Lunch']].map(([lane,a,b,name])=>({lane,a,b,name}))
+ closeEditor();sc.scrollTop=px*505;switchMode(0)
+}
+function paint(){
+ for(const lane of ['plan','actual']){
+  $(lane).replaceChildren()
+  for(const item of blocks.filter(x=>x.lane===lane&&x!==d?.original)){
+   const el=document.createElement('button')
+   el.className='block';el.textContent=item.name
+   const label=document.createElement('span');label.textContent=time(item.a)+' – '+time(item.b);el.append(label)
+   const peers=blocks.filter(x=>x!==d?.original&&x.lane===lane&&x.a<item.b&&x.b>item.a)
+   if(peers.length>1){
+    el.style.left=peers.indexOf(item)*100/peers.length+'%'
+    el.style.width=100/peers.length+'%'
+   }
+   place(el,item);el.onclick=e=>{e.stopPropagation();if(!d)edit(item,item)}
+   $(lane).append(el)
+  }
+ }
+}
+function place(el,x){el.style.top=x.a*px+'px';el.style.height=(x.b-x.a)*px+'px'}
+function update(){
+ place(draft,d)
+ const minutes=d.b-d.a, duration=(minutes>=60?Math.floor(minutes/60)+'h ':'')+(minutes%60?minutes%60+'m':'')
+ $('range').textContent=$('readout').textContent=time(d.a)+' – '+time(d.b)+'  ·  '+duration
+ $('caption').textContent=title.value||$('kind').textContent
+ $('from').value=time(d.a);$('to').value=time(d.b%1440)
+}
+function reveal(){
+ const top=d.a*px, bottom=d.b*px, height=sc.clientHeight-sheet.offsetHeight
+ if(bottom>sc.scrollTop+height-18||top<sc.scrollTop+16) sc.scrollTop=Math.max(0,top-Math.max(20,(height-(bottom-top))/2))
+}
+function edit(item,original){
+ d={...item,original};paint();$(d.lane).append(draft)
+ app.style.setProperty('--ink',d.lane==='plan'?'#3565b3':'#107563')
+ $('kind').textContent=d.lane==='plan'?'Plan':'Actual'
+ title.value=d.name||'';notes.value=d.notes||'';$('remove').hidden=!original
+ app.classList.add('editing');sheet.hidden=draft.hidden=false;update();reveal()
+}
+for(const lane of ['plan','actual']) $(lane).onclick=e=>{
+ if(d||e.target!==$(lane))return
+ const a=clamp(Math.floor(e.offsetY/px/15)*15,0,1425)
+ const next=Math.min(1440,...blocks.filter(x=>x.lane===lane&&x.a>a).map(x=>x.a))
+ edit({lane,a,b:Math.min(next,a+60)})
+}
+function closeEditor(){
+ drag=null;
+ document.activeElement.blur();d=null;draft.hidden=sheet.hidden=$('exact').hidden=true
+ app.classList.remove('editing','full','drag');paint()
+}
+function expand(full){
+ document.activeElement.blur();$('exact').hidden=true;app.classList.toggle('full',full)
+ if(!full)reveal()
+}
+function backToDay(){if(app.classList.contains('full'))expand(false);else if(d)closeEditor()}
+$('grip').onclick=()=>expand(!app.classList.contains('full'))
+let gripY
+$('grip').onpointerdown=e=>{gripY=e.clientY;e.target.setPointerCapture(e.pointerId)}
+$('grip').onpointerup=e=>{if(Math.abs(e.clientY-gripY)>20){expand(e.clientY<gripY);$('grip').addEventListener('click',e=>e.stopImmediatePropagation(),{capture:true,once:true})}}
+$('more').onclick=()=>expand(true)
+$('range').onclick=()=>{if(app.classList.contains('full'))expand(false);else{$('exact').hidden=!$('exact').hidden;reveal()}}
+for(const id of ['from','to']) $(id).onchange=e=>{
+ const m=e.target.valueAsNumber/60000
+ if(Number.isFinite(m)){if(id==='from')d.a=Math.min(m,d.b-1);else d.b=Math.max(m||1440,d.a+1)}
+ update();reveal()
+}
+title.oninput=update
+$('stripCancel').onclick=$('cancel').onclick=closeEditor
+$('remove').onclick=()=>{blocks=blocks.filter(x=>x!==d.original);closeEditor()}
+$('save').onclick=$('quick').onclick=()=>{
+ const item=d.original||{};if(!d.original)blocks.push(item)
+ Object.assign(item,{a:d.a,b:d.b,lane:d.lane,name:title.value.trim()||'Untitled',notes:notes.value});closeEditor()
+}
+draft.onpointerdown=e=>{
+ if(drag)return
+ document.activeElement.blur();draft.setPointerCapture(e.pointerId)
+ drag={id:e.pointerId,y:e.clientY,at:e.clientY,scroll:sc.scrollTop,a:d.a,b:d.b,part:e.target.id}
+}
+draft.onpointermove=e=>{
+ if(drag?.id!==e.pointerId)return
+ drag.at=e.clientY
+ if(!drag.active&&Math.abs(drag.y-drag.at)>3){
+  drag.active=true;app.classList.add('drag');tick()
+ }
+}
+function tick(){
+ if(!drag?.active)return
+ const r=sc.getBoundingClientRect(), y=drag.at
+ sc.scrollTop+=clamp((y-(r.bottom-sheet.offsetHeight-35))/5,0,9)-clamp((r.top+35-y)/5,0,9)
+ const delta=5*Math.round((y-drag.y+sc.scrollTop-drag.scroll)/px/5)
+ const {a,b,part}=drag
+ if(part==='start')d.a=clamp(a+delta,0,b-Math.min(5,b-a))
+ else if(part==='end')d.b=clamp(b+delta,a+Math.min(5,b-a),1440)
+ else{d.a=clamp(a+delta,0,1440-b+a);d.b=d.a+b-a}
+ update();requestAnimationFrame(tick)
+}
+draft.onpointercancel=draft.onpointerup=e=>{
+ if(e.pointerId!==drag?.id)return
+ const active=drag.active;drag=null;app.classList.remove('drag')
+ if(active)reveal();else expand(true)
+}
+function switchMode(n){
+ variant=(n+3)%3;$('variant').textContent=['A · Auto-hide','B · Pinned','C · Time strip'][variant]
+ app.classList.toggle('pinned',variant===1);app.classList.toggle('slim',variant===2);$('stripCancel').hidden=$('quick').hidden=variant!==2
+}
+$('prev').onclick=()=>switchMode(variant-1);$('next').onclick=()=>switchMode(variant+1)
+$('reset').onclick=reset
+document.onkeydown=e=>{if(e.key==='Escape')backToDay();if(!d&&['ArrowLeft','ArrowRight'].includes(e.key))switchMode(variant+(e.key==='ArrowLeft'?-1:1))}
+reset()
+</script>
