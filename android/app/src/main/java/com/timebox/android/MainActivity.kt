@@ -1,6 +1,7 @@
 package com.timebox.android
 
 import androidx.activity.addCallback
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import android.Manifest
 import android.content.Intent
@@ -61,10 +62,12 @@ class MainActivity : ComponentActivity() {
                 settings.javaScriptEnabled = true
                 loadUrl("file:///android_asset/TimelinePrototype.html")
             }
+            enableEdgeToEdge()
             setContent {
-                androidx.compose.foundation.layout.Box(
-                    androidx.compose.ui.Modifier.safeDrawingPadding()
-                ) { androidx.compose.ui.viewinterop.AndroidView(factory = { timeline }) }
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { timeline },
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize().safeDrawingPadding(),
+                )
             }
             onBackPressedDispatcher.addCallback(this) {
                 timeline.evaluateJavascript("backToDay()", null)
