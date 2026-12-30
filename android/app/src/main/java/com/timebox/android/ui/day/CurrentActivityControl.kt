@@ -59,6 +59,7 @@ internal fun CurrentActivityControl(
     onStart: () -> Unit, onNotes: () -> Unit, onSwitch: () -> Unit,
     onFocus: () -> Unit, onStop: () -> Unit, secondary: String? = null,
     since: String? = null,
+    startPlanTitle: String? = null,
     planHint: PlanHint? = null,
     onPlanHint: () -> Unit = {},
     onEdit: (() -> Unit)? = null,
@@ -72,12 +73,16 @@ internal fun CurrentActivityControl(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(colors.actual))
-            Text(
-                "Not tracking",
-                color = colors.onVariant, style = TimeboxTheme.type.body,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-            )
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
+                Text("Not tracking", color = colors.onVariant, style = TimeboxTheme.type.body)
+                if (startPlanTitle != null) {
+                    Text(
+                        "Planned now · $startPlanTitle",
+                        color = colors.planned, style = TimeboxTheme.type.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Button(
                 enabled = enabled, onClick = onStart,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.actual, contentColor = colors.bg),

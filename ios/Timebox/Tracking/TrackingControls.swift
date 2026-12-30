@@ -82,6 +82,11 @@ enum TrackingLabel {
         name(item) == nil ? nil : meaningful(item["task_type"]["name"].string)
     }
 
+    static func startHint(_ plan: JSON?, types: [JSON]) -> String? {
+        guard let plan else { return nil }
+        return "Planned now · " + (name(plan) ?? planTitle(plan, types: types))
+    }
+
     static func planTitle(_ plan: JSON, types: [JSON]) -> String {
         let type = plan["task_type"]["name"].string ?? types.first { $0.id == plan["task_type_id"].int }?["name"].string
         let parts = [name(plan), meaningful(type)].compactMap { $0 }
@@ -124,7 +129,9 @@ struct TrackingBar: View {
                     running(current)
                 } else {
                     HStack(spacing: 6) {
-                        options
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            options(startHint: TrackingLabel.startHint(store.currentPlan, types: store.snapshot["task_types"].array))
+                        }
                         Button { store.showStart() } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "play").font(.system(size: 12, weight: .semibold))
@@ -182,7 +189,7 @@ struct TrackingBar: View {
             HStack(spacing: 0) {
                 TrackingSuggestion(store: store, inline: true)
                 Spacer(minLength: 0)
-                options
+                options()
             }
             HStack(spacing: 8) {
                 Button { store.showStart() } label: {
@@ -234,7 +241,7 @@ struct TrackingBar: View {
         .accessibilityLabel(title).accessibilityIdentifier(id)
     }
 
-    private var options: some View {
+    private func options(startHint: String? = nil) -> some View {
         Menu {
             if let id = store.current?.id, let workout = workouts?.snapshot.linked(id) {
                 Button("Open workout", systemImage: "dumbbell") { openWorkout(workout.id) }
@@ -260,16 +267,21 @@ struct TrackingBar: View {
             }
         } label: {
             if store.current == nil {
-                Text("Not tracking").font(.timeboxBody(13.5))
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .foregroundStyle(Color.muted).contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Not tracking").font(.timeboxBody(13.5)).foregroundStyle(Color.muted)
+                    if let startHint {
+                        Text(startHint).font(.timeboxBody(12)).foregroundStyle(Color.planned).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             } else {
                 Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(Rectangle())
             }
         }
         .accessibilityLabel("Tracking options")
-        .accessibilityValue(store.current == nil ? "Not tracking" : "Recording")
+        .accessibilityValue(store.current == nil ? ["Not tracking", startHint].compactMap { $0 }.joined(separator: ", ") : "Recording")
         .accessibilityIdentifier("tracking.options")
     }
 }

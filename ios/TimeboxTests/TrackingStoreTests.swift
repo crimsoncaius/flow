@@ -184,6 +184,12 @@ struct TrackingStoreTests {
         #expect(!store.presentsFocus && !store.hasPendingChanges)
     }
 
+    @Test func startHintShowsOnlyThePlannedIdentity() {
+        #expect(TrackingLabel.startHint(nil, types: []) == nil)
+        #expect(TrackingLabel.startHint(["task_title": "lunch", "name": "Earlier name", "task_type": ["name": "Food"]], types: []) == "Planned now · lunch")
+        #expect(TrackingLabel.startHint(["task_type_id": 2], types: [["id": 2, "name": "Reading"]]) == "Planned now · Reading")
+    }
+
     @Test func focusAndTrackingHaveDistinctElapsedLabels() {
         #expect(TrackingLabel.elapsed(0) == "0 secs")
         #expect(TrackingLabel.elapsed(3605) == "1 hour 5 secs")

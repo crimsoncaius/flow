@@ -4,6 +4,7 @@ import com.timebox.android.data.primaryIdentity
 import com.timebox.android.data.secondaryIdentity
 import com.timebox.android.data.identityText
 import com.timebox.android.data.activityIdentityText
+import com.timebox.android.data.activityPrimaryIdentity
 import com.timebox.android.ui.runningTime
 
 import com.timebox.android.data.parseActivityInstant
@@ -116,7 +117,8 @@ fun ActivityTracking(
     // An open sheet owns its draft: its own commit changes the current activity before it closes.
     LaunchedEffect(current?.id) { if (!starting && !switching) { selectedType = null; typeQuery = ""; typeError = null } }
     LaunchedEffect(starting, switching) { typeError = null }
-    val plan = repository.currentPlan()
+    // Keep the stopped bar in sync across plan boundaries, including while offline.
+    val plan = remember(repository, state.snapshot, now) { repository.currentPlan() }
     // Capture the plan on tap. A refresh or the next block must not redirect an open draft.
     var startPlan by remember(repository) { mutableStateOf<ActivityPlanDto?>(null) }
     var startNote by remember(repository) { mutableStateOf("") }
@@ -212,10 +214,11 @@ fun ActivityTracking(
             }
             if (!focus) {
                 val timeFormat = java.time.format.DateTimeFormatter.ofPattern("H:mm")
+                val planType = availableTypes.find { it.id == plan?.taskTypeId }?.name
                 val hint = if (current != null) plannedNowHint(
                     plan = plan, currentPlannedBlockId = current.plannedBlockId,
                     matchesPlan = plan != null && current.matchesPlan(plan),
-                    planName = plan?.let { activityIdentityText(it.name, it.taskTitle, availableTypes.find { type -> type.id == it.taskTypeId }?.name) }.orEmpty(),
+                    planName = plan?.let { activityIdentityText(it.name, it.taskTitle, planType) }.orEmpty(),
                     zone = zone,
                 ) else null
                 CurrentActivityControl(
@@ -230,6 +233,7 @@ fun ActivityTracking(
                     onStop = { current?.let { targetId = it.id; timing = null; timingError = null; stopping = true } },
                     onFocus = onEnterFocus,
                     onEdit = if (planNowAvailable) ::openCurrentEditor else null,
+                    startPlanTitle = plan?.let { activityPrimaryIdentity(it.name, it.taskTitle, planType) },
                     planHint = hint,
                     onPlanHint = {
                         if (plan != null) scope.launch(Dispatchers.IO) {

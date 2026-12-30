@@ -108,6 +108,7 @@ class ActivityTrackingTest {
         val repository = ActivityRepository(object : ActivityTransport { override suspend fun read() = snapshot; override suspend fun execute(command: ActivityCommandDto): ActivitySnapshotDto { commands += command; error("Offline") } }, object : ActivityStorage { override fun load() = journal; override fun save(value: String) { journal = value } })
         compose.setContent { TimeboxTheme(darkTheme = false) { ActivityTracking(emptyList(), {}, repository) } }
         compose.waitUntil(5000) { repository.state.value.snapshot != null }
+        compose.onNodeWithText("Planned now", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Start tracking").performClick()
         compose.onNodeWithText("When did this change happen?").assertDoesNotExist()
         compose.onNode(hasText("Enter a name or choose a type") and hasClickAction()).assertIsNotEnabled()
@@ -242,6 +243,7 @@ class ActivityTrackingTest {
         val repository = ActivityRepository(transport, store)
         compose.setContent { TimeboxTheme(darkTheme = false) { ActivityTracking(emptyList(), {}, repository) } }
         compose.waitUntil(5000) { repository.state.value.snapshot != null }
+        compose.onNodeWithText("Planned now · Write paper").assertIsDisplayed()
         compose.onNodeWithContentDescription("Start tracking").performClick()
         compose.onNodeWithTag("activity-name-input").assertDoesNotExist()
         compose.onNodeWithText("Linked task", substring = true).assertExists()
@@ -260,6 +262,7 @@ class ActivityTrackingTest {
         assertEquals("Review references", repository.state.value.snapshot?.current?.note)
         assertEquals("Outline", plan.note)
         compose.onNodeWithText("Write paper").assertIsDisplayed()
+        compose.onNodeWithText("Planned now", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Switch").performClick()
         chooseTaskType("writ", "Writing")
         compose.onNode(hasText("Switch now") and hasClickAction()).performClick()
