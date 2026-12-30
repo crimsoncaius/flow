@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import com.timebox.android.data.*
 import com.timebox.android.ui.components.*
 import com.timebox.android.ui.day.TaskTypePicker
+import com.timebox.android.ui.chronicle.editorState
+import com.timebox.android.ui.chronicle.scheduleMismatch
 import com.timebox.android.ui.theme.TimeboxTheme
 
 /** Shared creation and routine details. Focused edits use the existing recurrence repository. */
@@ -28,14 +30,12 @@ fun RoutineScreen(
     viewModel: RecurringEditorViewModel,
     onBack: () -> Unit,
     fromHabits: Boolean = false,
-    onTrackExisting: (() -> Unit)? = null,
     onOpenTask: (Int) -> Unit = {},
     lifecycle: RecurringUiState? = null,
     lifecycleViewModel: RecurringViewModel? = null,
     onOpenDay: (java.time.LocalDate) -> Unit = {},
 ) {
-    val newHabit = state.creatingHabit
-    val heading = if (newHabit) "New habit" else if (fromHabits) "Edit habit" else if (state.templateId == null) "New recurring task" else "Recurring task"
+    val heading = if (fromHabits) "Edit habit" else if (state.templateId == null) "New recurring task" else "Recurring task"
     val closeLabel = if (fromHabits) "Close habit" else "Close routine"
     if (state.loading || state.error != null) {
         ModalBottomSheet(onDismissRequest = onBack, containerColor = TimeboxTheme.colors.sheet) {
@@ -45,13 +45,14 @@ fun RoutineScreen(
                     TextButton(onClick = onBack) { Text(closeLabel) }
                 }
                 if (state.loading) CircularProgressIndicator(Modifier.padding(24.dp))
-                else ErrorState(state.error!!, onRetry = { viewModel.open(state.templateId, newHabit = newHabit) })
+                else ErrorState(state.error!!, onRetry = viewModel::retry)
             }
         }
         return
     }
     LaunchedEffect(lifecycle?.selectedTemplate) { lifecycle?.selectedTemplate?.let(viewModel::acceptTemplate) }
     val creating = state.templateId == null
+    var choosingHabit by remember { mutableStateOf(false) }
     val colors = TimeboxTheme.colors
     var editor by rememberSaveable(state.templateId) { mutableStateOf<String?>(null) }
     var draft by rememberSaveable(state.templateId, stateSaver = routineDraftSaver(state)) { mutableStateOf(state) }
@@ -90,10 +91,10 @@ fun RoutineScreen(
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (template != null) Text((lifecycle?.selectedTemplate?.status ?: template.status).name, style = TimeboxTheme.type.kicker, color = colors.onVariant)
                 if (creating) {
-                    val label = if (newHabit) "Habit name" else "What repeats?"
+                    val label = "What repeats?"
                     SheetTextField(
                         state.title, viewModel::setTitle, label,
-                        placeholder = if (newHabit) "e.g. Read before bed" else "e.g. Weekly review",
+                        placeholder = "e.g. Weekly review",
                         enabled = editable, fieldModifier = Modifier.semantics { contentDescription = label },
                     )
                 } else {
@@ -129,18 +130,24 @@ fun RoutineScreen(
                         }
                     }
                 }
-                if (!newHabit) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Track as habit", color = colors.on)
-                            Text(when {
-                                !fromHabits -> "Show in Habits"
-                                template?.scheduledChecklistItems.isNullOrEmpty() -> "Turning this off keeps the recurring task and its history."
-                                else -> "Turning this off keeps the task and its history, and stops tracking all checklist items."
-                            }, style = TimeboxTheme.type.bodySmall, color = colors.onVariant)
+                Column {
+                    if (state.trackAsHabit) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Track as habit", Modifier.weight(1f), color = colors.on)
+                            Switch(true, { commit(state.copy(trackAsHabit = it)) }, enabled = editable,
+                                modifier = Modifier.semantics { contentDescription = "Track as habit" })
                         }
-                        Switch(state.trackAsHabit, { commit(state.copy(trackAsHabit = it)) }, enabled = editable,
-                            modifier = Modifier.semantics { contentDescription = "Track as habit" })
+                    } else {
+                        val tracking = when (val link = state.habitTracking) {
+                            HabitTracking.Off -> "Off"
+                            HabitTracking.New -> "New habit"
+                            is HabitTracking.Existing -> link.title
+                        }
+                        SheetProperty(
+                            "Track as habit", tracking,
+                            enabled = editable && (template?.status != RecurrenceStatus.Ended || state.habitTracking is HabitTracking.Existing),
+                            onClick = { choosingHabit = true },
+                        )
                     }
                     val savedItems = template?.scheduledChecklistItems?.sortedBy { it.position }.orEmpty()
                     if (savedItems.isNotEmpty()) {
@@ -201,12 +208,9 @@ fun RoutineScreen(
                     }
                 }
                 if (fromHabits) Text(
-                    if (newHabit) "Also shown in Recurring Tasks." else "Name and schedule changes also apply to the recurring task.",
+                    "Name and schedule changes also apply to the recurring task.",
                     style = TimeboxTheme.type.bodySmall, color = colors.onVariant,
                 )
-                if (newHabit && onTrackExisting != null) TextButton({
-                    if (state.dirty) afterDiscard = onTrackExisting else onTrackExisting()
-                }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Track an existing recurring task") }
                 Spacer(Modifier.height(4.dp))
             }
             lifecycle?.message?.let { Text(it, modifier = Modifier.padding(horizontal = 20.dp)) }
@@ -217,10 +221,13 @@ fun RoutineScreen(
             }
             EditorFooter(::close, busy, when {
                 !creating -> null
-                newHabit -> "Create habit"
                 else -> "Create recurring task"
             }, enabled = validateRecurrenceDraft(state, true) == null) { viewModel.save() }
         }
+    }
+    if (choosingHabit) TrackHabitSheet(state, viewModel, { choosingHabit = false }) {
+        choosingHabit = false
+        commit(state.copy(habitTracking = it))
     }
     if (editor == "Repeat") RoutineRepeatEditor(state, creating, { editor = null }, ::commit)
     if (editor == "Task Type") {
@@ -320,6 +327,70 @@ private fun ChecklistHabitSwitches(
                 Text(item.title, Modifier.weight(1f), color = colors.on)
                 Switch(item.id in tracked, { on -> onChange(if (on) tracked + item.id else tracked - item.id) },
                     enabled = enabled, modifier = Modifier.semantics { contentDescription = "Track ${item.title} as a habit" })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrackHabitSheet(
+    draft: RecurringEditorUiState,
+    viewModel: RecurringEditorViewModel,
+    dismiss: () -> Unit,
+    choose: (HabitTracking) -> Unit,
+) {
+    val colors = TimeboxTheme.colors
+    var candidates by remember { mutableStateOf<Result<List<HabitDefinition>>?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var pending by remember { mutableStateOf<HabitDefinition?>(null) }
+    val taskCadence = routineRuleSummary(draft)
+    val savedLink = draft.template?.habitId != null
+    LaunchedEffect(attempt, savedLink) { if (!savedLink) candidates = viewModel.habitChoices() }
+    ModalBottomSheet(onDismissRequest = dismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.sheet) {
+        Column(
+            Modifier.fillMaxWidth().editorHeight().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Track as habit", style = TimeboxTheme.type.screenTitle)
+            val habit = pending
+            if (savedLink) {
+                Text(draft.template?.habitTitle.orEmpty(), color = colors.on)
+                TextButton({ choose(HabitTracking.Off) }) { Text("Unlink habit") }
+                TextButton(dismiss) { Text("Cancel") }
+            } else if (habit != null) {
+                Text("Different schedules", style = TimeboxTheme.type.sectionTitle)
+                Text(scheduleMismatch(routineRuleSummary(habit.rule.editorState(habit.title)), taskCadence),
+                    color = colors.onVariant)
+                PrimaryButton("Link anyway", { choose(HabitTracking.Existing(habit.id, habit.title)) })
+                TextButton({ pending = null }) { Text("Back to habits") }
+            } else {
+                SheetRowLink("Create a new habit", { choose(HabitTracking.New) },
+                    detail = draft.title.ifBlank { "Use the task name" } + " · " + taskCadence)
+                Text("Link an existing habit", style = TimeboxTheme.type.label, color = colors.onVariant)
+                val result = candidates
+                when {
+                    result == null -> CircularProgressIndicator()
+                    result.isFailure -> {
+                        Text(result.exceptionOrNull()!!.apiError.message, color = colors.error)
+                        TextButton({ attempt++ }) { Text("Retry") }
+                    }
+                    else -> {
+                        val available = result.getOrThrow()
+                        if (available.isEmpty()) Text("No unlinked habits")
+                        available.forEach { candidate ->
+                            val habitCadence = routineRuleSummary(candidate.rule.editorState(candidate.title))
+                            SheetRowLink(candidate.title, {
+                                if (habitCadence == taskCadence) choose(HabitTracking.Existing(candidate.id, candidate.title))
+                                else pending = candidate
+                            }, detail = habitCadence)
+                        }
+                    }
+                }
+                if (draft.habitTracking != HabitTracking.Off) TextButton({ choose(HabitTracking.Off) }) { Text("Unlink habit") }
+                TextButton(dismiss) { Text("Cancel") }
             }
         }
     }

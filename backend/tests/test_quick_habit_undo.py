@@ -454,3 +454,34 @@ def test_duplicate_post_and_undo_converge_on_one_commit_each(client, save, monke
     assert client.post(undo).json()["status"] == "undone"
     assert task(client, tracker)["quota_completed"] == 0
     assert len(history(client, source="assistant")) == 2
+
+
+@pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.parametrize("action", ["tick", "untick"])
+def test_independent_habit_quick_undo(client, save, monkeypatch, linked, action):
+    monkeypatch.setattr(get_settings(), "activity_tracking_dev", True)
+    series, task_id = routine(client, track_as_habit=False) if linked else (None, None)
+    result = client.post("/habits/definitions", json={
+        "title": "Practice", "start_date": TODAY.isoformat(), "frequency": "daily",
+        "mode": "scheduled", "linked_template_id": series,
+    })
+    assert result.status_code == 201, result.text
+    key = -result.json()["id"]
+    if action == "untick":
+        assert client.post(f"/habits/{key}/days/{TODAY}").is_success
+
+    def recorded():
+        habits = client.get("/habits").json()["habits"]
+        habit = next(h for h in habits if h["template_id"] == key)
+        return next(cell for cell in habit["days"] if cell["date"] == TODAY.isoformat())["state"] == "met"
+
+    undo = save(key, action)
+    assert recorded() == (action == "tick")
+    if task_id:
+        assert bool(task(client, task_id)["completed_at"]) == (action == "tick")
+    reply = client.post(undo)
+    assert reply.status_code == 200, reply.text
+    assert client.post(undo).json() == reply.json()
+    assert recorded() == (action == "untick")
+    if task_id:
+        assert bool(task(client, task_id)["completed_at"]) == (action == "untick")

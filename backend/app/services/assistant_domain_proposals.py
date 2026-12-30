@@ -57,7 +57,7 @@ class Refused(Exception):
 
 class HabitTickChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    template_id: int = Field(gt=0, description="Habit template_id from read_habits.")
+    template_id: int = Field(description="Signed template_id from read_habits. Preserve the sign.")
     item_id: int | None = Field(default=None, gt=0, description="Checklist Item Habit item_id; omit for the series itself.")
     date: DateIntent
     action: Literal["tick", "untick"]
@@ -253,9 +253,13 @@ def habit_guard(db, settings, now, change, habit, cell, *, availability=None):
     item_id, day = change["item_id"], cell.date
     tick = change["action"] == "tick"
     root, targets = habit.review_targets(day, item_id, tick, change["count"], availability)
-    guard = {"template_id": habit.template.id, "item_id": item_id, "date": day.isoformat(),
+    guard = {"template_id": change["template_id"], "item_id": item_id, "date": day.isoformat(),
              "state": cell.state, "count": cell.count, "mode": habit.template.mode.value, "target": cell.target,
-             "series": habit.template.title, "root_id": root.id, "root_title": root.title}
+             "series": habit.template.title, "root_id": root.id if root else None, "root_title": root.title if root else None}
+    if change["template_id"] < 0:
+        guard["definition"] = habit.guard_identity
+        if not tick:
+            guard["tick_ids"] = habit.review_tick_ids(day, change["count"])
     if item_id is not None:
         # A reorder can rebuild unprotected Subtasks. The occurrence and stable
         # Checklist Item identify the work, even when the Subtask has its own title.
@@ -281,7 +285,7 @@ def habit_guard(db, settings, now, change, habit, cell, *, availability=None):
 
 def _habit_notes(change, guard, zone):
     label = f"{change['label']} on {change['date_label']}"
-    if guard["root_title"] != guard["series"]:
+    if guard["root_title"] and guard["root_title"] != guard["series"] and guard.get("tasks", True):
         yield f"{label} applies to “{guard['root_title']}”."
     if change["item_id"] is not None:
         if change["label"] != f"{guard['series']} · {guard['subtask']}":
@@ -347,7 +351,14 @@ def propose_habit_ticks(db, args: ProposeHabitTicksArgs, anchor, now):
         guard = habit_guard(db, settings, now, change, habit, cell, availability=availability)
         guards.append(guard)
         notes.update(_habit_notes(change, guard, zone))
-        if requested.item_id is None and requested.action == "tick":
+        if requested.template_id < 0:
+            if not guard["tasks"]:
+                notes.add(f"{title} on {date_label(day)} only changes Habit history.")
+            else:
+                verb = "completes" if requested.action == "tick" else "reopens"
+                names = ", ".join(f"“{task['title']}”" for task in guard["tasks"])
+                notes.add(f"{title} on {date_label(day)} also {verb} {names}.")
+        elif requested.item_id is None and requested.action == "tick":
             notes.add("A backdated tick records a Task Completion dated that day and can reverse a Skipped Task Occurrence."
                       if day < today else "Ticks for today complete Task Occurrences or Session Tasks.")
     days = sum("state" in c["after"] for c in changes)

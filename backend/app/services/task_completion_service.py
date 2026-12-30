@@ -387,7 +387,9 @@ def _mark_completed(db: Session, row: Task, completed_at: dt.datetime) -> None:
     row.reminder_claim_until = None
 
 
-def record_dated_completion(db: Session, task_id: int, completed_at: dt.datetime, *, commit: bool = True) -> Task:
+def record_dated_completion(
+    db: Session, task_id: int, completed_at: dt.datetime, *, commit: bool = True, credit_habit: bool = True,
+) -> Task:
     """Record a Task Completion for work done earlier (ADR 0015).
 
     Unlike :func:`complete_task`, it leaves running tracking and Planned Blocks
@@ -397,6 +399,9 @@ def record_dated_completion(db: Session, task_id: int, completed_at: dt.datetime
     row = _load_completable_task(db, task_id)
     try:
         _mark_completed(db, row, as_utc(completed_at))
+        if credit_habit:
+            from app.services.recurrence.independent_habits import credit_completion
+            credit_completion(db, row)
         _derive_quota(db, row)
         db.commit() if commit else db.flush()
     except Exception:
@@ -410,7 +415,7 @@ def complete_task(
     task_id: int,
     captured_at: dt.datetime,
     settings: Settings,
-    *, commit: bool = True,
+    *, commit: bool = True, credit_habit: bool = True,
 ) -> tuple[Task, str, list[int]]:
     """Apply the one global Task Completion transition atomically.
 
@@ -462,6 +467,9 @@ def complete_task(
                 actual.planned_block_id = None
 
         _mark_completed(db, row, completed_at)
+        if credit_habit:
+            from app.services.recurrence.independent_habits import credit_completion
+            credit_completion(db, row, settings, token=token)
 
         for block in removable:
             days[block.day_id].updated_at = completed_at
@@ -496,6 +504,8 @@ def reopen_task(db: Session, task_id: int, *, commit: bool = True) -> Task:
     row.completion_precision = None
     row.completion_local_date = None
     row.completion_timezone = None
+    from app.services.recurrence.independent_habits import reverse_completion
+    reverse_completion(db, task_id)
     _derive_quota(db, row)
     db.commit() if commit else db.flush()
     return _load_task(db, task_id)
@@ -739,6 +749,8 @@ def undo_task_completion(db: Session, task_id: int, token: str, *, commit: bool 
                 actuals[actual_id].planned_block_id = plan_id
 
         _restore_task_state(db, row, snapshot["task"])
+        from app.services.recurrence.independent_habits import reverse_completion
+        reverse_completion(db, task_id)
         operation.undone_at = dt.datetime.now(dt.UTC)
         _derive_quota(db, row)
         db.commit() if commit else db.flush()

@@ -8,7 +8,8 @@ import { api, type RecurringTemplate } from '../../lib/api'
 import { errorMessage } from '../../lib/errors'
 import { plannerKey } from '../../lib/plannerSession'
 import { addDaysIso } from '../../lib/time'
-import { habitsApi, type Habit, type HabitDay, type HabitsWeek, type HabitTarget, type HabitTotal } from './habitsApi'
+import { HabitForm } from './HabitForm'
+import { habitsApi, type HabitDefinition, type Habit, type HabitDay, type HabitsWeek, type HabitTarget, type HabitTotal } from './habitsApi'
 
 const recurringPath = '/battle-plan?view=recurring'
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -66,7 +67,7 @@ export function HabitsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const weekParam = searchParams.get('week')
   const habitParam = searchParams.get('habit')
-  const focus = habitParam && /^\d+(:\d+)?$/.test(habitParam) ? habitParam : undefined
+  const focus = habitParam && /^-?\d+(:\d+)?$/.test(habitParam) ? habitParam : undefined
   const requestedWeek = weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekParam : undefined
   const [week, setWeek] = useState<HabitsWeek | null>(null)
   const [loading, setLoading] = useState(true)
@@ -75,13 +76,30 @@ export function HabitsPage() {
   const [saving, setSaving] = useState(false)
   const [quotaDay, setQuotaDay] = useState<QuotaDay | null>(null)
   const [adding, setAdding] = useState(false)
+  const [directory, setDirectory] = useState<HabitDefinition[]>()
+
+  async function manageHabits() {
+    setSaving(true)
+    try {
+      setDirectory(await habitsApi.definitions())
+    } catch (cause) {
+      setSaveError(errorMessage(cause, 'Could not load your habits.'))
+    } finally {
+      setSaving(false)
+    }
+  }
   const [editor, setEditor] = useState<RecurringTemplate | null | undefined>(undefined)
 
-  async function editHabit(id: number) {
+  const [definition, setDefinition] = useState<HabitDefinition | null>()
+  const [undo, setUndo] = useState<{ target: HabitTarget; token: string }>()
+  const [editingBusy, setEditingBusy] = useState(false)
+
+  async function editHabit(habit: Habit) {
     setSaving(true)
     setSaveError(null)
     try {
-      setEditor(await api.getRecurringTemplate(id))
+      if (habit.habit_id) setDefinition(await habitsApi.definition(habit.habit_id))
+      else setEditor(await api.getRecurringTemplate(habit.template_id))
     } catch (cause) {
       setSaveError(errorMessage(cause, 'Could not load this habit.'))
     } finally {
@@ -102,6 +120,7 @@ export function HabitsPage() {
   const savingRef = useRef(false)
 
   const load = useCallback(async (date?: string) => {
+    setUndo(undefined)
     const request = ++latestLoad.current
     setLoading(true)
     setLoadError(null)
@@ -136,15 +155,18 @@ export function HabitsPage() {
     else setSearchParams(date ? { week: date } : {})
   }
 
-  async function record(target: HabitTarget, done: boolean) {
+  async function record(target: HabitTarget, done: boolean, token?: string) {
     if (loading || savingRef.current) return
     const request = latestLoad.current
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
     try {
-      const updated = await habitsApi.record(target, done)
-      if (request === latestLoad.current) setWeek(updated)
+      const updated = token ? await habitsApi.undo(target.templateId, token) : await habitsApi.record(target, done)
+      if (request === latestLoad.current) {
+        setWeek(updated)
+        setUndo(!token && updated.undo_token ? { target, token: updated.undo_token } : undefined)
+      }
     } catch (cause) {
       if (request === latestLoad.current) setSaveError(errorMessage(cause, 'Could not update this habit. Try again.'))
     } finally {
@@ -156,6 +178,10 @@ export function HabitsPage() {
   const currentWeek = week ? weekOf(week.today) : null
   const viewedWeek = week?.week_start
   const busy = loading || saving
+  const undoAction = undo && <div role="status" className="flex items-center gap-2 text-sm">
+    Habit updated
+    <button type="button" disabled={busy} className={neutralControl} onClick={() => void record(undo.target, false, undo.token)}>Undo</button>
+  </div>
   const quota = quotaDay && week?.habits.find((habit) => habit.template_id === quotaDay.templateId)
   const sessionDay = quota && quota.days.find((day) => day.date === quotaDay?.date)
   const dates = week ? weekdays.map((_, index) => addDaysIso(week.week_start, index)) : []
@@ -166,8 +192,8 @@ export function HabitsPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-headline text-2xl font-medium tracking-tight">Habits</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={control} disabled={busy} onClick={() => setAdding(true)}>Track an existing task or checklist item</button>
-          <button type="button" className={primaryControl} disabled={busy || !week} onClick={() => setEditor(null)}><Icon name="add" />Add habit</button>
+          <button type="button" className={control} disabled={busy} onClick={() => void manageHabits()}>Manage habits</button>
+          <button type="button" className={primaryControl} disabled={busy || !week} onClick={() => setDefinition(null)}><Icon name="add" />Add habit</button>
         </div>
       </header>
 
@@ -179,6 +205,7 @@ export function HabitsPage() {
           </div>
         )}
         {saveError && !quotaDay && <p role="alert" className="mb-4 text-sm text-error dark:text-error-container">{saveError}</p>}
+        {!quotaDay && undoAction}
         {loading && !week && <p role="status" className={muted}>Loading habits…</p>}
 
         {week && (
@@ -223,7 +250,7 @@ export function HabitsPage() {
                     </tr>
                   </thead>
                   {rows.map(({ habit, checklist }) => (
-                    <HabitRows key={habit.template_id} habit={habit} onEdit={() => void editHabit(habit.template_id)} checklist={checklist} dates={dates} today={week.today} busy={busy} expanded={!collapsed.has(habit.template_id) || !!focus?.startsWith(habit.template_id + ':')}
+                    <HabitRows key={habit.template_id} habit={habit} onEdit={() => void editHabit(habit)} checklist={checklist} dates={dates} today={week.today} busy={busy} expanded={!collapsed.has(habit.template_id) || !!focus?.startsWith(habit.template_id + ':')}
                       onToggle={() => setCollapsed((previous) => {
                         const next = new Set(previous)
                         if (next.has(habit.template_id)) next.delete(habit.template_id)
@@ -266,6 +293,7 @@ export function HabitsPage() {
       {quotaDay && quota && sessionDay && (
         <HabitDialog title={quota.title} onClose={() => { if (!savingRef.current) { setQuotaDay(null); setSaveError(null) } }}>
           <p className={`mt-1 text-sm ${muted}`}>{fullDate.format(calendarDate(quotaDay.date))}</p>
+          {undoAction}
           {saveError && <p role="alert" className="mt-4 text-sm text-error dark:text-error-container">{saveError}</p>}
           <div className="mt-5 flex items-center justify-between gap-3 rounded-xl bg-surface-container-low p-3 dark:bg-dark-surface-container-low">
             <button type="button" aria-label="Remove one session" className={neutralControl}
@@ -286,6 +314,14 @@ export function HabitsPage() {
         </HabitDialog>
       )}
 
+      {definition !== undefined && week && (
+        <HabitDialog title={definition ? 'Edit habit' : 'New habit'} onClose={() => { if (!editingBusy) setDefinition(undefined) }}>
+          <HabitForm habit={definition} today={week.today} onBusy={setEditingBusy} onSaved={() => {
+            setDefinition(undefined)
+            showWeek(definition ? requestedWeek : undefined)
+          }} />
+        </HabitDialog>
+      )}
       {editor !== undefined && week && (
         <TemplateForm habit template={editor} initialMode={editor?.mode ?? 'scheduled'} applicationToday={week.today}
           onClose={() => setEditor(undefined)}
@@ -295,6 +331,20 @@ export function HabitsPage() {
           }}
         />
       )}
+      {directory && <HabitDialog title="Manage habits" onClose={() => setDirectory(undefined)}>
+        <ul className="mt-3 divide-y divide-outline-variant/30">
+          {directory.map(row => <li key={row.id}>
+            <button type="button" className={`${control} w-full justify-between gap-3 text-left hover:bg-surface-container-low`} onClick={() => {
+              setDirectory(undefined)
+              setDefinition(row)
+            }}>
+              <span className="wrap-anywhere">{row.title}</span>
+              <span className={`shrink-0 text-xs ${muted}`}>{row.start_date > (week?.today ?? '') ? `Starts ${row.start_date}` : row.frequency}</span>
+            </button>
+          </li>)}
+        </ul>
+        <button type="button" className={`${neutralControl} mt-4`} onClick={() => { setDirectory(undefined); setAdding(true) }}>Track an existing task</button>
+      </HabitDialog>}
       {adding && (
         <AddHabitDialog onClose={() => setAdding(false)} onSaved={() => {
           setAdding(false)
@@ -342,7 +392,10 @@ function HabitRows({ habit, onEdit, checklist, dates, today, busy, expanded, onT
     <tbody>
       <tr className={rowRule} data-habit-id={habit.tracked ? habit.template_id : undefined}>
         <th scope="row" className="py-2.5 pr-1 pl-2 text-left font-normal sm:pl-4">
-          <Link data-habit-label to={`${recurringPath}&recurring=${habit.template_id}&status=${habit.status}`} className="block wrap-anywhere font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-accent">{habit.title}</Link>
+          {habit.habit_id
+            ? <button type="button" data-habit-label className="block text-left wrap-anywhere font-semibold enabled:hover:underline"
+                disabled={busy || habit.status === 'ended'} onClick={onEdit}>{habit.title}</button>
+            : <Link data-habit-label to={`${recurringPath}&recurring=${habit.template_id}&status=${habit.status}`} className="block wrap-anywhere font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-accent">{habit.title}</Link>}
           <div className={`mt-0.5 flex flex-wrap items-center gap-x-2 text-xs ${muted}`}>
             <span>{cadence(habit)}</span>
             {habit.tracked && habit.status !== 'ended' && (
@@ -472,9 +525,7 @@ function AddHabitDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
     setSaving(true)
     setError(null)
     try {
-      await api.patchRecurringTemplate(template.id, itemId === undefined
-        ? { track_as_habit: true }
-        : { track_checklist_item_id: itemId })
+      await api.patchRecurringTemplate(template.id, itemId === undefined ? { create_habit: true } : { track_checklist_item_id: itemId })
       onSaved()
     } catch (cause) {
       setError(errorMessage(cause, 'Could not add this habit. Try again.'))
@@ -484,11 +535,11 @@ function AddHabitDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
     }
   }
 
-  const candidates = templates?.filter((template) => !template.track_as_habit || scheduledChecklistItems(template).some((item) => !item.track_as_habit))
+  const candidates = templates?.filter((template) => (!template.habit_id && !template.track_as_habit) || scheduledChecklistItems(template).some((item) => !item.track_as_habit))
 
   return (
     <HabitDialog title="Add habit" onClose={() => { if (!savingRef.current) onClose() }}>
-      <p className={`mt-1 text-sm ${muted}`}>Choose a recurring task or checklist item. Past completions and checks count.</p>
+      <p className={`mt-1 text-sm ${muted}`}>A new habit starts counting now. Checklist items keep their past checks.</p>
       {error && <div role="alert" className="mt-4 text-sm text-error dark:text-error-container">
         {error}
         {!templates && <button type="button" className={`${neutralControl} ml-2`} onClick={() => { setError(null); setRetry((value) => value + 1) }}>Retry</button>}
@@ -499,7 +550,7 @@ function AddHabitDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
           <ul className="mt-4 space-y-3" aria-busy={saving}>
             {candidates.map((template) => (
               <li key={template.id} className="border-t border-outline-variant/25 pt-2 dark:border-dark-outline-variant/50">
-                {template.track_as_habit
+                {template.habit_id || template.track_as_habit
                   ? <p className="px-3 py-2 text-sm font-medium">{template.title}</p>
                   : <button type="button" disabled={saving} className={`${neutralControl} w-full justify-between gap-3 text-left`} aria-label={`Track ${template.title} as a habit`} onClick={() => void add(template)}>{template.title}<Icon name="add" /></button>}
                 {scheduledChecklistItems(template).filter((item) => !item.track_as_habit).map((item) => (
@@ -511,7 +562,7 @@ function AddHabitDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
               </li>
             ))}
           </ul>
-        ) : <p className={`mt-4 text-sm ${muted}`}>{templates?.length ? 'All active recurring tasks and checklist items are tracked.' : 'No active recurring tasks to track.'}</p>
+        ) : <p className={`mt-4 text-sm ${muted}`}>{templates?.length ? 'All active tasks and checklist items are tracked.' : 'No active recurring tasks to track.'}</p>
       )}
       <Link to={recurringPath} className={`${neutralControl} mt-4`}>Recurring tasks</Link>
     </HabitDialog>

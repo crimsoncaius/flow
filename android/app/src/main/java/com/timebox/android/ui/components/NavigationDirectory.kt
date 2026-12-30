@@ -58,7 +58,6 @@ internal val navigationDestinations = listOf(
     NavigationDestination("App Activity", AppRoutes.AppActivity, Icons.Outlined.Apps),
     NavigationDestination("Habits", AppRoutes.Habits, Icons.Outlined.DoneAll),
     NavigationDestination("Workouts", AppRoutes.Workouts, Icons.Outlined.FitnessCenter),
-    NavigationDestination("Recurring Tasks", AppRoutes.Recurring, Icons.Outlined.Repeat),
     NavigationDestination("Time Goals", AppRoutes.TimeGoals, Icons.Outlined.Flag),
     NavigationDestination("Conversation", AppRoutes.Assistant, Icons.Outlined.ChatBubbleOutline),
     NavigationDestination("Change History", AppRoutes.Review, Icons.Outlined.FactCheck),

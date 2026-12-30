@@ -289,6 +289,23 @@ class BattlePlanViewModel internal constructor(
     private val projectDrafts = mutableMapOf<Int?, ProjectNameDraft>()
     private var clockJob: Job? = null
     private var legacyLoadJob: Job? = null
+    private var quotaFollow: QuotaFollow? = null
+
+    private data class QuotaFollow(val parentId: Int, val sessionId: Int, val status: TaskStatus)
+
+    private fun followQuota(task: BattleTask, target: TaskStatus) {
+        task.parentId?.takeIf { task.recurrenceKind == "quota_session" }?.let {
+            quotaFollow = QuotaFollow(it, task.id, target)
+        }
+    }
+
+    private fun quotaLane(rows: List<BattleTask>): TaskStatus? {
+        val follow = quotaFollow ?: return null
+        val parent = rows.find { it.id == follow.parentId } ?: return null
+        if (parent.sessionTasks.none { it.id == follow.sessionId && it.status == follow.status }) return null
+        quotaFollow = null
+        return parent.status.takeIf { it in battlePlanStatuses }
+    }
     private val undoLifecycle = injectedUndoLifecycle ?: UndoLifecycle(viewModelScope)
     val undoNotice: StateFlow<UndoNotice?> get() = undoLifecycle.notice
 
@@ -349,6 +366,7 @@ class BattlePlanViewModel internal constructor(
             }
             val projects = projectsResult.getOrThrow()
             val taskList = tasksResult.getOrThrow()
+            val newLane = if (collection == TaskCollection.Active) quotaLane(taskList.items) else null
             readinessCoordinator.mergeServerTasks(taskList.items)
             preferencesLoaded = true
             _state.update { current ->
@@ -360,7 +378,7 @@ class BattlePlanViewModel internal constructor(
                     taskTypes = typesResult.getOrThrow(),
                     tasks = readinessCoordinator.projectTasks(taskList.items),
                     selectedScope = scope,
-                    selectedStatus = (saved?.status ?: current.selectedStatus)
+                    selectedStatus = (newLane ?: saved?.status ?: current.selectedStatus)
                         .takeIf { it in battlePlanStatuses } ?: TaskStatus.Open,
                     sort = saved?.sort ?: current.sort,
                     display = saved?.display ?: current.display,
@@ -371,6 +389,7 @@ class BattlePlanViewModel internal constructor(
                     timezone = taskList.timezone, serverNow = taskList.serverNow, error = null,
                 )
             }
+            if (newLane != null) persistView()
             anchorClock(taskList.serverNow, taskList.timezone)
         }
     }
@@ -387,6 +406,7 @@ class BattlePlanViewModel internal constructor(
         }
         repository.rememberBattleTaskParents(snapshot.confirmed)
         readinessCoordinator.mergeServerTasks(list.items)
+        val newLane = quotaLane(list.items)
         preferencesLoaded = true
         _state.update { current ->
             val selectedScope = saved?.resolveScope(snapshot.projects) ?: current.selectedScope.takeIf { scope ->
@@ -398,7 +418,7 @@ class BattlePlanViewModel internal constructor(
                 composerDraft = current.composerDraft.resolved(snapshot.ids),
                 composerInitialDraft = current.composerInitialDraft.resolved(snapshot.ids),
                 syncPendingTaskIds = snapshot.pendingTaskIds,
-                selectedScope = selectedScope, selectedStatus = saved?.status ?: current.selectedStatus,
+                selectedScope = selectedScope, selectedStatus = newLane ?: saved?.status ?: current.selectedStatus,
                 sort = saved?.sort ?: current.sort,
                 display = saved?.display ?: current.display,
                 urgencyFilter = saved?.urgency ?: current.urgencyFilter,
@@ -408,6 +428,7 @@ class BattlePlanViewModel internal constructor(
                 timezone = list.timezone, serverNow = list.serverNow,
             )
         }
+        if (newLane != null) persistView()
         anchorClock(list.serverNow, list.timezone)
     }
 
@@ -770,13 +791,17 @@ class BattlePlanViewModel internal constructor(
         if (task.status == TaskStatus.Completed && target != TaskStatus.Open) return
         if (target == TaskStatus.Completed || task.status == TaskStatus.Completed) {
             if (target == TaskStatus.Completed) requestCompletion(task) else setCompletion(task, false)
+        } else if (task.recurrenceKind == "quota_session") {
+            mutate(null, onSuccess = { followQuota(task, target) }) {
+                repository.patchBattleTask(task.id, BattleTaskPatch(status = PatchField.of(target)))
+            }
         } else {
             optimisticReorder(statusMovePlacements(_state.value.tasks, task, target), "Moved to ${target.label}")
         }
     }
 
     fun dropTask(task: BattleTask, target: TaskStatus, targetIndex: Int) {
-        if (target !in battlePlanStatuses) return
+        if (target !in battlePlanStatuses || task.recurrenceKind == "quota_parent") return
         if (task.status == TaskStatus.Completed && target != TaskStatus.Open) return
         if (task.status != target && (target == TaskStatus.Completed || task.status == TaskStatus.Completed)) {
             if (target == TaskStatus.Completed) requestCompletion(task) else setCompletion(task, false)
@@ -811,6 +836,7 @@ class BattlePlanViewModel internal constructor(
             if (completed) {
                 taskCompletion.transition(task.id, task.status, TaskStatus.Completed).fold(
                     onSuccess = {
+                        followQuota(task, TaskStatus.Completed)
                         _state.update { it.copy(saving = false) }
                         load(showSpinner = false)
                     },
@@ -822,6 +848,7 @@ class BattlePlanViewModel internal constructor(
             } else {
                 taskCompletion.transition(task.id, task.status, TaskStatus.Open).fold(
                     onSuccess = {
+                        followQuota(task, TaskStatus.Open)
                         _state.update { state -> state.copy(saving = false) }
                         load(showSpinner = false)
                     },

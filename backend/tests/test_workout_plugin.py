@@ -154,13 +154,14 @@ def test_metrics_and_export(planner):
     assert "Barbell bench press" in csv.text and "Single-arm row" in csv.text
 
 
-def test_opt_in_habit_once_for_finished_or_externally_stopped_workouts(planner):
+@pytest.mark.parametrize("independent", [False, True])
+def test_opt_in_habit_once_for_finished_or_externally_stopped_workouts(planner, independent):
     from app.core.time import today_in_tz
 
     today = today_in_tz(get_settings().app_timezone)
     template = (
         planner.post(
-            "/recurring-templates",
+            "/habits/definitions" if independent else "/recurring-templates",
             json=dict(
                 title="Lift",
                 mode="quota",
@@ -169,7 +170,7 @@ def test_opt_in_habit_once_for_finished_or_externally_stopped_workouts(planner):
                 weekdays=[],
                 quota_count=3,
                 start_date=today.isoformat(),
-                track_as_habit=True,
+                **({} if independent else {"track_as_habit": True}),
             ),
         )
         .raise_for_status()
@@ -184,7 +185,9 @@ def test_opt_in_habit_once_for_finished_or_externally_stopped_workouts(planner):
             .json()["habits"][0]["total"]["done"]
         )
 
-    configure(planner, enabled=True, habit_id=template["id"], habit_minutes=0, habit_time_only=False)
+    key = -template["id"] if independent else template["id"]
+    assert {"id": key, "name": "Lift"} in read(planner)["habits"]
+    configure(planner, enabled=True, habit_id=key, habit_minutes=0, habit_time_only=False)
     one = next(iter(change(planner, "start")["workouts"]))
     change(planner, "finish", workout=one)
     assert count() == 0

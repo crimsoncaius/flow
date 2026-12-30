@@ -32,6 +32,9 @@ class RecurringViewModel(private val repository: TimeboxRepository) : ViewModel(
     private var loadJob: Job? = null
     private var detailJob: Job? = null
 
+    suspend fun activeCadences(): Map<Int, String> = repository.listRecurringTemplates(RecurrenceStatus.Active)
+        .getOrDefault(emptyList()).associate { it.id to it.cadence }
+
     fun load(status: RecurrenceStatus = _state.value.selectedStatus, showSpinner: Boolean = true) {
         loadJob?.cancel()
         _state.update { it.copy(selectedStatus = status, loading = showSpinner, error = null) }

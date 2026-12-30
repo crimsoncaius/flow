@@ -5,6 +5,7 @@ import com.timebox.android.data.TimeboxRepository
 import com.timebox.android.data.remote.*
 import java.lang.reflect.Proxy
 import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -23,7 +24,7 @@ class RoutineSaveTest {
     @Before fun setup() = Dispatchers.setMain(dispatcher)
     @After fun cleanup() = Dispatchers.resetMain()
 
-    @Test fun `new habit is tracked in the create request without changing routine defaults`() = runTest(dispatcher) {
+    @Test fun `Repeating a task draft creates its chosen linked habit in the same request`() = runTest(dispatcher) {
         val creates = mutableListOf<RecurringTemplateCreateDto>()
         val api = Proxy.newProxyInstance(TimeboxApi::class.java.classLoader, arrayOf(TimeboxApi::class.java)) { _, method, args ->
             when (method.name) {
@@ -42,21 +43,23 @@ class RoutineSaveTest {
         } as TimeboxApi
         val model = RecurringEditorViewModel(TimeboxRepository(api))
         try {
-            model.open(null, newHabit = true)
-            assertTrue(model.state.value.creatingHabit)
-            model.dismissNewHabit()
-            assertFalse(model.state.value.creatingHabit)
+            model.open(null, TaskComposerDraft(title = "Meditate", subtasks = listOf("Set a timer")),
+                today = LocalDate.parse("2026-09-21"))
+            val draft = model.state.first { !it.loading }
             assertTrue(creates.isEmpty())
-            model.open(null, newHabit = true)
-            assertTrue(model.state.first { !it.loading }.creatingHabit)
-            model.setTitle("Meditate")
+            model.applyDraft(draft.copy(habitTracking = HabitTracking.New))
             model.save()
             model.state.first { !it.saving }
-            assertFalse(model.state.value.creatingHabit)
-            assertTrue(creates.single().trackAsHabit)
+            val request = creates.single()
+            assertEquals("Meditate", request.title)
+            assertEquals(listOf("Set a timer"), request.checklistTitles)
+            assertEquals("2026-09-21", request.startDate)
+            assertTrue(request.createHabit)
+            assertNull(request.habitId)
+            assertFalse(request.trackAsHabit)
             assertEquals(1, model.state.value.savedTemplateId)
             model.open(null)
-            assertFalse(model.state.first { !it.loading }.trackAsHabit)
+            assertEquals(HabitTracking.Off, model.state.first { !it.loading }.habitTracking)
         } finally { model.viewModelScope.cancel() }
     }
 

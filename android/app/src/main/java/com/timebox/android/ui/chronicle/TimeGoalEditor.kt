@@ -232,7 +232,7 @@ internal fun TimeGoalEditor(original: TimeGoal?, today: LocalDate, timezone: Str
 }
 
 @Composable
-private fun GoalSentenceValue(value: String, tag: String, action: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun GoalSentenceValue(value: String, tag: String, action: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = TimeboxTheme.colors
     Column(Modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled, role = Role.Button, onClick = onClick)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

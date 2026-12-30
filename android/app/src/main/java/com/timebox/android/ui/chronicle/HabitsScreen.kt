@@ -3,6 +3,9 @@ package com.timebox.android.ui.chronicle
 import com.timebox.android.ui.components.CenteredEmptyState
 import com.timebox.android.ui.components.scrollHeaderFade
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.MoreVert
+import com.timebox.android.data.HabitDefinition
+import com.timebox.android.data.apiError
 import com.timebox.android.ui.components.LocalNavigationDockInset
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -138,7 +141,8 @@ internal fun habitTotalUnit(total: HabitTotal): String = when (total.unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRoutine: () -> Unit, onOpenRoutine: (Int) -> Unit) {
+fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onOpenRoutine: (Int) -> Unit) {
+    val onCreateHabit = { viewModel.editHabit() }
     val colors = TimeboxTheme.colors
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(viewModel) {
@@ -147,8 +151,9 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
     }
     var sessionSheet by remember { mutableStateOf<Pair<Int, LocalDate>?>(null) }
     val addSheet = state.choosingExisting
+    var managing by remember { mutableStateOf(false) }
     val weekScroll = rememberScrollState()
-    if (addSheet || sessionSheet != null) com.timebox.android.ui.components.HideNavigate()
+    if (addSheet || sessionSheet != null || state.editor != null || managing) com.timebox.android.ui.components.HideNavigate()
     val week = state.week
     val preferences = rememberPlannerPreferences()
     val collapsed by preferences.collapsedHabitGroups.collectAsState(initial = emptySet())
@@ -164,6 +169,13 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
     }
     checkNotNull(week)
     val currentWeek = currentWeekStart(week)
+    state.editor?.let { HabitEditor(it, week.today, viewModel) }
+    state.undo?.let { undo ->
+        LaunchedEffect(undo) {
+            delay(5_000)
+            viewModel.expireUndo(undo)
+        }
+    }
     val earliest = week.earliestWeekStart
     val canPrev = week.weekStart.isAfter(earliest) && !state.offline
     val canNext = week.weekStart.isBefore(currentWeek) && !state.offline
@@ -195,7 +207,11 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
                 tint = if (canNext) colors.on else colors.onVariant.copy(alpha = 0.4f),
                 diameter = 36.dp, background = colors.low, iconSize = 19.dp,
             )
-
+            RoundIconButton(
+                icon = Icons.Outlined.MoreVert, contentDescription = "Manage habits",
+                onClick = { managing = true }, enabled = !state.offline,
+                tint = colors.onVariant, diameter = 36.dp, background = colors.low, iconSize = 19.dp,
+            )
         }
 
         if (state.loading) {
@@ -245,7 +261,7 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
                         title = "Start your first habit",
                         description = "Choose how often you want to do it and see your progress each week.",
                     ) {
-                        PrimaryButton("Add habit", onCreateRoutine, enabled = !state.offline)
+                        PrimaryButton("Add habit", onCreateHabit, enabled = !state.offline)
                         TextButton(onClick = viewModel::loadCandidates, enabled = !state.offline) {
                             Text("Track an existing task")
                         }
@@ -270,7 +286,9 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
                             habit = habit,
                             open = open,
                             pending = state.pending,
-                            onOpenRoutine = onOpenRoutine,
+                            onOpenRoutine = { seriesId ->
+                                if (habit.habitId != null) viewModel.editHabit(habit.habitId) else onOpenRoutine(seriesId)
+                            },
                             onToggle = onToggle,
                             onTap = { day ->
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -295,6 +313,12 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
                         }
                     }
                 }
+                state.undo?.let { undo ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Habit updated", Modifier.weight(1f), color = colors.onVariant, style = TimeboxTheme.type.bodySmall)
+                        TextButton({ viewModel.undo(undo) }) { Text("Undo") }
+                    }
+                }
                 state.actionError?.let { message ->
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(message, color = colors.error, style = TimeboxTheme.type.bodySmall, modifier = Modifier.weight(1f))
@@ -304,7 +328,7 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
                 if (!currentEmpty) Column {
                     PrimaryButton(
                         text = "Add habit",
-                        onClick = onCreateRoutine,
+                        onClick = onCreateHabit,
                         modifier = Modifier.padding(top = 16.dp),
                         enabled = !state.offline,
                         leading = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp), tint = if (state.offline) colors.disabledContent else colors.onAccent) },
@@ -364,6 +388,11 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
         }
     }
 
+    if (managing) HabitDirectory(
+        viewModel, { managing = false },
+        { id -> managing = false; viewModel.editHabit(id) },
+    )
+
     if (addSheet) {
         ModalBottomSheet(
             onDismissRequest = { viewModel.dismissCandidates() },
@@ -373,7 +402,7 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
                 Text("Track an existing task", style = TimeboxTheme.type.screenTitle, color = colors.on)
                 Spacer(Modifier.height(12.dp))
-                Text("Choose a task that repeats or an item on its checklist. Past completions count.",
+                Text("Choose a recurring task or track one of its checklist items.",
                     style = TimeboxTheme.type.bodySmall, color = colors.onVariant)
                 Spacer(Modifier.height(12.dp))
                 val candidates = state.candidates
@@ -387,25 +416,25 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
                             description = if (state.hasActiveRoutines) "Every active routine and checklist item is already a habit."
                                 else "Create a new habit to start tracking it.",
                         ) {
-                            PrimaryButton("Create habit", { viewModel.dismissCandidates(); onCreateRoutine() }, enabled = !state.offline)
+                            PrimaryButton("Create habit", { viewModel.dismissCandidates(); onCreateHabit() }, enabled = !state.offline)
                         }
                     }
                     else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                         candidates.forEach { candidate ->
                             Row(
                                 Modifier.fillMaxWidth().clip(TimeboxShapes.field)
-                                    .clickable(enabled = !candidate.trackAsHabit) { viewModel.addHabit(candidate.id); viewModel.dismissCandidates() }
+                                    .clickable(enabled = !candidate.trackAsHabit && candidate.habitId == null) { viewModel.editHabitFromTask(candidate) }
                                     .padding(vertical = 12.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(candidate.title, color = colors.on, style = TimeboxTheme.type.body)
                                     Text(
-                                        candidate.cadence + if (candidate.trackAsHabit) " · tracked" else "",
+                                        candidate.cadence + if (candidate.trackAsHabit || candidate.habitId != null) " · tracked" else "",
                                         color = colors.onVariant, style = TimeboxTheme.type.bodySmall,
                                     )
                                 }
-                                if (!candidate.trackAsHabit) {
+                                if (!candidate.trackAsHabit && candidate.habitId == null) {
                                     Icon(Icons.Outlined.Add, contentDescription = "Track ${candidate.title} as a habit", tint = colors.onVariant)
                                 }
                             }
@@ -706,5 +735,44 @@ private fun HabitTotalView(total: HabitTotal, modifier: Modifier) {
             style = TimeboxTheme.type.bodySmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
             color = colors.onVariant, maxLines = 1,
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HabitDirectory(viewModel: HabitsViewModel, dismiss: () -> Unit, edit: (Int) -> Unit) {
+    val colors = TimeboxTheme.colors
+    var result by remember { mutableStateOf<Result<List<HabitDefinition>>?>(null) }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(attempt) { result = viewModel.habitDefinitions() }
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.sheet,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Manage habits", style = TimeboxTheme.type.screenTitle)
+            val response = result
+            when {
+                response == null -> CircularProgressIndicator()
+                response.isFailure -> {
+                    Text(response.exceptionOrNull()!!.apiError.message, color = colors.error)
+                    TextButton({ attempt++ }) { Text("Retry") }
+                }
+                else -> {
+                    val definitions = response.getOrThrow()
+                    if (definitions.isEmpty()) Text("No habits to manage", color = colors.onVariant)
+                    definitions.forEach { habit ->
+                        com.timebox.android.ui.components.SheetRowLink(
+                            habit.title, { edit(habit.id) },
+                            detail = habit.rule.startDate.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)),
+                        )
+                    }
+                }
+            }
+        }
     }
 }

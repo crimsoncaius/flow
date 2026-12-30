@@ -48,14 +48,16 @@ struct RecurringRuleEditor: View {
     @State private var discarding = false
     @State private var dateTarget: DateTarget?
     let planningOnly: Bool
+    let habitSchedule: Bool
     let creating: Bool
     let axis: DayAxis
     @Environment(\.dismiss) private var dismiss
     private let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     private var dirty: Bool { draft != saved }
 
-    init(draft: Binding<RecurringDraft>, creating: Bool, axis: DayAxis, planningOnly: Bool = false) {
+    init(draft: Binding<RecurringDraft>, creating: Bool, axis: DayAxis, planningOnly: Bool = false, habitSchedule: Bool = false) {
         self.planningOnly = planningOnly
+        self.habitSchedule = habitSchedule
         _saved = draft
         _draft = State(initialValue: draft.wrappedValue)
         self.creating = creating
@@ -112,7 +114,7 @@ struct RecurringRuleEditor: View {
 
     @ViewBuilder private var modes: some View {
         if creating {
-            choice("On a schedule", subtitle: "Create tasks on particular dates", selected: !draft.quota) { draft.quota = false }
+            choice("On a schedule", subtitle: habitSchedule ? "Choose specific days" : "Create tasks on particular dates", selected: !draft.quota) { draft.quota = false }
             choice("Flexible quota", subtitle: draft.quotaUnavailableReason ?? "Complete a number of sessions each period",
                    selected: draft.quota) { draft.quota = true }
                 .disabled(draft.quotaUnavailableReason != nil)
@@ -222,7 +224,9 @@ struct RecurringRuleEditor: View {
     }
 
     @ViewBuilder private var dates: some View {
-        dateRow("Starts", value: fullDate(draft.start), identifier: "recurring.startDate") { dateTarget = .start }
+        if !habitSchedule {
+            dateRow("Starts", value: fullDate(draft.start), identifier: "recurring.startDate") { dateTarget = .start }
+        }
         Text("Ends").font(.timeboxBody(13.5, weight: .medium))
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
@@ -237,7 +241,7 @@ struct RecurringRuleEditor: View {
         } else if draft.ending == .count {
             Stepper("Cycles · \(draft.cycles)", value: $draft.cycles, in: 1...10_000)
         }
-        if !draft.quota {
+        if !draft.quota && !habitSchedule {
             Toggle("Keep unfinished occurrences overdue", isOn: $draft.keepOverdue)
         }
     }

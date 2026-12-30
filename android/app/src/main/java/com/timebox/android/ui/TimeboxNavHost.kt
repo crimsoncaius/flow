@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -320,21 +321,8 @@ private fun NavGraphBuilder.chronicleRoute(dependencies: TimeboxNavigationDepend
                             val habitsState by habitsViewModel.state.collectAsState()
                             HabitsScreen(
                                 habitsViewModel, habitsState,
-                                onCreateRoutine = { recurringEditorViewModel.open(null, newHabit = true) },
                                 onOpenRoutine = { navController.navigate(AppRoutes.recurringDetail(it)) },
                             )
-                            val editor by recurringEditorViewModel.state.collectAsState()
-                            if (editor.creatingHabit) {
-                                HideNavigate()
-                                RoutineScreen(
-                                    editor, recurringEditorViewModel, recurringEditorViewModel::dismissNewHabit,
-                                    fromHabits = true,
-                                    onTrackExisting = {
-                                        recurringEditorViewModel.dismissNewHabit()
-                                        habitsViewModel.loadCandidates()
-                                    },
-                                )
-                            }
                         },
                         onOpenDay = { navController.navigate(AppRoutes.day(it)) },
                         onRetry = chronicleViewModel::load,
@@ -360,6 +348,13 @@ private fun NavGraphBuilder.battlePlanRoute(dependencies: TimeboxNavigationDepen
                 val currentOptions by options
                 val notificationsAllowed = currentOptions.notificationsAllowed
                 val onRequestNotificationPermission = currentOptions.onRequestNotificationPermission
+                val recurringIds = battlePlanState.tasks.mapNotNull { it.recurringTemplateId }.toSet()
+                var recurringCadences by remember { mutableStateOf(emptyMap<Int, String>()) }
+                androidx.compose.runtime.LaunchedEffect(recurringIds, entry) {
+                    entry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        if (recurringIds.isNotEmpty()) recurringCadences = recurringViewModel.activeCadences()
+                    }
+                }
                 BattlePlanScreen(
                     state = battlePlanState,
                     onRetry = { battlePlanViewModel.load() },
@@ -403,6 +398,7 @@ private fun NavGraphBuilder.battlePlanRoute(dependencies: TimeboxNavigationDepen
                         changeDraft = battlePlanViewModel::updateComposerDraft,
                         changeReminderEnabled = battlePlanViewModel::setComposerReminderEnabled,
                         createTaskType = battlePlanViewModel::createComposerTaskType,
+                        repeat = { navController.navigate(AppRoutes.RecurringNew) },
                         notificationsAllowed = notificationsAllowed,
                         requestNotificationPermission = onRequestNotificationPermission,
                     ),
@@ -417,6 +413,8 @@ private fun NavGraphBuilder.battlePlanRoute(dependencies: TimeboxNavigationDepen
                         confirmPermanentDelete = battlePlanViewModel::confirmPermanentDelete,
                     ),
                     onOpenRecurring = { navController.navigate(AppRoutes.Recurring) },
+                    recurringCadences = recurringCadences,
+                    onOpenSeries = { navController.navigate(AppRoutes.recurringDetail(it)) },
                     syncNotice = { com.timebox.android.ui.battleplan.BattlePlanSyncNotice() },
                 )
             }

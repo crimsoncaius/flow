@@ -61,6 +61,7 @@ describe('HabitsPage', () => {
     }])
     const writes: string[] = []
     mockApi((path, method) => {
+      if (path === '/habits/definitions') return []
       if (path === '/habits') return week(monday, [])
       if (path === `/habits?week=${priorMonday}`) return history()
       if (path === '/habits/31/days/2026-11-30') {
@@ -189,35 +190,47 @@ describe('HabitsPage', () => {
     expect(await screen.findByText('3/3')).toBeInTheDocument()
   })
 
-  it('creates a tracked quota directly and stops tracking without replacing task fields', async () => {
+  it('creates and archives a standalone quota without writing a task', async () => {
     const writes: unknown[] = []
-    const template = {
-      id: 31, title: 'Run', mode: 'quota', frequency: 'weekly', quota_count: 3, interval: 1,
-      start_date: today, checklist_items: [], track_as_habit: true, description: 'Keep this',
+    const definition = {
+      id: 5, title: 'Run', mode: 'quota', frequency: 'weekly', quota_count: 3, interval: 1,
+      start_date: today, linked_template_id: null,
     }
     mockApi((path, method, body) => {
-      if (path === '/habits') return week(monday, writes.length === 1 ? [{ ...routine, title: 'Run' }] : [])
-      if (path === '/recurring-templates/preview') return { past_cycles: 0, past_tasks: 0 }
-      if (path === '/recurring-templates' || path === '/recurring-templates/31') {
+      if (path === '/habits') return week(monday, writes.length === 1 ? [{ ...routine, title: 'Run', template_id: -5, habit_id: 5 }] : [])
+      if (path === '/recurring-templates?status=active') return []
+      if (path === '/habits/definitions' || path === '/habits/definitions/5') {
         if (method !== 'GET') writes.push(body)
-        return template
+        return definition
       }
       throw new Error(`Unexpected ${method} ${path}`)
     })
     const user = showPage()
     await user.click(await screen.findByRole('button', { name: 'Add habit' }))
     await user.type(screen.getByLabelText('Habit name'), 'Run')
-    await user.click(screen.getByRole('radio', { name: 'Times per period' }))
+    await user.selectOptions(screen.getByLabelText('Repeat'), 'quota')
     await user.click(screen.getByRole('button', { name: 'Create habit' }))
     await user.click(await screen.findByRole('button', { name: 'Edit Run' }))
-    await user.click(await screen.findByRole('checkbox', { name: /Track as habit/ }))
-    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
+    await user.click(await screen.findByRole('button', { name: 'Archive' }))
     await screen.findByText(/No habits this week/)
     expect(writes).toHaveLength(2)
-    expect(writes[0]).toMatchObject({ title: 'Run', track_as_habit: true, mode: 'quota', frequency: 'weekly', quota_count: 3, start_date: today })
-    expect(writes[1]).toEqual({ track_as_habit: false })
-    expect(writes[1]).not.toHaveProperty('description')
-    expect(writes[1]).not.toHaveProperty('checklist_titles')
+    expect(writes[0]).toMatchObject({ title: 'Run', linked_template_id: null, mode: 'quota', frequency: 'weekly', quota_count: 3, start_date: today })
+    expect(writes[0]).not.toHaveProperty('track_as_habit')
+  })
+
+  it('uses the exact undo token for an independent check', async () => {
+    const original = week(priorMonday, [{ ...routine, template_id: -5, habit_id: 5 }])
+    const actions: string[] = []
+    mockApi((path, method) => {
+      if (path === '/habits') return original
+      actions.push(`${method} ${path}`)
+      return path.endsWith('/undo/check') ? original : { ...original, undo_token: 'check' }
+    })
+    const user = showPage()
+    await user.click((await screen.findAllByRole('button', { name: /Morning routine, / }))[0])
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(actions).toEqual([expect.stringMatching(/^POST \/habits\/-5\/days\//), 'POST /habits/-5/undo/check'])
   })
 
   it.each(['name', 'repeat', 'planned'])('only saves the intended Habit change for %s', async action => {
@@ -260,6 +273,7 @@ describe('HabitsPage', () => {
   it('opts in a single checklist item while keeping existing tracked items', async () => {
     const selected: unknown[] = []
     mockApi((path, method, body) => {
+      if (path === '/habits/definitions') return []
       if (path === '/habits') return week(monday, [])
       if (path === '/recurring-templates?status=active') return [{
         id: 31,
@@ -282,9 +296,10 @@ describe('HabitsPage', () => {
     })
 
     const user = showPage()
-    await user.click(await screen.findByRole('button', { name: 'Track an existing task or checklist item' }))
+    await user.click(await screen.findByRole('button', { name: 'Manage habits' }))
+    await user.click(await screen.findByRole('button', { name: 'Track an existing task' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Add habit' }))
-    expect(await dialog.findByRole('button', { name: 'Track Morning routine as a habit' })).toBeInTheDocument()
+    expect(await dialog.findByText('Morning routine')).toBeInTheDocument()
     expect(dialog.queryByText('Swim')).not.toBeInTheDocument()
     expect(dialog.queryByText('Legacy item')).not.toBeInTheDocument()
     expect(dialog.queryByRole('button', { name: /Track Coffee/ })).not.toBeInTheDocument()

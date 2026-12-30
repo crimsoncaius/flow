@@ -1,7 +1,7 @@
 """Normalized snapshots of benchmark domain state, and their differences.
 
 Entities follow the spec's vocabulary: task, subtask, project, task_type, planned_block,
-actual_block, series, checklist_item, habit_tick, goal and setting. Each maps a string
+actual_block, series, checklist_item, habit, habit_tick, goal and setting. Each maps a string
 key to a flat dict of graded fields. Audit timestamps, operation logs and other
 bookkeeping are left out, so a snapshot changes only when domain state does.
 Habit ticks come from the backend's Habits view, which owns their meaning.
@@ -41,6 +41,8 @@ QUERIES = {
                end_date, track_as_habit, task_type_id
         FROM recurring_templates""",
     "checklist_item": "SELECT id, template_id, title, position, track_as_habit FROM recurring_checklist_items",
+    "habit": """SELECT id, title, mode, frequency, interval, weekdays, month_day, quota_count, start_date,
+                end_date, cycle_limit, linked_template_id, archived_at FROM habit_definitions""",
     "goal": "SELECT id, task_type_id, unit, interval, start_date, end_date FROM time_goals",
     "goal_target": "SELECT goal_id, effective_date, minutes FROM time_goal_targets ORDER BY effective_date",
     "setting": "SELECT reporting_timezone FROM activity_state",
@@ -58,6 +60,7 @@ REFERENCES = {
     "actual_block": {"id": "blocks", "task_id": "tasks", "task_type_id": "task_types", "planned_block_id": "blocks"},
     "series": {"id": "series", "task_type_id": "task_types", "habit_checklist_item_ids": "items"},
     "checklist_item": {"id": "items", "template_id": "series"},
+    "habit": {"id": "habits", "linked_template_id": "series"},
     "habit_tick": {"series_id": "series", "item_id": "items"},
     "goal": {"id": "goals", "task_type_id": "task_types"},
 }
@@ -99,7 +102,7 @@ def take(database: str, api_url: str, anchor: Anchor) -> dict[str, dict[str, dic
     targets: dict[int, list[tuple[str, int]]] = {}
     for row in rows["goal_target"]:
         targets.setdefault(row["goal_id"], []).append((plain(row["effective_date"]), row["minutes"]))
-    for entity in ("project", "task_type", "planned_block", "actual_block", "checklist_item"):
+    for entity in ("project", "task_type", "planned_block", "actual_block", "checklist_item", "habit"):
         for row in rows[entity]:
             snap[entity][str(row["id"])] = {k: plain(v) for k, v in row.items() if k != "id"}
     for row in rows["series"]:

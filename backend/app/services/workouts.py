@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.models.activity import ActivityState
 from app.models.battle_plan import RecurringTemplate
+from app.models.habit import HabitDefinition
 from app.schemas.task_type import TaskTypeCreate
 from app.schemas.workouts import AppCommand, Command, Preferences, RecordedSet
 from app.services import activity_service, task_type_service, workout_progress
@@ -47,6 +48,14 @@ def preferences(db, data):
     return prefs
 
 
+def _habit_choices(db):
+    migrated = select(HabitDefinition.id).where(HabitDefinition.migrated_template_id == RecurringTemplate.id).exists()
+    choices = select(-HabitDefinition.id, HabitDefinition.title).where(HabitDefinition.archived_at.is_(None)).union_all(
+        select(RecurringTemplate.id, RecurringTemplate.title).where(RecurringTemplate.track_as_habit.is_(True), ~migrated)
+    )
+    return [dict(id=key, name=name) for key, name in db.execute(choices.order_by("title"))]
+
+
 def configure(db, data, patch):
     before = preferences(db, data)
     changes = patch.model_dump(exclude_unset=True, exclude={"create_type"})
@@ -68,8 +77,7 @@ def configure(db, data, patch):
         )
     prefs.task_type_ids = ids
     if prefs.habit_id is not None and prefs.enabled:
-        habit = db.get(RecurringTemplate, prefs.habit_id)
-        require(habit and habit.track_as_habit, "Select an existing Habit.")
+        require(any(row["id"] == prefs.habit_id for row in _habit_choices(db)), "Select an existing Habit.")
     data["settings"] = prefs.model_dump()
 
 
@@ -88,18 +96,7 @@ def snapshot_with_timeline(db, timezone=None, *, external=False, export=False):
     prefs = preferences(db, data)
     types = task_type_service.list_task_types(db)
     choices = [dict(id=t.id, name=t.name) for t in types if t.name != "unspecified"]
-    habits = (
-        [
-            dict(id=i, name=name)
-            for i, name in db.execute(
-                select(RecurringTemplate.id, RecurringTemplate.title)
-                .where(RecurringTemplate.track_as_habit.is_(True))
-                .order_by(RecurringTemplate.title)
-            )
-        ]
-        if not external
-        else []
-    )
+    habits = [] if external else _habit_choices(db)
     result = dict(
         enabled=prefs.enabled,
         revision=data.get("revision", 0),
@@ -471,8 +468,7 @@ def credit_habit(db, state, ref, timezone):
         return
     data = deepcopy(state.workouts)
     prefs = preferences(db, data)
-    template = db.get(RecurringTemplate, prefs.habit_id)
-    if not template or not template.track_as_habit:
+    if not prefs.habit_id:
         return
     allowed = matching_types(task_type_service.list_task_types(db), prefs.task_type_ids)
     timeline = Timeline(db, allowed, data)

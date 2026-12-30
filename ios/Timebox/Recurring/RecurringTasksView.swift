@@ -397,16 +397,11 @@ struct RecurringEditor: View {
     @State private var problem: String?
     @State private var busy = false
     @State private var creationID = UUID()
+    @State private var habitAssignment: HabitAssignment = .off
+    @State private var pickingHabit = false
     @State private var confirmBackfill = false
     @State private var confirming: String?
     @State private var savedMessage: String?
-
-    private var trackExisting: (() -> Void)?
-
-    init(planner: PlannerStore, trackExisting: @escaping () -> Void) {
-        self.init(planner: planner, habit: true)
-        self.trackExisting = trackExisting
-    }
 
     private let onCreate: (() -> Void)?
 
@@ -426,21 +421,14 @@ struct RecurringEditor: View {
     private var path: String { "recurring-templates" + (id.map { "/\($0)" } ?? "") }
     private var ended: Bool { record["status"] == "ended" }
     private var ready: Bool { id == nil || !record.isNull }
-    private var dirty: Bool { draft != original }
+    private var savedHabit: HabitAssignment {
+        guard let id = record["habit_id"].int else { return .off }
+        return .existing(RecurringLink(id: id, title: record["habit_title"].string ?? "Habit"))
+    }
+    private var dirty: Bool { draft != original || habitAssignment != savedHabit }
     @State private var detailsShown = false
-    @State private var expanded = false
     @FocusState private var titleFocused: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.colorScheme) private var scheme
-    private static let habitHeight = PresentationDetent.height(430)
-    private var allowsCompactHabit: Bool {
-        habit && id == nil && !detailsShown && typeSize <= .xLarge && heightClass != .compact && problem == nil
-    }
-    private var habitDetent: Binding<PresentationDetent> {
-        Binding(get: { allowsCompactHabit && !expanded ? Self.habitHeight : .large },
-                set: { expanded = $0 == .large })
-    }
     private var saveTitle: String? {
         if id == nil { return habit ? "Create habit" : "Create recurring task" }
         return dirty ? "Save" : nil
@@ -466,13 +454,17 @@ struct RecurringEditor: View {
             if let savedMessage { Text(savedMessage).foregroundStyle(Color.actual) }
             if ready {
                 basics
-                if !habit || id != nil { tracking }
-                if habit { habitOptions }
+                if !habit && !ended && record["track_as_habit"] != true { independentHabit }
+                if record["track_as_habit"] == true || !record.scheduledChecklistItems.isEmpty { tracking }
+                if habit {
+                    Text("Name and schedule changes also apply to the recurring task.")
+                        .font(.timeboxBody(12)).foregroundStyle(Color.muted)
+                }
                 if !habit || detailsShown { defaults }
                 if detailsShown || (!habit && id != nil) {
                     details
                     if !ended { previewSection }
-                } else if !allowsCompactHabit || expanded {
+                } else {
                     moreDetails
                 }
                 if let id {
@@ -487,9 +479,12 @@ struct RecurringEditor: View {
                 }
             }
         }
+        .sheet(isPresented: $pickingHabit) {
+            HabitLinkPicker(planner: planner, direction: .habit, rule: draft, allowsNewHabit: true,
+                            selection: habitAssignment) { habitAssignment = $0 }
+        }
         .interactiveDismissDisabled(busy || dirty)
-        .presentationDetents(allowsCompactHabit ? [Self.habitHeight, .large] : [.large], selection: habitDetent)
-        .onChange(of: titleFocused) { _, focused in if focused { expanded = true } }
+        .presentationDetents([.large])
         .task { if id != nil && record.isNull { await load() } }
         .onChange(of: draft.rule(axis)) { _, _ in preview = .null; previewError = nil }
         .alert("Create past occurrences?", isPresented: $confirmBackfill) {
@@ -500,42 +495,36 @@ struct RecurringEditor: View {
         }
         .confirmationDialog(confirmText, isPresented: Binding(get: { confirming != nil },
             set: { if !$0 { confirming = nil } }), titleVisibility: .visible, presenting: confirming) { action in
-            let discarding = action == "discard" || action == "existing"
+            let discarding = action == "discard"
             Button(action == "delete" ? "Delete permanently" : discarding ? "Discard changes" : "\(action.capitalized) series",
                    role: discarding ? nil : .destructive) {
                 if action == "discard" { dismiss() }
-                else if action == "existing" { trackExisting?() }
                 else { Task { await lifecycle(action) } }
             }
         }
     }
 
     private var confirmText: String {
-        if confirming == "discard" || confirming == "existing" { return "Discard unsaved changes?" }
+        if confirming == "discard" { return "Discard unsaved changes?" }
         if confirming == "delete" { return "Permanently delete this series? Generated Tasks and their history will remain." }
         return "End this series? Unchanged Tasks from today onward may be removed. Completed and customized Tasks will remain."
     }
 
-    @ViewBuilder private var habitOptions: some View {
-        let note = Text(id == nil ? "Also shown in Recurring Tasks." : "Name and schedule changes also apply to the recurring task.")
-            .font(.timeboxBody(12)).foregroundStyle(Color.muted)
-        if allowsCompactHabit && !expanded {
-            note.accessibilityAction(named: "More details") { detailsShown = true }
-        } else {
-            note
-        }
-        if id == nil, let trackExisting {
-            Button {
-                if dirty { confirming = "existing" } else { trackExisting() }
-            } label: {
-                Text("Track an existing recurring task")
-                    .font(.timeboxBody(13.5, weight: .medium)).foregroundStyle(Color.muted)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("recurring.trackExisting")
-        }
+    private var independentHabit: some View {
+        Button {
+            titleFocused = false
+            pickingHabit = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "link").foregroundStyle(Color.muted).accessibilityHidden(true)
+                Text("Track as habit")
+                Spacer()
+                Text(habitAssignment.title).foregroundStyle(Color.muted)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.muted).accessibilityHidden(true)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel("Track as habit").accessibilityValue(habitAssignment.title)
+            .accessibilityIdentifier("recurring.habitLink")
     }
 
     private var moreDetails: some View {
@@ -675,17 +664,19 @@ struct RecurringEditor: View {
     private var tracking: some View {
         let items = record.scheduledChecklistItems
         return VStack(alignment: .leading, spacing: 8) {
-            Toggle(isOn: $draft.track) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Track as habit")
-                    Text(!habit ? "Show in Habits" : items.isEmpty ?
-                         "Turning this off keeps the recurring task and its history." :
-                         "Turning this off keeps the task and its history, and stops tracking all checklist items.")
-                        .font(.timeboxBody(12)).foregroundStyle(Color.muted)
+            if record["track_as_habit"] == true {
+                Toggle(isOn: $draft.track) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Track as habit")
+                        Text(items.isEmpty ?
+                             "Turning this off keeps the recurring task and its history." :
+                             "Turning this off keeps the task and its history, and stops tracking all checklist items.")
+                            .font(.timeboxBody(12)).foregroundStyle(Color.muted)
+                    }
                 }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("recurring.track")
             }
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("recurring.track")
             if !items.isEmpty {
                 DisclosureGroup("Checklist Item Habits") {
                     ForEach(items, id: \.id) { item in
@@ -696,10 +687,10 @@ struct RecurringEditor: View {
                     }
                 }
                 .disabled(draft.checklist != original.checklist)
-                Text(draft.checklist != original.checklist ?
-                     "Save the series before choosing individual Checklist Items." :
-                     "Changing the series switch resets all Checklist Item choices.")
-                    .font(.timeboxBody(12)).foregroundStyle(Color.muted)
+                if draft.checklist != original.checklist {
+                    Text("Save the series before choosing individual Checklist Items.")
+                        .font(.timeboxBody(12)).foregroundStyle(Color.muted)
+                }
             }
         }
         .toggleStyle(.switch)
@@ -790,6 +781,7 @@ struct RecurringEditor: View {
         let next = RecurringDraft(row, habit: habit, axis: axis)
         draft = next
         original = next
+        habitAssignment = savedHabit
         preview = .null
         problem = nil
     }
@@ -829,10 +821,13 @@ struct RecurringEditor: View {
                 guard !preview.isNull else { throw DayIssue(previewError ?? "Preview the schedule to confirm past dates.") }
                 if preview["past_cycles"].int ?? 0 > 0 { confirmBackfill = true; return }
             }
-            let payload = id == nil ? draft.create(axis, backfill: backfill, creationID: creationID) : draft.patch(axis, original: original)
+            var payload = id == nil ? draft.create(axis, backfill: backfill, creationID: creationID) : draft.patch(axis, original: original)
+            if habitAssignment != savedHabit { payload = payload.merging(habitAssignment.fields) }
             if id != nil {
                 let current = try await planner.request(.get, path)
-                guard current["updated_at"] == record["updated_at"], current["checklist_items"] == record["checklist_items"] else {
+                guard current["updated_at"] == record["updated_at"],
+                      current["checklist_items"] == record["checklist_items"],
+                      current["habit_id"] == record["habit_id"] else {
                     throw DayIssue("This series changed. Reopen it to review the latest details.")
                 }
             }

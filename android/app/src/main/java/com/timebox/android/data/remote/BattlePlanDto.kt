@@ -265,6 +265,8 @@ data class RecurringTemplateDto(
     val upcoming: List<RecurrenceWindowDto> = emptyList(),
     @SerialName("current_tasks") val currentTasks: List<RecurringTaskLinkDto> = emptyList(),
     val cadence: String,
+    @SerialName("habit_id") val habitId: Int? = null,
+    @SerialName("habit_title") val habitTitle: String? = null,
     @SerialName("next_occurrence") val nextOccurrence: String? = null,
 )
 
@@ -292,6 +294,8 @@ data class RecurringTemplateCreateDto(
     @SerialName("preplanning_mode") val preplanningMode: String? = null,
     @SerialName("preplanning_schedule") val preplanningSchedule: RecurringPreplanningScheduleWriteDto? = null,
     @SerialName("creation_id") val creationId: String? = null,
+    @SerialName("habit_id") val habitId: Int? = null,
+    @SerialName("create_habit") val createHabit: Boolean = false,
 )
 
 @Serializable

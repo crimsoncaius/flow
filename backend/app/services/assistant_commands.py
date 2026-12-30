@@ -20,6 +20,7 @@ from app.models.assistant import AssistantAttempt, AssistantTaskProposal
 from app.models.assistant_change import AssistantChange
 from app.models.assistant_domain import AssistantDomainProposal
 from app.models.battle_plan import RecurrenceOccurrence, Task
+from app.models.habit import HabitTick
 from app.services import assistant_domain_proposals as domain
 from app.services.assistant_changes import transaction
 from app.services.assistant_db import assistant_session
@@ -339,10 +340,15 @@ def _lifecycle(action, conversation_id, run_id, now):
                 or change["before"]["state"] != "open"):
             return None
         # Today's completion carries the confirmation timestamp. Dated ticks use local noon.
-        completed_at = db.scalar(
-            select(Task.completed_at).join(RecurrenceOccurrence, RecurrenceOccurrence.task_id == Task.id)
-            .where(RecurrenceOccurrence.template_id == change["template_id"], RecurrenceOccurrence.cycle_start == day)
-        )
+        if change["template_id"] < 0:
+            completed_at = db.scalar(select(HabitTick.created_at).where(
+                HabitTick.habit_id == -change["template_id"], HabitTick.day == day, HabitTick.removed_at.is_(None),
+            ))
+        else:
+            completed_at = db.scalar(
+                select(Task.completed_at).join(RecurrenceOccurrence, RecurrenceOccurrence.task_id == Task.id)
+                .where(RecurrenceOccurrence.template_id == change["template_id"], RecurrenceOccurrence.cycle_start == day)
+            )
         if completed_at is None or as_utc(completed_at) != as_utc(applied.decided_at):
             return None
         args = domain.ProposeHabitTicksArgs(changes=[{

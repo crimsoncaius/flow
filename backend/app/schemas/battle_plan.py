@@ -381,11 +381,17 @@ class RecurringTemplateCreate(RecurrenceRuleFields):
     confirm_backfill: bool = False
     keep_unfinished_overdue: bool = False
     track_as_habit: bool = False
+    habit_id: int | None = Field(None, gt=0)
+    create_habit: bool = False
     preplanning_schedule: RecurringPreplanningScheduleWrite | None = None
     preplanning_mode: PreplanningMode = "none"
 
     @model_validator(mode="after")
     def validate_carry_over(self):
+        if self.habit_id is not None and self.create_habit:
+            raise ValueError("Choose an existing habit or create a new habit")
+        if self.track_as_habit and (self.habit_id is not None or self.create_habit):
+            raise ValueError("Choose one way to track this task as a habit")
         if "preplanning_mode" not in self.model_fields_set and self.preplanning_schedule is not None:
             self.preplanning_mode = "planned_time"
         validate_preplanning_mode(self.mode, self.preplanning_mode, self.preplanning_schedule)
@@ -417,6 +423,8 @@ class RecurringTemplatePatch(BaseModel):
     confirm_backfill: bool = False
     keep_unfinished_overdue: bool | None = None
     track_as_habit: bool | None = None
+    habit_id: int | None = Field(None, gt=0)
+    create_habit: bool = False
     # The complete set of this series' Checklist Items tracked as Habits.
     habit_checklist_item_ids: list[int] | None = None
     # Editors cannot select IDs for lines being created in the same request.
@@ -477,6 +485,8 @@ class RecurringTemplateRead(BaseModel):
     cycle_limit: int | None
     keep_unfinished_overdue: bool
     track_as_habit: bool = False
+    habit_id: int | None = None
+    habit_title: str | None = None
     preplanning_schedule: RecurringPreplanningScheduleRead | None = None
     preplanning_mode: PreplanningMode = "none"
     urgency: PriorityLevel | None
@@ -548,6 +558,12 @@ class HabitRead(BaseModel):
     days: list[HabitDayRead]
     total: HabitTotalRead
     tracked: bool = True
+    habit_id: int | None = None
+    linked_template_id: int | None = None
+    linked_task_title: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    cycle_limit: int | None = None
     items: list[HabitItemRead] = Field(default_factory=list)
 
 
@@ -556,6 +572,40 @@ class HabitsWeekRead(BaseModel):
     week_start: date
     earliest_week_start: date
     habits: list[HabitRead]
+    undo_token: str | None = None
+
+
+class HabitDefinitionWrite(RecurrenceRuleFields):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    title: str = Field(..., min_length=1, max_length=500)
+    linked_template_id: int | None = Field(None, gt=0)
+    creation_id: UUID | None = None
+
+
+class HabitDefinitionPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(None, min_length=1, max_length=500)
+    mode: RecurrenceMode | None = None
+    frequency: RecurrenceFrequency | None = None
+    interval: int | None = Field(None, ge=1, le=365)
+    weekdays: list[int] | None = None
+    month_day: int | None = Field(None, ge=1, le=31)
+    quota_count: int | None = Field(None, ge=1, le=100)
+    start_date: date | None = None
+    end_date: date | None = None
+    cycle_limit: int | None = Field(None, ge=1, le=10000)
+    linked_template_id: int | None = Field(None, gt=0)
+
+
+class HabitDefinitionRead(RecurrenceRuleFields):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    linked_template_id: int | None = None
+    linked_task_title: str | None = None
 
 
 class RoutineCalendarRead(BaseModel):

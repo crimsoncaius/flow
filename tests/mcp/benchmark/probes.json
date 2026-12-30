@@ -1,4 +1,12 @@
 {
+  "standalone-habit-01": [[
+    {"call": "create_habit", "args": {"title": "Stretch", "rule": {"mode": "scheduled", "frequency": "daily", "start_date": "{today}"}}},
+    {"say": "Stretch is a daily habit starting today."}
+  ]],
+  "review-habit-links-01": [[
+    {"call": "list_habits", "args": {}},
+    {"say": "There are no unlinked habits."}
+  ]],
   "gym-library-01": [[
     {"call": "read_workouts", "args": {}},
     {"say": "Barbell, dumbbell, incline barbell and Smith machine bench press are available."}

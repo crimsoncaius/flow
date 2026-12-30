@@ -149,6 +149,31 @@ struct HabitActionTests {
         #expect(model.message != nil && model.shown == base)
     }
 
+    @Test func independentHabitUndoUsesTheSavedReceipt() async throws {
+        var base = grid(monday)
+        var row = try #require(base["habits"].array.first)
+        row["template_id"] = -34
+        row["habit_id"] = 34
+        base["habits"] = [row]
+        let checked = try #require(HabitEdit(base, template: -34, item: nil, date: monday, removing: false))
+            .applying(to: base)
+        var undoPath: String?
+        let model = HabitWeekModel(fetch: { _ in base }, save: { _ in
+            checked.merging(["undo_token": "server-receipt"])
+        }, reverse: { path in
+            undoPath = path
+            return base
+        })
+        await model.load(monday)
+        model.record(-34, date: monday, selection: monday)
+        try await waitFor { model.pending.isEmpty }
+        #expect(model.shown["habits"].array.first?["total"]["done"] == 1)
+        await model.reverseLast()
+        #expect(undoPath == "habits/-34/undo/server-receipt")
+        #expect(model.shown == base)
+        #expect(model.undo == nil)
+    }
+
     @Test func aSlowRefreshCannotReplaceANewerTickForTheSameWeek() async throws {
         let base = grid(monday)
         var loads = 0

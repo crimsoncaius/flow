@@ -1,3 +1,4 @@
+import { TemplateForm } from './RecurringPage'
 import { useEffect, useRef, useState } from 'react'
 import {
   PRIORITY_LEVELS,
@@ -34,6 +35,7 @@ export function TaskComposer({
   timezone,
   serverNowIso,
   onCreate,
+  onSeriesCreated,
   onCreateTaskTypePath,
 }: {
   status: TaskStatus
@@ -44,9 +46,11 @@ export function TaskComposer({
   fixedProjectId: number | null | undefined
   timezone: string
   serverNowIso: string
+  onSeriesCreated?: () => Promise<void>
   onCreate: (task: BattleTaskWrite) => Promise<void>
   onCreateTaskTypePath: (path: string) => Promise<TaskType>
 }) {
+  const [repeating, setRepeating] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const open = expanded || !!dismissRequest
   const [busy, setBusy] = useState(false)
@@ -266,6 +270,10 @@ export function TaskComposer({
       </div>
 
       <div className="mt-3 flex items-center justify-end gap-1.5">
+        {onSeriesCreated && <button type="button" className="mr-auto inline-flex min-h-9 items-center gap-1 text-xs text-on-surface-variant hover:text-on-surface"
+          disabled={busy} onClick={() => { setOpenPicker(null); setRepeating(true) }}>
+          <span aria-hidden className="material-symbols-outlined text-base">repeat</span>Repeat
+        </button>}
         <button
           type="button"
           aria-label="Cancel"
@@ -290,6 +298,14 @@ export function TaskComposer({
       </div>
     </form>
     ) : null}
+    {repeating && onSeriesCreated && <TemplateForm initialMode="scheduled" template={null} applicationToday={today}
+      taskTypes={taskTypes} onCreateTaskTypePath={onCreateTaskTypePath}
+      draft={{ title, description, urgency, importance, taskTypeId, pendingPath, deadlineDate }}
+      onClose={() => setRepeating(false)} onSaved={async () => {
+        setRepeating(false)
+        reset()
+        await onSeriesCreated()
+      }} />}
     </>
   )
 }

@@ -192,7 +192,7 @@ A Task Occurrence whose recurrence period ended without a Task Completion dated 
 _Avoid_: Deleted occurrence, missed occurrence
 
 **Quota Tracker**:
-A generated progress aggregate for a recurring quota, expressed as completed Session Tasks out of required Session Tasks. Completed Session Tasks may exceed the requirement, and a surplus never carries into the next period. It is derived rather than explicitly completed and does not belong to a Project.
+A generated progress total for a recurring quota. It appears in Active while a Session Task is in progress, in To Do between sessions and in Done once the target is met. Complete individual Session Tasks to change progress. Surplus sessions stay in the same period.
 _Avoid_: Recurring Task Series, Parent Task, completable task
 
 **Session Task**:
@@ -200,7 +200,7 @@ An individually completable unit of work that contributes to a Quota Tracker. It
 _Avoid_: Actual Block, Task Occurrence, work session
 
 **Habit**:
-A Recurring Task Series or a Checklist Item opted into habit tracking. It has no identity or lifecycle of its own. A series Habit counts every Task Completion of its Task Occurrences or Session Tasks; a Checklist Item Habit counts every checked Subtask belonging to it. Both include history from before opting in. Opting a series in opts in its Checklist Items, including ones added later, except those opted out individually; opting it out opts them all out, and opting it back in clears those individual opt-outs. A Checklist Item can be a Habit while its series is not.
+A named practice with its own schedule, dated checks and optional link to one Recurring Task Series. A check completes at most one due Task Occurrence or Session Task, preferring an active session. Completing linked work also counts toward the Habit. Linking preserves each schedule and starts sharing new completions. Unlinking preserves both histories. Archiving a Habit ends its expectations without ending a linked series. A Checklist Item Habit still reflects checks on its corresponding Subtasks.
 _Avoid_: Goal, Streak task, Habit tracker, Sub-habit, Subtask habit
 
 **Time Goal**:
@@ -216,7 +216,7 @@ A previous Time Goal whose expectations have ended, with its historical targets 
 _Avoid_: Paused goal, deleted goal
 
 **Habit Period**:
-The span over which a Habit is judged: one Task Occurrence's recurrence period for a scheduled Habit, or one quota period for a quota Habit. Its outcome is Met, Missed, Open while it has not ended, or Excused while its series is paused or not yet started, or, for a Checklist Item Habit, when that Task Occurrence has no Subtask for the item. A scheduled Habit Period is Met once its Task Occurrence has a Task Completion, whatever that completion's date; a Checklist Item Habit Period is Met once that Task Occurrence's Subtask for the item is checked, whenever it was checked. There is no late outcome.
+One scheduled day or one calendar quota period for a Habit. A scheduled day is Met after one check. A quota period is Met when its recorded sessions reach the target. An unfinished period remains Open until it ends, then becomes Missed. Checklist Item Habits follow their Task Occurrences and are Excused when the Subtask is absent.
 _Avoid_: Streak day, check-in
 
 **Blocked**:
@@ -334,7 +334,7 @@ The view that presents activity by Task Type over a selected preset or custom ti
 _Avoid_: Analytics, Insights, Reports
 
 **Habits**:
-The view that presents completion-based Habits across one Calendar Week at a time, judging activity against their recurrence. A Habit appears only in weeks where its series was active.
+The weekly grid of Habit checks, Checklist Items and progress toward each target. The grid shows periods and past checks. Habit details show any linked recurring task.
 _Avoid_: Habit tracker, Streaks
 
 **Tasks** (formerly Battle Plan):

@@ -356,6 +356,8 @@ export type RecurringPreplanningSchedule = {
 }
 
 export interface RecurringTemplate {
+  habit_id?: number | null
+  habit_title?: string | null
   id: number
   title: string
   description: string
@@ -401,6 +403,8 @@ export type RecurrenceRuleWrite = {
 }
 
 export type RecurringTemplateWrite = RecurrenceRuleWrite & {
+  habit_id?: number | null
+  create_habit?: boolean
   title: string
   description?: string
   task_type_id?: number | null

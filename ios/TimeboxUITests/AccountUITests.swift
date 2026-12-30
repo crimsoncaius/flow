@@ -4,6 +4,50 @@ import XCTest
 final class AccountUITests: XCTestCase {
     private var fixturePort: String { ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_PORT"] ?? "18290" }
 
+    @MainActor func testStandaloneHabitSavesChecksAndUndoes() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_FIXTURE"] == "1")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["TIMEBOX_DEV_PORT"] = fixturePort
+        app.launchEnvironment["TIMEBOX_TEST_RUN"] = UUID().uuidString
+        app.launchArguments = ["-account-ui-tests"]
+        app.launch()
+        func tap(_ key: String) {
+            let button = app.buttons[key].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 8), key)
+            button.tap()
+        }
+        func openHabits() {
+            tap("shortcut.more")
+            tap("more.habits")
+        }
+
+        tap("signin.new")
+        openHabits()
+        tap("habits.add")
+        let title = app.textFields["habits.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["habits.save"].isEnabled)
+        let name = "Stretch " + UUID().uuidString.prefix(6)
+        title.tap()
+        title.typeText(name)
+        tap("habits.save")
+        let dayCells = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND identifier BEGINSWITH %@", name + ", ", "habits/-")
+        )
+        let cell = dayCells.matching(NSPredicate(format: "label ENDSWITH %@", ", open")).firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 8))
+        let identifier = cell.identifier
+        cell.tap()
+        tap("Undo")
+        XCTAssertTrue(cell.waitForExistence(timeout: 8))
+        app.terminate()
+        app.launch()
+        openHabits()
+        XCTAssertTrue(app.buttons[identifier].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons[identifier].label.hasSuffix(", open"))
+    }
+
     @MainActor func testSwipeDayAndReturnToToday() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_FIXTURE"] == "1")
         continueAfterFailure = false
@@ -641,7 +685,7 @@ final class AccountUITests: XCTestCase {
         tap("shortcut.battlePlan")
         XCTAssertTrue(app.buttons["Draft weekly plan"].waitForExistence(timeout: 6))
         tap("battle.projects")
-        tap("Recurring")
+        tap("Recurring Tasks")
         XCTAssertTrue(app.navigationBars["Recurring Tasks"].waitForExistence(timeout: 6))
         tap("Tasks")
         XCTAssertTrue(app.buttons["Draft weekly plan"].waitForExistence(timeout: 6))

@@ -58,7 +58,7 @@ enum class BlockedFilter(val label: String) {
 
 enum class TaskProperty(val label: String) {
     Project("Project"), Planned("Planned date"), Duration("Duration"), Urgency("Urgency"),
-    Importance("Importance"), Type("Task type"), Subtasks("Subtasks"), Recurring("Recurring"),
+    Importance("Importance"), Type("Task type"), Subtasks("Subtasks"), Blocked("Blocked"), Recurring("Recurring"),
     Spent("Time spent"), Deadline("Deadline"),
 }
 
@@ -72,7 +72,7 @@ data class TaskDisplay(
     val properties: Set<TaskProperty> = defaults,
 ) {
     companion object {
-        val defaults = setOf(TaskProperty.Project, TaskProperty.Planned, TaskProperty.Duration)
+        val defaults = setOf(TaskProperty.Project, TaskProperty.Planned, TaskProperty.Duration, TaskProperty.Blocked, TaskProperty.Recurring)
     }
 }
 

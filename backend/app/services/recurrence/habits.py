@@ -1,9 +1,7 @@
 """The Habits view: each Habit's Habit Periods across one Calendar Week.
 
-A Habit is a Recurring Task Series or a Checklist Item with ``track_as_habit`` set.
-Everything shown here is derived from the occurrence ledger, Task Completions and
-checked Subtasks. Ticking a series day records an ordinary Task Completion dated that
-day (ADR 0015); ticking an item day checks that occurrence's Subtask (ADR 0016).
+Independent Habits use definitions and dated ticks (ADR 0042). Legacy series
+and tracked checklist items still derive their rows from occurrence history.
 """
 
 from __future__ import annotations
@@ -31,6 +29,7 @@ from app.models.battle_plan import (
     Task,
     TaskStatus,
 )
+from app.models.habit import HabitDefinition
 from app.schemas.battle_plan import (
     HabitDayRead,
     HabitItemRead,
@@ -39,6 +38,7 @@ from app.schemas.battle_plan import (
     HabitTotalRead,
 )
 from app.services import task_completion_service
+from app.services.recurrence import independent_habits
 from app.services.recurrence.common import Window, _date_in_tz, _json_list
 from app.services.recurrence.helpers import _task_kwargs
 from app.services.recurrence.protection import protect_task_occurrence
@@ -63,7 +63,9 @@ class ReopenedCompletion(BaseModel):
 class HabitMutation(BaseModel):
     """The actual write, including the identity chosen by the Habit rules."""
 
-    task_id: int
+    task_id: int | None = None
+    habit_tick_id: int | None = None
+    undo_token: str | None = None
     completion_token: str | None = None
     extra_session: bool = False
     reopened: ReopenedCompletion | None = None
@@ -95,6 +97,7 @@ class _Habit:
     sessions: dict[int, list[Task]]
     paused_on: dt.date | None
     ended_on: dt.date | None
+    migrated: bool = False
 
     @classmethod
     def load(cls, db: Session, template: RecurringTemplate, through: dt.date, tz: str, today: dt.date) -> _Habit:
@@ -281,7 +284,7 @@ def _scheduled_row(habit: _Habit, days: list[dt.date]) -> tuple[list[HabitDayRea
             continue
         task = habit.root_task(window)
         recordable = (
-            habit.template.track_as_habit and task is not None and task.archived_at is None and day <= today
+            habit.template.track_as_habit and not habit.migrated and task is not None and task.archived_at is None and day <= today
         )
         if _done(task):
             state = "met"
@@ -429,7 +432,7 @@ def _to_read(habit: _Habit, days: list[dt.date], items: list[HabitItemRead]) -> 
         quota_count=template.quota_count,
         days=cells,
         total=total,
-        tracked=template.track_as_habit,
+        tracked=template.track_as_habit and not habit.migrated,
         items=items,
     )
 
@@ -438,6 +441,7 @@ def _week_row(db, template, week_start, tz, today) -> tuple[_Habit, HabitRead] |
     habit = _Habit.load(db, template, week_start + dt.timedelta(days=6), tz, today)
     if not habit.visible_in(week_start):
         return None
+    habit.migrated = independent_habits.migrated_id(db, template.id) is not None
     row = _row(habit, [week_start + dt.timedelta(days=offset) for offset in range(7)])
     return (habit, row) if row is not None else None
 
@@ -445,6 +449,10 @@ def _week_row(db, template, week_start, tz, today) -> tuple[_Habit, HabitRead] |
 def read_for_review(db, template_id, day, settings, *, today) -> tuple[_Habit, HabitRead] | None:
     """Use the same ledger for the reviewed Habit row and the Tasks behind it."""
     synchronize(db, settings, today=today)
+    if template_id < 0:
+        start = _monday(day)
+        dates = [start + dt.timedelta(days=i) for i in range(7)]
+        return independent_habits.read_for_review(db, -template_id, dates, today, settings.app_timezone)
     template = db.get(RecurringTemplate, template_id)
     return _week_row(db, template, _monday(day), settings.app_timezone, today) if template else None
 
@@ -454,10 +462,11 @@ def _tracked_templates(db: Session):
         RecurringChecklistItem.template_id == RecurringTemplate.id,
         RecurringChecklistItem.track_as_habit.is_(True),
     )
+    migrated = exists().where(HabitDefinition.migrated_template_id == RecurringTemplate.id)
     return db.scalars(
         select(RecurringTemplate)
         .options(selectinload(RecurringTemplate.checklist_items))
-        .where(or_(RecurringTemplate.track_as_habit.is_(True), tracked_item))
+        .where(or_(RecurringTemplate.track_as_habit.is_(True) & ~migrated, tracked_item))
         .order_by(RecurringTemplate.position, RecurringTemplate.id)
     ).all()
 
@@ -469,8 +478,10 @@ def calendar_rows(
     first, last = _monday(start), _monday(end)
     weeks = [first + dt.timedelta(days=i) for i in range(0, (last - first).days + 1, 7)]
     dates = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+    yield from independent_habits.calendar_rows(db, dates, today, tz)
     for template in _tracked_templates(db):
         habit = _Habit.load(db, template, last + dt.timedelta(days=6), tz, today)
+        habit.migrated = independent_habits.migrated_id(db, template.id) is not None
         if not any(habit.visible_in(week) for week in weeks):
             continue
         if habit.scheduled or template.frequency == RecurrenceFrequency.daily:
@@ -489,7 +500,7 @@ def calendar_rows(
 
 def _row(habit: _Habit, days: list[dt.date]) -> HabitRead | None:
     items = _item_rows(habit, days)
-    if habit.template.track_as_habit or items:
+    if (habit.template.track_as_habit and not habit.migrated) or items:
         return _to_read(habit, days, items)
     return None
 
@@ -512,8 +523,11 @@ def read_week(
     )
     if first_saved:
         earliest = min(earliest, _monday(first_saved))
+    if first_habit := independent_habits.earliest_start(db):
+        earliest = min(earliest, _monday(first_habit))
     week_start = min(max(_monday(week or today), earliest), current)
-    habits = []
+    dates = [week_start + dt.timedelta(days=i) for i in range(7)]
+    habits = list(independent_habits.rows(db, dates, today, tz))
     for template in templates:
         if row := _week_row(db, template, week_start, tz, today):
             habits.append(row[1])
@@ -605,6 +619,9 @@ def tick(
 
     tz = settings.app_timezone
     today = today or today_in_tz(tz)
+    independent_id = -template_id if template_id < 0 else independent_habits.migrated_id(db, template_id)
+    if independent_id is not None:
+        return independent_habits.tick(db, independent_id, day, settings, today=today, now=now, commit=commit)
     if day == today:
         # A live completion and workout credit both lock Activity State first.
         # Do not create or update it for a rejected tick.
@@ -643,11 +660,15 @@ def untick(
     settings: Settings,
     *,
     today: dt.date | None = None,
+    commit: bool = True,
 ) -> HabitMutation | None:
     """Remove the Habit's record on ``day``: reopen the occurrence, or one session."""
 
     tz = settings.app_timezone
     today = today or today_in_tz(tz)
+    independent_id = -template_id if template_id < 0 else independent_habits.migrated_id(db, template_id)
+    if independent_id is not None:
+        return independent_habits.untick(db, independent_id, day, settings, today=today, commit=commit)
     habit, _, root = _recordable(db, template_id, day, settings, today)
     target = None
     extra = False
@@ -674,7 +695,7 @@ def untick(
             )
             task_completion_service.reopen_task(db, target.id, commit=False)
     # An ended period that is no longer met becomes skipped again.
-    synchronize(db, settings, today=today, template_id=template_id)
+    synchronize(db, settings, today=today, template_id=template_id, commit=commit)
     return change
 
 

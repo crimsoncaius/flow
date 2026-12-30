@@ -23,6 +23,8 @@ PLANNER_TABLES = (
     "days",
     "google_calendar_connection",
     "google_calendar_occurrences",
+    "habit_definitions",
+    "habit_ticks",
     "plan_now_operations",
     "planned_recording_undo",
     "projects",

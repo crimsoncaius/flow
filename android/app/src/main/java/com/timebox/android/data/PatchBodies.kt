@@ -50,6 +50,8 @@ internal fun RecurringTemplatePatch.toJson(): JsonObject = patchBody {
     if (checklistTitles is PatchField.Value && habitChecklistItemIds is PatchField.Value) {
         boolean("inherit_new_item_tracking", PatchField.of(true))
     }
+    int("habit_id", habitId)
+    boolean("create_habit", createHabit)
     int("track_checklist_item_id", trackChecklistItemId)
     string("preplanning_mode", preplanningMode)
     json("preplanning_schedule", preplanningSchedule.map { it.toPatchJson() })

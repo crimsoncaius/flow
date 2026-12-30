@@ -230,6 +230,8 @@ data class RecurringTemplate(
     val preplanningSchedule: RecurringPreplanningSchedule? = null,
     val preplanningMode: String = if (preplanningSchedule == null) "none" else "planned_time",
     val trackAsHabit: Boolean = false,
+    val habitId: Int? = null,
+    val habitTitle: String? = null,
 ) {
     /** Older servers let quotas store items. Keep them out of editors and Habit choices. */
     val scheduledChecklistItems: List<RecurringChecklistItem>
@@ -315,6 +317,8 @@ data class RecurringTemplateCreate(
     val preplanningSchedule: RecurringPreplanningSchedule? = null,
     val preplanningMode: String = if (preplanningSchedule == null) "none" else "planned_time",
     val creationId: String? = null,
+    val habitId: Int? = null,
+    val createHabit: Boolean = false,
 )
 
 data class RecurringTemplatePatch(
@@ -337,6 +341,8 @@ data class RecurringTemplatePatch(
     val trackAsHabit: PatchField<Boolean> = PatchField.Absent,
     /** The complete set of Checklist Items tracked as Habits. */
     val habitChecklistItemIds: PatchField<List<Int>> = PatchField.Absent,
+    val habitId: PatchField<Int> = PatchField.Absent,
+    val createHabit: PatchField<Boolean> = PatchField.Absent,
     val trackChecklistItemId: PatchField<Int> = PatchField.Absent,
     val preplanningSchedule: PatchField<RecurringPreplanningSchedule> = PatchField.Absent,
     val preplanningMode: PatchField<String> = PatchField.Absent,
@@ -457,6 +463,8 @@ internal fun RecurringTemplateDto.toModel() = RecurringTemplate(
     preplanningSchedule = preplanningSchedule?.toModel(),
     preplanningMode = preplanningMode ?: if (preplanningSchedule == null) "none" else "planned_time",
     trackAsHabit = trackAsHabit,
+    habitId = habitId,
+    habitTitle = habitTitle,
 )
 
 data class RoutineCalendarCompletion(val id: Int, val title: String, val date: LocalDate)

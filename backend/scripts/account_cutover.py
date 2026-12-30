@@ -74,7 +74,7 @@ def _snapshot(connection: sa.Connection, now: dt.datetime, *, legacy_049: bool):
     inventory = {}
     for table in PLANNER_TABLES:
         digest = hashlib.sha256()
-        if legacy_049 and table in {"assistant_ambient_turns", "assistant_commands", "assistant_notifications", "assistant_preferences", "assistant_devices"}:
+        if legacy_049 and table in {"assistant_ambient_turns", "assistant_commands", "assistant_notifications", "assistant_preferences", "assistant_devices", "habit_definitions", "habit_ticks"}:
             # New Assistant tables must be empty immediately after migration.
             assert not sa.inspect(connection).has_table(table)
             inventory[table] = 0, digest.digest()
@@ -109,7 +109,7 @@ def rehearse(
         connection.exec_driver_sql("SET LOCAL search_path = public, pg_catalog")
         connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
         connection.exec_driver_sql("SET LOCAL TIME ZONE 'UTC'")
-        if connection.scalars(sa.text("SELECT version_num FROM alembic_version")).all() != ["061_assistant_series"]:
+        if connection.scalars(sa.text("SELECT version_num FROM alembic_version")).all() != ["062_independent_habits"]:
             raise ValueError("Unexpected migration revision")
         inspector = sa.inspect(connection)
         if set(inspector.get_table_names()) != {

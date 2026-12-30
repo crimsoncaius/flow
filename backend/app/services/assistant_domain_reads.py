@@ -166,6 +166,8 @@ def _habits_view(settings, result, read_at: str) -> dict:
             "weekdays": habit.weekdays, "quota_count": habit.quota_count,
             # A series heading tracked Checklist Items without being a Habit has no verdict.
             "tracked": habit.tracked,
+            **({"habit_id": habit.habit_id, "linked_template_id": habit.linked_template_id,
+                "linked_task_title": habit.linked_task_title} if habit.habit_id else {}),
             **({"total": _total(habit.total), "periods": _cells(habit.days)} if habit.tracked else {}),
             "items": [{"item_id": item.item_id, "title": item.title, "total": _total(item.total),
                        "periods": _cells(item.days)} for item in habit.items],

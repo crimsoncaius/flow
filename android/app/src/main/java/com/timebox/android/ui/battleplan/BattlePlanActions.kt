@@ -67,6 +67,7 @@ internal data class BattlePlanComposerActions(
     val changeDraft: (TaskComposerDraft) -> Unit = {},
     val changeReminderEnabled: (Boolean) -> Unit = {},
     val createTaskType: (String) -> Unit = {},
+    val repeat: (() -> Unit)? = null,
     val notificationsAllowed: Boolean = true,
     val requestNotificationPermission: () -> Unit = {},
 )
