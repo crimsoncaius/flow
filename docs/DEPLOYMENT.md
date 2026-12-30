@@ -54,6 +54,8 @@ The [job](../backend/app/release_schema.py) serializes transactional upgrades an
 
 For new tables, include the required ownership rules, explicit grants and account policies in the migration. Cross-account backfills, extensions, sync functions and nontransactional changes may need a separate administrative procedure. Use an administrator for full backups. Provision the owner and runtime roles before restoring a dump with ownership and grants.
 
+For the `061` to `062` Habit upgrade, run `TIMEBOX_RELEASE_POSTGRES=1 uv run --extra dev python -m pytest tests/test_habit_release_postgres.py` from `backend/` with local PostgreSQL 15+ binaries. Set `PG_BIN` to their directory if needed. This test creates an isolated database, reproduces the release role and account policies, interrupts the history copy to verify rollback, then checks the upgrade and a second run.
+
 Verify the job log says `Account schema verified` for the intended revision, then check the matching API deployment and [production readiness](https://api-production-db7f.up.railway.app/ready). A healthy older deployment alone does not verify the new release.
 
 ## CORS configuration

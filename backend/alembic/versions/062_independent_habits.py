@@ -23,6 +23,18 @@ def _owner(scoped):
     )]
 
 
+def _reference(scoped, table, column, target, action):
+    # Declare keys on the empty table. Adding them later asks PostgreSQL to scan
+    # the protected parent tables as the migration role to validate existing rows.
+    prefix = ["account_id"] if scoped else []
+    if scoped and action == "SET NULL":
+        action = f"SET NULL ({column})"
+    return sa.ForeignKeyConstraint(
+        [*prefix, column], [f"{target}.{key}" for key in [*prefix, "id"]],
+        name=f"fk_{table}_{column}", ondelete=action,
+    )
+
+
 def upgrade():
     db = op.get_bind()
     scoped = db.dialect.name == "postgresql" and any(
@@ -48,6 +60,8 @@ def upgrade():
         sa.Column("archived_at", sa.DateTime(timezone=True)),
         sa.Column("creation_id", sa.String(36)),
         sa.Column("creation_digest", sa.String(64)),
+        _reference(scoped, "habit_definitions", "linked_template_id", "recurring_templates", "SET NULL"),
+        _reference(scoped, "habit_definitions", "migrated_template_id", "recurring_templates", "SET NULL"),
         sqlite_autoincrement=True,
     )
     op.create_table(
@@ -62,6 +76,8 @@ def upgrade():
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("undo_token", sa.String(36)),
         sa.Column("reopened_task", sa.JSON()),
+        _reference(scoped, "habit_ticks", "habit_id", "habit_definitions", "CASCADE"),
+        _reference(scoped, "habit_ticks", "task_id", "tasks", "SET NULL"),
         sqlite_autoincrement=True,
     )
     prefix = ["account_id"] if scoped else []
@@ -73,22 +89,6 @@ def upgrade():
         "ix_habit_ticks_active_task", "habit_ticks", [*prefix, "task_id"], unique=True,
         sqlite_where=sa.text("removed_at IS NULL"), postgresql_where=sa.text("removed_at IS NULL"),
     )
-    for table, col, target, action in (
-        ("habit_definitions", "linked_template_id", "recurring_templates", "SET NULL"),
-        ("habit_definitions", "migrated_template_id", "recurring_templates", "SET NULL"),
-        ("habit_ticks", "habit_id", "habit_definitions", "CASCADE"),
-        ("habit_ticks", "task_id", "tasks", "SET NULL"),
-    ):
-        name = f"fk_{table}_{col}"
-        if scoped:
-            delete = f"SET NULL ({col})" if action == "SET NULL" else action
-            op.execute(f"ALTER TABLE {table} ADD CONSTRAINT {name} FOREIGN KEY (account_id, {col}) "
-                       f"REFERENCES {target} (account_id, id) ON DELETE {delete}")
-        else:
-            with op.batch_alter_table(table) as batch:
-                batch.create_foreign_key(name, target, [col], ["id"], ondelete=action)
-
-    _copy_history(db, scoped)
     if scoped:
         for table in ("habit_definitions", "habit_ticks"):
             op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
@@ -97,6 +97,30 @@ def upgrade():
                        f"WITH CHECK (account_id = {ACCOUNT})")
             op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {table} TO planner")
             op.execute(f"GRANT USAGE, SELECT ON SEQUENCE {table}_id_seq TO planner")
+
+    _copy_history(db, scoped)
+
+
+def _tracked_series(db, templates, scoped):
+    source = sa.select(templates).where(templates.c.track_as_habit.is_(True))
+    if not scoped:
+        yield from db.execute(source).mappings()
+        return
+
+    # The release guard sets row_security=off so an unscoped read fails.
+    # Enumerate the control table first, then use normal planner policies for
+    # both reads and writes while copying each account's history.
+    accounts = db.scalars(sa.text("SELECT id FROM accounts")).all()
+    rls, owner = db.execute(sa.text(
+        "SELECT current_setting('row_security'), current_setting('timebox.account_id', true)"
+    )).one()
+    db.execute(sa.text("SET LOCAL row_security = on"))
+    for account_id in accounts:
+        db.execute(sa.text("SELECT set_config('timebox.account_id', :owner, true)"), {"owner": str(account_id)})
+        yield from db.execute(source.where(templates.c.account_id == account_id)).mappings()
+    db.execute(sa.text(
+        "SELECT set_config('timebox.account_id', :owner, true), set_config('row_security', :rls, true)"
+    ), {"owner": owner or "", "rls": rls})
 
 
 def _copy_history(db, scoped):
@@ -110,11 +134,8 @@ def _copy_history(db, scoped):
     from app.core.config import get_settings
 
     default_zone = get_settings().app_timezone
-    for series in db.execute(sa.select(templates).where(templates.c.track_as_habit.is_(True))).mappings():
+    for series in _tracked_series(db, templates, scoped):
         owner = {"account_id": series["account_id"]} if scoped else {}
-        if scoped:
-            db.execute(sa.text("SELECT set_config('timebox.account_id', :owner, true)"),
-                       {"owner": str(owner["account_id"])})
         zone_query = sa.select(activity.c.reporting_timezone)
         task_join = tasks.outerjoin(occurrences, occurrences.c.task_id == tasks.c.id)
         if scoped:
@@ -163,8 +184,6 @@ def _copy_history(db, scoped):
                 token_query = token_query.where(operations.c.account_id == series["account_id"])
             db.execute(ticks.insert().values(**owner, habit_id=habit_id, task_id=task["id"], day=day,
                                              created_at=completed, completion_token=db.scalar(token_query)))
-    if scoped:
-        db.execute(sa.text("SELECT set_config('timebox.account_id', '', true)"))
 
 
 def downgrade():
