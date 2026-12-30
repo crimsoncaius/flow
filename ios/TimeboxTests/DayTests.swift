@@ -4,6 +4,20 @@ import UIKit
 @testable import Timebox
 
 struct DayTests {
+    @MainActor @Test func conversationFadeClearsAtLatestReplyAndDuringOverscroll() {
+        #expect(ScrollHeaderFade.footerAlpha(contentHeight: 500, visibleEnd: 450) == 1)
+        #expect(ScrollHeaderFade.footerAlpha(contentHeight: 500, visibleEnd: 488) == 0.5)
+        #expect(ScrollHeaderFade.footerAlpha(contentHeight: 500, visibleEnd: 500) == 0)
+        #expect(ScrollHeaderFade.footerAlpha(contentHeight: 500, visibleEnd: 510) == 0)
+    }
+
+    @MainActor @Test func headerFadeTracksScrollAndClearsDuringPullToRefresh() {
+        #expect(ScrollHeaderFade.alpha(offset: -10) == 0)
+        #expect(ScrollHeaderFade.alpha(offset: 0) == 0)
+        #expect(ScrollHeaderFade.alpha(offset: 12) == 0.5)
+        #expect(ScrollHeaderFade.alpha(offset: 48) == 1)
+    }
+
     @Test func trackingWaitsForImpactAndThenFadesIn() {
         #expect(TrackingReveal.opacity(elapsed: 0.89) == 0)
         #expect(TrackingReveal.opacity(elapsed: 0.9) == 0)

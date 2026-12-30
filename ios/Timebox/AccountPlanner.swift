@@ -150,6 +150,8 @@ struct AccountPlanner: View {
                 }
             }
             .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .background { ScrollEdgeGradient(bottom: true).ignoresSafeArea(edges: .bottom) }
         }
     }
 

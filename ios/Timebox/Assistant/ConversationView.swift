@@ -79,6 +79,7 @@ struct ConversationView: View {
                         Color.clear.frame(height: 1).id("end")
                     }.padding()
                 }
+                .modifier(ScrollHeaderFade(fadeBottom: true))
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     geometry.contentSize.height - geometry.visibleRect.maxY < 60

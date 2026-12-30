@@ -464,6 +464,7 @@ struct BattlePlanView: View {
             }
         }
         .listStyle(.plain)
+        .modifier(ScrollHeaderFade())
         .listRowSpacing(10)
         .contentMargins(.top, 8, for: .scrollContent)
         .contentMargins(.bottom, 96, for: .scrollContent)

@@ -29,6 +29,8 @@ struct PlannerShell: View {
                     ShortcutBar(selection: $selection, pinned: layout.wrappedValue.pinned) {
                         showingMore = true
                     }
+                    .frame(maxWidth: .infinity)
+                    .background { ScrollEdgeGradient(bottom: true).ignoresSafeArea(edges: .bottom) }
                 }
         }
         .tint(.planned)
