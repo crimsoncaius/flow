@@ -250,7 +250,7 @@ fun DayScreen(
             onReopenTask = onReopenSelectedTask,
             onOpenLinkedTask = onOpenLinkedTask,
             allowComplete = !state.isPlanningMode,
-            onChangeTimes = { _, start, end -> onPlannedTimesInput(start, end) },
+            onChangeTimes = onPlannedTimesInput,
             onSave = onSavePlanned,
             onOpenGoogleSettings = onOpenGoogleSettings,
             onGoogleMoveChanged = onGoogleMoveChanged,

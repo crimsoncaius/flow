@@ -27,6 +27,7 @@ struct PlannerDayView: View {
             switch self {
             case .display: [.height(520), .large]
             case .appHour: [.medium, .large]
+            case .editor(nil, _): [.height(516), .large]
             case .calendar, .tasks, .editor: [.large]
             }
         }

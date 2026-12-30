@@ -27,7 +27,21 @@ final class DayLayoutUITests: XCTestCase {
         let confirm = app.buttons["timePicker.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["PLANNED · END"].waitForExistence(timeout: 5))
+        func checkWheels() {
+            let hour = app.descendants(matching: .any)["timePicker.hour"]
+            let minute = app.descendants(matching: .any)["timePicker.minute"]
+            let display = app.staticTexts["timePicker.value"].label
+            XCTAssertEqual(hour.value as? String, String(display.prefix(2)))
+            XCTAssertEqual(minute.value as? String, String(display.suffix(2)))
+            XCTAssertEqual(confirm.label, "Set " + display)
+        }
+        checkWheels()
+        app.buttons["45m"].tap()
+        checkWheels()
+        app.buttons["15 minute step"].tap()
+        checkWheels()
         app.buttons["30m"].tap()
+        checkWheels()
         let chosen = app.staticTexts["timePicker.value"].label
         XCTAssertEqual(confirm.label, "Set \(chosen)")
         confirm.tap()
@@ -161,9 +175,9 @@ final class DayLayoutUITests: XCTestCase {
         XCTAssertFalse(editor.buttons["Start tracking"].exists)
         XCTAssertFalse(editor.buttons["Switch to this block"].exists)
         tap("day.start")
-        let minute = app.pickerWheels.element(boundBy: 1)
+        let minute = app.descendants(matching: .any)["timePicker.minute"]
         XCTAssertTrue(minute.waitForExistence(timeout: 5))
-        minute.adjust(toPickerWheelValue: "05")
+        minute.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
         tap("timePicker.confirm")
         XCTAssertTrue(app.buttons["timePicker.confirm"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["day.saveBlock"].isEnabled)

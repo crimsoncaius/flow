@@ -624,8 +624,12 @@ class DayViewModel(
 
     fun onTypeQueryChange(value: String) = _state.update { it.copy(typeQuery = value) }
 
-    /** Planned sheet time fields; nothing is sent until [saveSelected]. */
+    /** Planned sheet time fields; nothing is sent until Create or Save. */
     fun onTimesInput(startMinute: Int, endMinute: Int) = _state.update { state ->
+        state.draft?.takeIf { it.lane == Lane.Planned }?.let { draft ->
+            val changed = startMinute != draft.startMinute || endMinute != draft.endMinute
+            return@update state.copy(startInput = startMinute.takeIf { changed }, endInput = endMinute.takeIf { changed })
+        }
         val block = state.selectedBlock ?: return@update state
         state.copy(
             startInput = startMinute.takeIf { it != block.startMinute || endMinute != block.endMinute },
@@ -776,6 +780,8 @@ class DayViewModel(
                         state.copy(
                             saving = false,
                             draft = if (stillOpen) null else state.draft,
+                            startInput = if (stillOpen) null else state.startInput,
+                            endInput = if (stillOpen) null else state.endInput,
                             nameInput = if (stillOpen) "" else state.nameInput,
                             noteInput = if (stillOpen) "" else state.noteInput,
                             typeQuery = if (stillOpen) "" else state.typeQuery,
@@ -825,8 +831,8 @@ class DayViewModel(
         if (draft.lane != Lane.Planned || draft.taskId != null) return
         createBlock(
             draft.lane,
-            draft.startMinute,
-            draft.endMinute,
+            current.sheetStart,
+            current.sheetEnd,
             draft.taskTypeId,
             current.nameInput,
             current.noteInput,

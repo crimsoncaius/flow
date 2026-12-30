@@ -90,7 +90,7 @@ fun BlockSheet(
     onReopenTask: () -> Unit,
     onOpenLinkedTask: (Int) -> Unit,
     allowComplete: Boolean = true,
-    onChangeTimes: (Int, Int, Int) -> Unit = { _, _, _ -> },
+    onChangeTimes: (Int, Int) -> Unit = { _, _ -> },
     onRecordPlanned: () -> Unit = {},
     onOpenActual: (Int) -> Unit = {},
     onUndoRecording: () -> Unit = {},
@@ -105,16 +105,16 @@ fun BlockSheet(
     val colors = TimeboxTheme.colors
     val isDraft = state.draft != null
     val block = state.selectedBlock
-    val label = state.sheetDay?.let { plannedLabel(it, block, state.sheetStart, state.sheetEnd) }
+    val label = state.sheetDay?.takeIf { state.sheetEnd > state.sheetStart }?.let { plannedLabel(it, block, state.sheetStart, state.sheetEnd) }
         ?.takeIf { it.explanation != null }
     val range = label?.range ?: "${hhmm(state.sheetStart)} – ${hhmm(state.sheetEnd)}"
-    val timesError = block?.let { plannedTimesError(it, state.sheetDay, state.sheetStart, state.sheetEnd) }
+    val timesError = plannedTimesError(block, state.sheetDay, state.sheetStart, state.sheetEnd)
     var deleting by remember(state.selected) { mutableStateOf(false) }
 
     TimeboxSheet(
         lane = Lane.Planned,
         kicker = sheetKicker(if (isDraft) "Planned block · New" else "Planned block", state.sheetDate, state.date),
-        title = range,
+        title = if (isDraft) null else range,
         compactHeader = block?.googleCalendar != null,
         meta = elapsedDuration((label?.minutes ?: (state.sheetEnd - state.sheetStart)).toLong().coerceAtLeast(0)),
         onDismiss = onDismiss,
@@ -129,6 +129,7 @@ fun BlockSheet(
             else -> SheetSecondary.DeleteBlock { deleting = true }
         },
         primary = when {
+            isDraft && timesError != null -> SheetPrimary.Disabled("Fix the times to save")
             isDraft -> if (state.saving) SheetPrimary.Disabled("Creating…") else SheetPrimary.Action("Create", onCreateDraft)
             state.saving -> SheetPrimary.Disabled("Saving…")
             timesError != null -> SheetPrimary.Disabled("Fix the times to save")
@@ -140,19 +141,19 @@ fun BlockSheet(
             GoogleEventSummary(block.task?.title ?: block.name, block.googleCalendar.url)
         }
         label?.explanation?.let { SheetHelp(it) }
+        if (block?.googleCalendar == null) {
+            PlannedTimeFields(
+                state.sheetStart, state.sheetEnd, label, state.sheetDate,
+                ZoneId.of(state.sheetDay?.timezone ?: "UTC"), enabled = !state.saving,
+                onChange = onChangeTimes,
+            )
+        }
+        timesError?.let { SheetHelp(it, color = colors.error) }
         if (block != null) {
-            if (block.googleCalendar == null) {
-                PlannedTimeFields(
-                    state.sheetStart, state.sheetEnd, label, state.sheetDate,
-                    ZoneId.of(state.sheetDay?.timezone ?: "UTC"), enabled = !state.saving,
-                ) { start, end ->
-                    onChangeTimes(block.id, start, end)
-                }
-            } else {
+            if (block.googleCalendar != null) {
                 GoogleEventMove(block, ZoneId.of(state.sheetDay?.timezone ?: "UTC"), !state.saving && allowComplete,
                     onOpenGoogleSettings, onGoogleMoveChanged)
             }
-            timesError?.let { SheetHelp(it, color = colors.error) }
             val now = produceState(Instant.now()) {
                 while (true) { kotlinx.coroutines.delay(1000); value = Instant.now() }
             }.value
@@ -182,7 +183,7 @@ fun BlockSheet(
                 LinkedTaskRow(task.title, "Linked to this block", onOpen = { onOpenLinkedTask(task.id) })
             }
         } else if (block?.taskId == null) SheetTextField(
-            state.nameInput, onNameChange, "Name", optional = true, placeholder = "Add a name",
+            state.nameInput, onNameChange, "Name", placeholder = "Add a name",
             fieldModifier = Modifier.testTag("block-name-input"),
         )
         val linkedId = block?.taskId ?: state.draft?.taskId
@@ -210,7 +211,7 @@ fun BlockSheet(
             onChoose = onChooseType,
             onCreate = onCreateType,
         )
-        SheetTextField(state.noteInput, onNoteChange, "Note", optional = true, placeholder = "Add a note", singleLine = false, minLines = 3, maxLines = 4)
+        BlockNoteField(state.noteInput, onNoteChange, enabled = !state.saving, lines = 3)
         block?.task?.let { task ->
             Row(
                 Modifier.fillMaxWidth().clip(TimeboxShapes.card).background(colors.low)
@@ -272,10 +273,10 @@ private fun GoogleEventSummary(name: String?, url: String?) {
 }
 
 /** Why the Planned sheet's typed times cannot be saved, or null when they can. */
-internal fun plannedTimesError(block: TimeBlock, day: Day?, start: Int, end: Int): String? = when {
+internal fun plannedTimesError(block: TimeBlock?, day: Day?, start: Int, end: Int): String? = when {
     end <= start -> "End must be after start."
     day != null && (start < day.visibleStart || end > day.visibleEnd) -> "Choose times within this day."
-    day?.lane(block.lane)?.any { it.id != block.id && start < it.endMinute && end > it.startMinute } == true ->
+    day?.lane(block?.lane ?: Lane.Planned)?.any { it.id != block?.id && start < it.endMinute && end > it.startMinute } == true ->
         "This time overlaps another block."
     else -> null
 }

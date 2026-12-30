@@ -348,6 +348,10 @@ final class AccountUITests: XCTestCase {
         XCTAssertFalse(chooseTask.exists)
         tap("tracking.extras")
         XCTAssertTrue(chooseTask.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["optional"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["tracking.note"].exists)
+        tap("tracking.note.add")
+        XCTAssertTrue(app.descendants(matching: .any)["tracking.note"].waitForExistence(timeout: 5))
         tap("tracking.extras")
         XCTAssertTrue(chooseTask.waitForNonExistence(timeout: 5))
         name.tap()
@@ -693,9 +697,9 @@ final class AccountUITests: XCTestCase {
         planned.tap()
         for field in ["day.start", "day.end"] {
             tap(field)
-            let minute = app.pickerWheels.element(boundBy: 1)
+            let minute = app.descendants(matching: .any)["timePicker.minute"]
             XCTAssertTrue(minute.waitForExistence(timeout: 5))
-            minute.adjust(toPickerWheelValue: "05")
+            minute.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
             tap("timePicker.confirm")
             XCTAssertTrue(app.buttons["timePicker.confirm"].waitForNonExistence(timeout: 5))
         }

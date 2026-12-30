@@ -56,7 +56,7 @@ Never use `gpt-6.3-astra` for tests or benchmarks unless the user explicitly req
 ## Review and merge
 
 1. After a fix, launch or relaunch each affected application from the updated working tree. Confirm the running instance reflects the change and leave it ready for review. Use [local launch instructions](README.md#run-locally) for web and API and T3 device tools for [Android](docs/agents/t3-devices.md) and [iPhone](ios/README.md#verification).
-2. Leave changes on their branch. Report the review URL or device serial, checks run and any gaps. Create a PR, including a draft, only on explicit request. Wait for explicit instructions to merge into `master`. An implementation or merge request alone never authorizes creating a PR.
+2. Leave changes on their branch. Report the review URL or device details, checks run and any gaps. Whenever reporting a running review emulator or simulator, lead with its exact T3 Devices menu name (including all suffixes), then give the host, OS version and Android serial or iOS simulator UUID. Follow the [device handoff guidance](docs/agents/t3-devices.md#lifecycle). Create a PR, including a draft, only on explicit request. Wait for explicit instructions to merge into `master`. An implementation or merge request alone never authorizes creating a PR.
 3. When the user finishes reviewing or the requested merge succeeds, [stop review emulators and simulators and confirm shutdown](docs/agents/t3-devices.md#lifecycle) before removing the worktree. Only stop devices this chat opened. For a helper reservation, follow the helper's release instructions.
 
 ## Production configuration reminders

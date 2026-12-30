@@ -107,7 +107,7 @@ sealed interface SheetSecondary {
 fun TimeboxSheet(
     lane: Lane,
     kicker: String,
-    title: String,
+    title: String?,
     onDismiss: () -> Unit,
     primary: SheetPrimary,
     modifier: Modifier = Modifier,
@@ -525,7 +525,7 @@ fun SheetSegmented(options: List<String>, selectedIndex: Int?, onSelect: (Int) -
 }
 
 @Composable
-private fun SheetHeader(lane: Lane, kicker: String, title: String, subtitle: String?, meta: String?, live: Boolean, compact: Boolean) {
+private fun SheetHeader(lane: Lane, kicker: String, title: String?, subtitle: String?, meta: String?, live: Boolean, compact: Boolean) {
     val colors = TimeboxTheme.colors
     Row(
         Modifier.fillMaxWidth().padding(horizontal = SheetGutter).padding(top = 4.dp, bottom = if (compact) 4.dp else 16.dp),
@@ -534,18 +534,18 @@ private fun SheetHeader(lane: Lane, kicker: String, title: String, subtitle: Str
     ) {
         Column(Modifier.weight(1f)) {
             SheetKicker(kicker, lane, live = live)
-            if (compact) {
+            if (title != null && compact) {
                 Text(title, Modifier.padding(top = 16.dp), style = SheetTitleStyle.copy(
                     fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal,
                 ), color = colors.onVariant)
-            } else {
+            } else if (title != null) {
                 Text(title, Modifier.padding(top = 4.dp).semantics { heading() }, style = SheetTitleStyle, color = colors.on)
             }
             subtitle?.let { Text(it, Modifier.padding(top = 4.dp), style = TimeboxTheme.type.bodySmall, color = colors.onVariant) }
         }
         meta?.let {
             val style = if (compact) TimeboxTheme.type.bodySmall else TimeboxTheme.type.label
-            Text(it, Modifier.padding(bottom = if (compact) 2.dp else 5.dp),
+            Text(it, Modifier.padding(bottom = if (title == null) 0.dp else if (compact) 2.dp else 5.dp),
                 style = style.merge(Tabular), color = colors.onVariant, maxLines = 1)
         }
     }

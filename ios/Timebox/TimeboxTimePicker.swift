@@ -24,6 +24,7 @@ struct TimeboxTimePicker<Accessory: View>: View {
     let onCancel: () -> Void
     let onConfirm: () -> Void
     let accessory: Accessory
+    @ScaledMetric(relativeTo: .title) private var rowHeight: CGFloat = 40
     @State private var chosenStep: Int?
     @State private var contentHeight: CGFloat?
 
@@ -55,11 +56,11 @@ struct TimeboxTimePicker<Accessory: View>: View {
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     if !chips.isEmpty { chipRow.padding(.top, 14) }
-                    wheels.padding(.top, 10)
-                    stepRow.padding(.top, 10)
+                    wheels.padding(.top, 14)
+                    stepRow.padding(.top, 12)
                     accessory.padding(.top, 8)
                 }
-                .padding(.horizontal, 22).padding(.top, 22).padding(.bottom, 12)
+                .padding(.horizontal, 22).padding(.top, 26).padding(.bottom, 12)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -104,23 +105,21 @@ struct TimeboxTimePicker<Accessory: View>: View {
     }
 
     private var chipRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(chips) { chip in
-                    let on = chip.minute == minute % 1440
-                    Button {
-                        chip.choose()
-                        if minute % step != 0 { chosenStep = 1 }
-                    } label: {
-                        Text(chip.label).font(.timeboxBody(12, weight: .medium)).monospacedDigit()
-                            .foregroundStyle(on ? Color.planned : Color.ink)
-                            .padding(.horizontal, 12).frame(minHeight: 40)
-                            .background(Capsule().fill(on ? Color.planTint : Color.clear))
-                            .overlay(Capsule().strokeBorder(on ? Color.planBorder : Color.outlineVariant))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
+        TaskMetadataFlow(gap: 6) {
+            ForEach(chips) { chip in
+                let on = chip.minute == minute % 1440
+                Button {
+                    chip.choose()
+                    if minute % step != 0 { chosenStep = 1 }
+                } label: {
+                    Text(chip.label).font(.timeboxBody(12, weight: .medium)).monospacedDigit()
+                        .foregroundStyle(on ? Color.planned : Color.ink)
+                        .padding(.horizontal, 12).frame(minHeight: 40)
+                        .background(Capsule().fill(on ? Color.planTint : Color.clear))
+                        .overlay(Capsule().strokeBorder(on ? Color.planBorder : Color.outlineVariant))
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
@@ -128,21 +127,60 @@ struct TimeboxTimePicker<Accessory: View>: View {
     private var wheels: some View {
         let last = minute / 60 == latest / 60 ? latest % 60 : 59
         let minutes = TimePicking.minuteOptions(step: step, last: last)
-        return HStack(spacing: 0) {
-            Picker("Hour", selection: Binding(get: { minute % 1440 / 60 }, set: { minute = TimePicking.snap($0 * 60 + minute % 60, step: step, latest: latest) })) {
-                ForEach(0...(latest / 60), id: \.self) { Text(String(format: "%02d", $0)).font(.heading(24)).monospacedDigit().tag($0) }
+        return ZStack {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.planTint)
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.planBorder))
+                .frame(height: rowHeight)
+            HStack(spacing: 6) {
+                wheel("Hour", values: Array(0...(latest / 60)), selection: Binding(
+                    get: { minute % 1440 / 60 }, set: { minute = TimePicking.snap($0 * 60 + minute % 60, step: step, latest: latest) }
+                ))
+                .accessibilityIdentifier("timePicker.hour")
+                Text(":").font(.heading(24)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                wheel("Minute", values: minutes, selection: Binding(
+                    get: { minute % 60 }, set: { minute = minute % 1440 / 60 * 60 + $0 }
+                ))
+                .accessibilityIdentifier("timePicker.minute")
+                .id(step)
             }
-            .pickerStyle(.wheel).frame(width: 96).clipped()
-            .accessibilityIdentifier("timePicker.hour")
-            Text(":").font(.heading(24)).foregroundStyle(Color.muted)
-            Picker("Minute", selection: Binding(get: { minute % 60 }, set: { minute = minute % 1440 / 60 * 60 + $0 })) {
-                ForEach(minutes, id: \.self) { Text(String(format: "%02d", $0)).font(.heading(24)).monospacedDigit().tag($0) }
-            }
-            .pickerStyle(.wheel).frame(width: 96).clipped()
-            .accessibilityIdentifier("timePicker.minute")
-            .id(step)
         }
-        .frame(maxWidth: .infinity).frame(height: 200)
+    }
+
+    private func wheel(_ label: String, values: [Int], selection: Binding<Int>) -> some View {
+        let current = values.firstIndex(of: selection.wrappedValue) ?? 0
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(values.indices, id: \.self) { index in
+                        let value = values[index]
+                        let selected = selection.wrappedValue == value
+                        Text(String(format: "%02d", value))
+                            .font(.heading(24, weight: selected ? .medium : .light)).monospacedDigit()
+                            .foregroundStyle(selected ? Color.planned : Color.muted)
+                            .frame(maxWidth: .infinity).frame(height: rowHeight)
+                            .contentShape(Rectangle())
+                            .onTapGesture { selection.wrappedValue = value }
+                            .opacity(selected ? 1 : abs(index - current) == 1 ? 0.7 : 0.35)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .safeAreaPadding(.vertical, rowHeight * 2)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: Binding<Int?>(get: { current }, set: { index in
+                if let index, values.indices.contains(index) { selection.wrappedValue = values[index] }
+            }), anchor: .center)
+            .onAppear { proxy.scrollTo(current, anchor: .center) }
+        }
+        .frame(width: max(76, rowHeight * 1.5), height: rowHeight * 5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(String(format: "%02d", selection.wrappedValue))
+        .accessibilityAdjustableAction { direction in
+            let next = current + (direction == .increment ? 1 : -1)
+            if values.indices.contains(next) { selection.wrappedValue = values[next] }
+        }
     }
 
     private var stepRow: some View {

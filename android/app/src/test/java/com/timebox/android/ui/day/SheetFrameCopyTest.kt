@@ -76,6 +76,8 @@ class SheetFrameCopyTest {
 
     @Test fun `planned sheet times save only when they fit`() {
         val selected = day.blocks.first()
+        assertNull(plannedTimesError(null, day, 600, 660))
+        assertEquals("This time overlaps another block.", plannedTimesError(null, day, 540, 600))
         assertNull(plannedTimesError(selected, day, 540, 630))
         assertEquals("End must be after start.", plannedTimesError(selected, day, 600, 600))
         assertEquals("This time overlaps another block.", plannedTimesError(selected, day, 540, 670))

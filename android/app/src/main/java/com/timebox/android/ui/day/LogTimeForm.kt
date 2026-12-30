@@ -68,13 +68,13 @@ internal fun LogTimeForm(
             Box(Modifier.weight(1f)) { ActivityTimeField("End", end, zone, compact = true, actual = true, enabled = !saving, onChange = onEnd) }
         }
         range.exceptionOrNull()?.let { SheetHelp(it.message ?: "Choose a valid time range.", color = colors.error) }
-        if (linkedTaskId == null) SheetTextField(name, onName, "Name", optional = true, placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("log-name-input"))
+        if (linkedTaskId == null) SheetTextField(name, onName, "Name", placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("log-name-input"))
         TaskTypePicker(
             taskTypes, query, onQuery, selectedTypeId, onChooseType, onCreateType,
             rowLabel = "Task Type", pendingPath = pendingPath, automatic = true,
             recommendationName = name, recommendationEnabled = !saving,
         )
-        SheetTextField(note, onNote, "Note", optional = true, placeholder = "Add a note", enabled = !saving, singleLine = false, minLines = 2)
+        BlockNoteField(note, onNote, enabled = !saving, lines = 2)
         error?.let { Text(it, style = TimeboxTheme.type.bodySmall, color = colors.error) }
     }
 }

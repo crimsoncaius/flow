@@ -169,11 +169,12 @@ struct BlockTimeField: View {
                     onCancel: { picking = false }, onConfirm: { date = selection.instant; picking = false }
                 ) {
                     VStack(alignment: .leading, spacing: 8) {
-                        DatePicker("Date", selection: $selection.day, in: ...(lane == .actual ? now : Date.distantFuture), displayedComponents: .date)
-                            .environment(\.timeZone, axis.zone)
-                            .font(.timeboxBody(13.5))
+                        DatePicker(selection: $selection.day, in: ...(lane == .actual ? now : Date.distantFuture), displayedComponents: .date) {
+                            Text(axis.zone.identifier).font(.timeboxBody(12)).foregroundStyle(Color.muted)
+                        }
+                        .accessibilityLabel("Date, " + axis.zone.identifier)
+                        .environment(\.timeZone, axis.zone)
                         TimeOccurrencePicker(title: title, value: $selection.instant, clock: axis.clock)
-                        Text(axis.zone.identifier).font(.footnote).foregroundStyle(Color.muted)
                     }
                 }
             }
@@ -236,21 +237,35 @@ struct BlockTextField: View {
     let id: String
     @FocusState private var focused: Bool
 
+    @State private var revealed = false
+
     init(_ label: String, text: Binding<String>, lines: Int = 1, id: String) {
         self.label = label
         _text = text
+        _revealed = State(initialValue: !text.wrappedValue.isEmpty)
         self.lines = lines
         self.id = id
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if lines > 1 && text.isEmpty && !revealed {
+            Button("Add a note") { revealed = true }
+                .font(.timeboxBody(13.5, weight: .medium))
+                .foregroundStyle(Color.muted)
+                .frame(minHeight: 48)
+                .accessibilityIdentifier(id + ".add")
+        } else {
+            field.onAppear {
+                if revealed && text.isEmpty { focused = true }
+            }
+        }
+    }
+
+    @ViewBuilder private var field: some View {
         let multiline = lines > 1
         let placeholder = multiline ? "Add a note" : "Add a name"
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(label).fontWeight(.medium)
-                Text("optional").foregroundStyle(Color.outline)
-            }.accessibilityHidden(true)
+            Text(label).fontWeight(.medium).accessibilityHidden(true)
             TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(.outline),
                       axis: multiline ? .vertical : .horizontal)
                 .focused($focused)
@@ -550,7 +565,19 @@ struct DayEditor: View {
     }
 
     @ViewBuilder private var timeSection: some View {
-        if end > start {
+        if item == nil {
+            HStack {
+                Text("PLANNED BLOCK · NEW").tracking(1.6)
+                    .font(.timeboxBody(11.5, weight: .semibold)).foregroundStyle(Color.planned)
+                Spacer()
+                if end > start {
+                    Text(BlockTimeSummary.duration(end.timeIntervalSince(start)))
+                        .font(.timeboxBody(13.5)).foregroundStyle(Color.muted)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("day.intervalSummary")
+        } else if end > start {
             BlockTimeSummary(axis: axis, interval: DateInterval(start: start, end: end), actual: false)
         }
         let showDates = axis.day(start) != axis.day(end) || axis.day(start) != axis.day(initialInterval.start)

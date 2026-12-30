@@ -66,6 +66,12 @@ class BlockSheetTest {
             }
         }
 
+        compose.onNodeWithContentDescription("Start time").fetchSemanticsNode()
+        compose.onNodeWithContentDescription("End time").fetchSemanticsNode()
+        compose.onNodeWithText("optional").assertDoesNotExist()
+        compose.onNodeWithText("Note").assertDoesNotExist()
+        compose.onNodeWithText("Add a note").performClick()
+        compose.onNodeWithText("Note").fetchSemanticsNode()
         val nameTop = compose.onAllNodesWithText("Name", substring = true).onFirst().fetchSemanticsNode().boundsInRoot.top
         val taskTypeTop = compose.onNodeWithText("Task Type").fetchSemanticsNode().boundsInRoot.top
         assertTrue(nameTop < taskTypeTop)

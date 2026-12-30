@@ -207,8 +207,17 @@ so agent-device can launch the app on API 33+.
 These shutdown instructions apply only to virtual devices. For phones
 follow [release and handoff](usb-phones.md#release-and-handoff).
 
-Leave the updated app in front for review and report its serial. Keep any
-required backend available. Stop temporary devices when testing ends.
+Leave the updated app in front for review. Keep any required backend available.
+Refresh `device_list` before reporting device status. List each review device
+on its own line using the exact Devices menu name, host, OS version and
+booted Android serial or iOS simulator UUID. For example, use
+`Pixel_9_API_36` (This machine · Android 16.0 · `emulator-5556`).
+Keep all suffixes so the user can find the right row among similar devices.
+
+Report “running” from `booted` and “attached to this thread” only when the
+host and device ID appear in `open`. Neither confirms a visible tab.
+
+Stop temporary devices when testing ends.
 Confirm `review-t3` succeeded before handoff. When returning to this thread,
 check `open` and the current hold. A stale panel entry can survive automatic
 shutdown. Remove a stale entry with `device_close` and `shutdown: false`.

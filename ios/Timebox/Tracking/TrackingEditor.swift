@@ -528,10 +528,7 @@ struct TrackingEditor: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                     : AnyLayout(HStackLayout(spacing: 8))
                 layout {
-                    HStack(spacing: 6) {
-                        Text("Name").fontWeight(.medium)
-                        Text("optional").foregroundStyle(Color.outline)
-                    }
+                    Text("Name").fontWeight(.medium)
                     TextField("Add a name", text: $name, prompt: Text("Add a name").foregroundColor(.muted))
                         .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
                         .frame(minHeight: 44).accessibilityLabel("Activity name")

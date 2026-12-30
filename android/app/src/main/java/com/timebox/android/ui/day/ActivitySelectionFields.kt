@@ -49,7 +49,7 @@ internal fun ActivitySelectionFields(
             cursorBrush = SolidColor(colors.accent),
         ) { input ->
             Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-                SheetLabel("Name", Modifier.weight(1f), optional = true)
+                SheetLabel("Name", Modifier.weight(1f))
                 Box(Modifier.weight(1.8f), contentAlignment = Alignment.CenterEnd) {
                     if (name.isEmpty()) Text("Add a name", style = type.body, color = colors.onVariant)
                     input()

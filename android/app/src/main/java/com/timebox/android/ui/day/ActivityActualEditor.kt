@@ -185,7 +185,7 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
                 title = "${hhmm(it.startMinute)} – ${hhmm(it.endMinute)}",
             ) { CardLink("Open planned block", Lane.Planned, { onOpenPlanned(it.id) }) }
         }
-        if (actual.taskId == null) SheetTextField(name, { name = it.take(500) }, "Name", optional = true, placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("actual-name-input"))
+        if (actual.taskId == null) SheetTextField(name, { name = it.take(500) }, "Name", placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("actual-name-input"))
         TaskTypePicker(
             rowLabel = "Task Type",
             recommendationName = name, recommendationLinkedTaskName = actual.task?.title, recommendationEnabled = !saving && actual.plannedBlockId == null,
@@ -196,7 +196,7 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
             onChoose = { if (!saving) { type = it.id; typeQuery = it.name } },
             onCreate = createType,
         )
-        SheetTextField(note, { note = it }, "Note", optional = true, placeholder = "Add a note", enabled = !saving, singleLine = false, minLines = 2)
+        BlockNoteField(note, { note = it }, enabled = !saving, lines = 2)
         actual.task?.let { task ->
             SheetField("Task") {
                 LinkedTaskRow(task.title + if (task.status == "completed") "  ✓" else "",
