@@ -109,7 +109,8 @@ class NavigationShortcutsTest {
         compose.onNodeWithText("Unpin").assertDoesNotExist()
         val actions = day.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         compose.runOnIdle { assertTrue(actions.single { it.label == "Unpin" }.action()) }
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cancel").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(cancelled) }
     }
 

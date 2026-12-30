@@ -35,7 +35,10 @@ final class ShortcutUITests: XCTestCase {
         tap(app.buttons["Unpin"])
         tap(row("day"))
         tap(app.buttons["Hide"])
-        tap(app.buttons["Cancel"])
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        XCTAssertEqual(cancel.frame.size, CGSize(width: 48, height: 48))
+        cancel.tap()
 
         tap(app.buttons["Customize"])
         // Cancelling restored Day as the first pin. Each removal promotes

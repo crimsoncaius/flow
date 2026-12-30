@@ -192,8 +192,9 @@ internal fun NavigationShortcutEditor(
         .statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)
         .semantics { paneTitle = "Customize" }) {
         Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-            TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
-                Text("Cancel", color = colors.on)
+            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)
+                .background(colors.low, CircleShape)) {
+                Icon(Icons.Outlined.Close, "Cancel", tint = colors.on)
             }
             Text("Customize", style = TimeboxTheme.type.sectionTitle, color = colors.on)
             IconButton(onClick = { onChange(draft) }, modifier = Modifier.align(Alignment.CenterEnd)

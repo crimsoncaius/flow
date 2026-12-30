@@ -165,9 +165,11 @@ struct ShortcutEditor: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Button { dismiss() } label: {
-                    Text("Cancel").padding(.horizontal, 12).frame(minHeight: 48).contentShape(Rectangle())
+                    Image(systemName: "xmark").font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(Color.ink).frame(width: 48, height: 48)
+                        .background(Color.card, in: Circle())
                 }
-                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Cancel").keyboardShortcut(.cancelAction)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text("Customize").font(.heading(15)).tracking(-0.15)
                     .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
