@@ -1,5 +1,6 @@
 package com.timebox.android.ui.day
 
+import com.timebox.android.ui.components.scrollHeaderFade
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -110,7 +111,7 @@ internal fun DayLaneHeader(state: DayUiState, onRetry: (LocalDate) -> Unit, appL
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = TimeboxDimens.screenPadding)
-            .padding(vertical = if (appLane == null) 16.dp else 8.dp)
+            .padding(top = if (appLane == null) 16.dp else 8.dp, bottom = 8.dp)
             .testTag("day-lane-headers"),
         horizontalArrangement = Arrangement.spacedBy(TimeboxDimens.laneGap),
     ) {
@@ -349,7 +350,7 @@ internal fun DayColumn(
             LazyColumn(
                 state = pageList,
                 userScrollEnabled = !preview && !settling && delta == null,
-                modifier = modifier.fillMaxSize(),
+                modifier = modifier.fillMaxSize().scrollHeaderFade(pageList),
             ) {
                 items(DAY_COLUMN_COUNT, key = { it }) { index ->
                     val date = dayColumnDate(index)

@@ -4,6 +4,7 @@ import com.timebox.android.ui.components.TimeboxDialog
 import com.timebox.android.ui.components.DialogTone
 import com.timebox.android.ui.components.SheetPrimary
 import com.timebox.android.ui.components.CenteredEmptyState
+import com.timebox.android.ui.components.scrollHeaderFade
 import androidx.compose.material.icons.outlined.Checklist
 import com.timebox.android.ui.components.LocalNavigationDockInset
 import java.time.ZoneId
@@ -667,7 +668,7 @@ private fun MobileTaskLane(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().scrollHeaderFade(listState),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp + LocalNavigationDockInset.current),
         ) {
             for (index in 0..visibleTasks.size) {

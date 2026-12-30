@@ -3,6 +3,7 @@ package com.timebox.android.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -67,7 +68,9 @@ internal fun NavigationDock(
     onOpenMenu: () -> Unit = {},
     trailingAction: (@Composable () -> Unit)? = null,
 ) {
-    Row(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+    val paper = TimeboxTheme.colors.bg
+    val fade = Brush.verticalGradient(listOf(paper.copy(alpha = 0f), paper))
+    Row(modifier.fillMaxWidth().background(fade).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
         ShortcutStrip(shortcuts, currentRoute, onSelect, onOpenMenu,

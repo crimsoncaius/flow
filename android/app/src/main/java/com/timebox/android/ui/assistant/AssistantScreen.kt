@@ -1,5 +1,6 @@
 package com.timebox.android.ui.assistant
 
+import com.timebox.android.ui.components.scrollHeaderFade
 import androidx.lifecycle.compose.currentStateAsState
 
 import com.timebox.android.ui.components.LocalNavigationDockInset
@@ -141,7 +142,7 @@ fun AssistantScreen(
         }
         HorizontalDivider(color = colors.hairline)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        LazyColumn(Modifier.fillMaxSize().scrollHeaderFade(list, fadeBottom = true), state = list, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             if (recoveryState.items.isNotEmpty() || recoveryState.error != null) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { showTaskResults = !showTaskResults }) {

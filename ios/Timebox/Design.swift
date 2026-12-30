@@ -197,3 +197,48 @@ enum Appearance: String, CaseIterable {
         }
     }
 }
+
+struct ScrollEdgeGradient: View {
+    var bottom = false
+    var body: some View {
+        LinearGradient(colors: [.paper, .paper.opacity(0)],
+                       startPoint: bottom ? .bottom : .top, endPoint: bottom ? .top : .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+struct ScrollHeaderFade: ViewModifier {
+    static let height: CGFloat = 24
+    var fadeBottom = false
+    @State private var opacity: Double = 0
+    @State private var bottomOpacity: Double = 0
+
+    static func alpha(offset: CGFloat) -> Double {
+        min(1, max(0, offset / height))
+    }
+
+    static func footerAlpha(contentHeight: CGFloat, visibleEnd: CGFloat) -> Double {
+        alpha(offset: contentHeight - visibleEnd)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Double.self) {
+                Self.alpha(offset: $0.contentOffset.y + $0.contentInsets.top)
+            } action: { _, value in
+                opacity = value
+            }
+            .onScrollGeometryChange(for: Double.self) {
+                fadeBottom ? Self.footerAlpha(contentHeight: $0.contentSize.height, visibleEnd: $0.visibleRect.maxY) : 0
+            } action: { _, value in
+                bottomOpacity = value
+            }
+            .overlay(alignment: .top) {
+                ScrollEdgeGradient().frame(height: Self.height).opacity(opacity)
+            }
+            .overlay(alignment: .bottom) {
+                if fadeBottom { ScrollEdgeGradient(bottom: true).frame(height: Self.height).opacity(bottomOpacity) }
+            }
+    }
+}

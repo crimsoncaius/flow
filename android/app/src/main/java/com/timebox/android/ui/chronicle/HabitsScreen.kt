@@ -1,6 +1,7 @@
 package com.timebox.android.ui.chronicle
 
 import com.timebox.android.ui.components.CenteredEmptyState
+import com.timebox.android.ui.components.scrollHeaderFade
 import androidx.compose.material.icons.outlined.DoneAll
 import com.timebox.android.ui.components.LocalNavigationDockInset
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -210,28 +211,34 @@ fun HabitsScreen(viewModel: HabitsViewModel, state: HabitsUiState, onCreateRouti
             val shiftWeek by rememberUpdatedState(viewModel::shiftWeek)
             val thresholdPx = with(LocalDensity.current) { HABITS_SWIPE_THRESHOLD.toPx() }
             var drag by remember { mutableFloatStateOf(0f) }
+            val weekSwipe = Modifier.pointerInput(week.weekStart) {
+                detectHorizontalDragGestures(
+                    onDragStart = { drag = 0f },
+                    onDragEnd = {
+                        when {
+                            drag > thresholdPx -> shiftWeek(-1)
+                            drag < -thresholdPx -> shiftWeek(1)
+                        }
+                        drag = 0f
+                    },
+                    onHorizontalDrag = { change, amount -> change.consume(); drag += amount },
+                )
+            }
+            val currentEmpty = week.habits.isEmpty() && week.weekStart == currentWeek
+            if (!currentEmpty) {
+                Box(weekSwipe.padding(horizontal = TimeboxDimens.screenPadding)) {
+                    WeekdayHeader(week.weekStart, week.today)
+                }
+            }
             Column(
                 Modifier.weight(1f)
-                    .pointerInput(week.weekStart) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { drag = 0f },
-                            onDragEnd = {
-                                when {
-                                    drag > thresholdPx -> shiftWeek(-1)
-                                    drag < -thresholdPx -> shiftWeek(1)
-                                }
-                                drag = 0f
-                            },
-                            onHorizontalDrag = { change, amount -> change.consume(); drag += amount },
-                        )
-                    }
+                    .then(weekSwipe)
+                    .scrollHeaderFade(weekScroll)
                     .verticalScroll(weekScroll)
                     .padding(horizontal = TimeboxDimens.screenPadding)
                     .padding(bottom = TimeboxDimens.bottomInset + LocalNavigationDockInset.current)
                     .testTag("habits-week"),
             ) {
-                val currentEmpty = week.habits.isEmpty() && week.weekStart == currentWeek
-                if (!currentEmpty) WeekdayHeader(week.weekStart, week.today)
                 if (currentEmpty) {
                     CenteredEmptyState(
                         icon = Icons.Outlined.DoneAll,

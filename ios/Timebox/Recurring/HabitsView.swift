@@ -197,6 +197,7 @@ struct HabitsView: View {
     }
 
     @Environment(\.dynamicTypeSize) private var textSize
+    @State private var headerFade: Double = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -216,6 +217,9 @@ struct HabitsView: View {
                         .frame(minHeight: size.size.height, alignment: .top)
                         .contentShape(Rectangle())
                     }
+                    .onScrollGeometryChange(for: Double.self) {
+                        ScrollHeaderFade.alpha(offset: $0.contentOffset.y + $0.contentInsets.top)
+                    } action: { _, value in headerFade = value }
                     .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in
                         let x = value.translation.width
                         guard let first, abs(x) > 55, abs(x) > abs(value.translation.height) else { return }
@@ -274,6 +278,10 @@ struct HabitsView: View {
                     .padding(.top, 16)
             } header: {
                 dates(first, stacked: stacked)
+                    .overlay(alignment: .bottom) {
+                        ScrollEdgeGradient().frame(height: ScrollHeaderFade.height)
+                            .offset(y: ScrollHeaderFade.height).opacity(headerFade)
+                    }
             }
         }
     }

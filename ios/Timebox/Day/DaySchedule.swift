@@ -109,6 +109,7 @@ struct DaySchedule: View {
                     }
                 }
                 .padding(.horizontal, 12).frame(minHeight: 44)
+                .padding(.bottom, showApps ? 0 : -8)
                 timeline
             }
         }
@@ -250,6 +251,7 @@ struct DaySchedule: View {
                 }
         }
         .scrollPosition($scroll)
+        .modifier(ScrollHeaderFade())
         .scrollIndicators(.hidden)
         .coordinateSpace(name: "day.scroll")
         .scrollDisabled(drag != nil || pinch != nil)
