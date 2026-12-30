@@ -110,6 +110,31 @@ final class AccountUITests: XCTestCase {
         tap("task.save")
     }
 
+    @MainActor func testMoreOpensNotificationsAndBackRestoresTasks() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_FIXTURE"] == "1")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["TIMEBOX_DEV_PORT"] = fixturePort
+        app.launchEnvironment["TIMEBOX_TEST_RUN"] = UUID().uuidString
+        app.launchArguments = ["-account-ui-tests"]
+        app.launch()
+        for id in ["signin.alice", "shortcut.battlePlan", "shortcut.more"] {
+            let button = app.buttons[id].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 8), id)
+            button.tap()
+        }
+        let notifications = app.buttons["more.notifications"]
+        XCTAssertTrue(notifications.waitForExistence(timeout: 5))
+        let day = app.buttons["more.day"]
+        XCTAssertEqual(notifications.frame.height, day.frame.height, accuracy: 0.1)
+        XCTAssertEqual(notifications.frame.maxY, day.frame.minY, accuracy: 0.1)
+        notifications.tap()
+        XCTAssertTrue(app.buttons["Read all"].waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["battle.add"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["more.notifications"].exists)
+    }
+
     @MainActor func testTrashConfirmationLeavesNewTaskInHeader() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_FIXTURE"] == "1")
         continueAfterFailure = false
@@ -132,9 +157,8 @@ final class AccountUITests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         let heading = app.staticTexts["timebox.title"].firstMatch
         XCTAssertTrue(heading.waitForExistence(timeout: 5))
-        let bell = app.buttons["Notifications"].firstMatch
-        let rowBottom = bell.exists ? max(heading.frame.maxY, bell.frame.maxY) : heading.frame.maxY
-        XCTAssertEqual(add.frame.minY - rowBottom, 9, accuracy: 1)
+        XCTAssertFalse(app.buttons["Notifications"].firstMatch.exists)
+        XCTAssertEqual(add.frame.minY - heading.frame.maxY, 9, accuracy: 1)
         XCTAssertLessThanOrEqual(add.frame.maxY, task.frame.minY)
         tap("Task actions")
         tap("Move to Trash")

@@ -120,6 +120,7 @@ struct ShortcutBar: View {
     @Binding var selection: Destination
     let pinned: [Destination]
     let showMore: () -> Void
+    @Environment(\.notificationInbox) private var inbox
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -142,6 +143,7 @@ struct ShortcutBar: View {
 
     private func shortcut(_ item: Destination?, more: Bool, action: @escaping () -> Void) -> some View {
         let selected = item == selection
+        let badge = more ? inbox?.badgeDescription : nil
         return Button(action: action) {
             HStack(spacing: 3) {
                 if let item { TimeboxIcon(item).accessibilityHidden(true) }
@@ -153,11 +155,16 @@ struct ShortcutBar: View {
             .foregroundStyle(selected ? Color.onSelected : Color.ink)
             .frame(minWidth: 44, maxWidth: 60, minHeight: 48, maxHeight: 48)
             .background(selected ? Color.selected : Color.clear, in: Capsule())
+            .overlay(alignment: .topTrailing) {
+                if badge != nil {
+                    Circle().fill(Color.planned).frame(width: 8, height: 8).padding(7)
+                }
+            }
             .contentShape(Capsule())
         }
         .accessibilityLabel(more ? "More" : item?.title ?? "")
         .accessibilityIdentifier("shortcut." + (more ? "more" : item?.rawValue ?? ""))
-        .accessibilityValue(more ? item?.title ?? "" : "")
+        .accessibilityValue(more ? [item?.title, badge].compactMap { $0 }.joined(separator: ", ") : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

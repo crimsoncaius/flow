@@ -44,7 +44,7 @@ internal fun NavigationMenu(
                     val height = lerp(minOf(dockSlotSize.roundToPx(), page.height), page.height, progress.value)
                     layout(width, height) { page.placeRelative(0, 0) }
                 }.graphicsLayer { alpha = ((progress.value - .3f) / .7f).coerceIn(0f, 1f) }) {
-                    NavigationDirectory(route, { if (open) onSelect(it) }, { if (open) onEdit() }, layout, name)
+                    NavigationDirectory(route, { if (open) onSelect(it) }, { if (open) onEdit() }, layout, name, onClose)
                 }
                 if (progress.value < .35f) {
                     ShortcutStrip(layout.pinned, route, {}, {}, Modifier.align(Alignment.BottomCenter)

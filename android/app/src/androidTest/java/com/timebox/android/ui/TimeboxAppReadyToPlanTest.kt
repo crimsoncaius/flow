@@ -199,9 +199,8 @@ class TimeboxAppReadyToPlanTest {
         val title = compose.onNodeWithText("Tasks").getUnclippedBoundsInRoot()
         val add = compose.onNodeWithContentDescription("New task")
         val bells = compose.onAllNodesWithContentDescription("Notifications", substring = true)
-        val rowBottom = if (bells.fetchSemanticsNodes().isEmpty()) title.bottom
-            else maxOf(title.bottom, bells.onFirst().getUnclippedBoundsInRoot().bottom)
-        assertEquals(9f, (add.getUnclippedBoundsInRoot().top - rowBottom).value, 1f)
+        assertTrue(bells.fetchSemanticsNodes().isEmpty())
+        assertEquals(9f, (add.getUnclippedBoundsInRoot().top - title.bottom).value, 1f)
         val pixels = add.captureToImage().toPixelMap()
         // Sample inside the circle, clear of the plus and its antialiased edges.
         assertEquals(LightTimeboxColors.planned, pixels[pixels.width / 4, pixels.height / 4])

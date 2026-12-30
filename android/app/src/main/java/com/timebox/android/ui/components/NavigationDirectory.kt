@@ -1,5 +1,6 @@
 package com.timebox.android.ui.components
 
+import com.timebox.android.ui.assistant.LocalInbox
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,6 +9,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Badge
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,6 +73,7 @@ internal fun NavigationDirectory(
     onEditShortcuts: () -> Unit = {},
     layout: NavigationLayout = NavigationLayout.decode(null),
     name: String = "Flow",
+    onClose: () -> Unit = {},
 ) {
     val colors = TimeboxTheme.colors
     Column(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures {} }
@@ -85,6 +91,23 @@ internal fun NavigationDirectory(
         }
         Hairline()
         Column(Modifier.padding(top = 6.dp).verticalScroll(rememberScrollState())) {
+            val inbox = LocalInbox.current
+            if (inbox != null && inbox.enabled) {
+                val count = inbox.unread.size
+                val badge = inbox.badgeDescription
+                Row(Modifier.fillMaxWidth().clip(CircleShape)
+                    .clickable(role = Role.Button) { onClose(); inbox.open() }
+                    .semantics { if (badge != null) stateDescription = badge }
+                    .heightIn(min = 48.dp).padding(horizontal = 13.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Notifications, null, Modifier.size(22.dp), tint = colors.on)
+                    Text("Notifications", Modifier.weight(1f).padding(start = 14.dp),
+                        style = TimeboxTheme.type.body, color = colors.on)
+                    if (count > 0) Badge(Modifier.clearAndSetSemantics {}, containerColor = colors.planned,
+                        contentColor = colors.bg) { Text(count.toString()) }
+                    else if (badge != null) Badge(Modifier.size(8.dp), containerColor = colors.planned)
+                }
+            }
             (layout.pinned + layout.more + AppRoutes.Settings).forEach { route ->
                 val destination = navigationDestinations.first { it.route == route }
                 val current = currentRoute == route

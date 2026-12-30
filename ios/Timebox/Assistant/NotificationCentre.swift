@@ -38,6 +38,13 @@ final class NotificationInbox {
     var issue: String?
     var unread: [PlannerNotice] { items.filter(\.unread) }
     var local: LocalCommands?
+    var badgeDescription: String? {
+        guard enabled else { return nil }
+        let count = unread.count
+        if count > 0 { return "\(count) unread" }
+        return attention ? "Needs attention" : nil
+    }
+
     var attention: Bool { local?.pending == true || items.contains { $0.value["section"] == "attention" } }
     var groups: [String] {
         var seen = Set<String>()
@@ -120,28 +127,6 @@ extension AssistantSession {
 
 extension EnvironmentValues {
     @Entry var notificationInbox: NotificationInbox?
-}
-
-struct NotificationBell: View {
-    @Environment(\.notificationInbox) private var inbox
-    var body: some View {
-        if let inbox, inbox.enabled {
-            let count = inbox.unread.count
-            Button { inbox.presented = true } label: {
-                Image(systemName: "bell").font(.system(size: 19)).foregroundStyle(Color.ink)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-                    .overlay(alignment: .topTrailing) {
-                        if count > 0 {
-                            Text("\(count)").font(.caption2.bold()).foregroundStyle(Color.onAccent)
-                                .padding(.horizontal, 5).frame(minHeight: 17).background(Color.planned, in: Capsule())
-                        } else if inbox.attention {
-                            Circle().fill(Color.planned).frame(width: 8, height: 8).padding(8)
-                        }
-                    }
-            }.accessibilityLabel("Notifications")
-                .accessibilityValue(count > 0 ? "\(count) unread" : inbox.attention ? "Needs attention" : "")
-        }
-    }
 }
 
 struct NotificationCentre: View {

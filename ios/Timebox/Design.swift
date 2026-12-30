@@ -97,7 +97,7 @@ struct TimeboxTopBar<Actions: View>: View {
                 .foregroundStyle(Color.ink).minimumScaleFactor(0.75)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("timebox.title")
             Spacer(minLength: 0)
-            HStack(spacing: 4) { NotificationBell(); actions }
+            HStack(spacing: 4) { actions }
                 .font(.timeboxBody(13.5, weight: .medium)).tint(.planned)
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, bottomPadding)

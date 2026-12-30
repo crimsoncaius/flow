@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
+import com.timebox.android.ui.assistant.LocalInbox
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -106,13 +107,23 @@ internal fun ShortcutStrip(
                 if (currentRoute != destination.route) onSelect(destination.route)
             }
         }
+        val badge = LocalInbox.current?.badgeDescription
         Row(Modifier.weight(1f).height(48.dp).clip(CircleShape)
             .clickable(role = Role.Button, onClick = onOpenMenu)
-            .semantics { contentDescription = "More"; other?.let { stateDescription = it.label } },
+            .semantics {
+                contentDescription = "More"
+                listOfNotNull(other?.label, badge).takeIf { it.isNotEmpty() }?.let {
+                    stateDescription = it.joinToString(", ")
+                }
+            },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             val tint = if (other != null) colors.onSelected else colors.on
             if (other != null) Icon(other.icon, null, Modifier.size(dockIconSize), tint)
-            Icon(Icons.Outlined.UnfoldMore, null, Modifier.size(if (other == null) dockIconSize else 12.dp), tint)
+            BadgedBox(badge = {
+                if (badge != null) Badge(Modifier.size(8.dp), containerColor = colors.planned)
+            }) {
+                Icon(Icons.Outlined.UnfoldMore, null, Modifier.size(if (other == null) dockIconSize else 12.dp), tint)
+            }
         }
     }
 }

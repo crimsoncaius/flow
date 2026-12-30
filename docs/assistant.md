@@ -29,12 +29,12 @@ Dictation in Conversation still edits the draft until you press **Send**.
 
 Results appear in the app. A brief card offers **View** or **Read more** and
 **Undo** when the saved effect supports it. It normally disappears after five
-seconds. Open the bell to find the result again.
+seconds. Open Notifications to find the result again.
 For alerts while away, open **Settings → Notifications → Assistant alerts** on
 each supported device. **Show previews** defaults to **Summary only** across
 your account. Choose **Hidden** to hide the type of result or **Full details**
 to include the request and a short excerpt. “Don't notify me” suppresses both
-the card and system alert. You can still find the result in the bell and
+the card and system alert. You can still find the result in Notifications and
 conversation history. See [setup and delivery limits](assistant-delivery.md).
 An interruption before server acceptance can still require resubmission.
 Phone-dependent ChatGPT turns need the original connection. Check Assistant for
@@ -50,10 +50,10 @@ acknowledge presentation. See [worker startup, safe pause and recovery](adr/0040
 
 ## Notifications
 
-Open the bell in a page header. On the web, the panel sits beside your workspace.
-On Android and iPhone, Notifications opens above the shortcut bar. The gear opens
-the existing settings. The bell shows the unread count. A dot means you have read
-everything and a decision is still pending.
+On Android and iPhone, open **More → Notifications**. A dot on More signals unread
+items or a pending decision. On the web, open the header bell beside your workspace.
+The Notifications row and the web bell show the unread count. Once everything is
+read, a dot remains if a decision is pending. The gear opens notification settings.
 
 - **Running** lists current and queued work. Choose **Edit** before a queued
   command starts, **Stop** for one command or **Stop all** for the displayed set.
@@ -81,7 +81,7 @@ notifications keeps saved changes, conversations and Change History intact.
 
 ### Saved on this device
 
-The bell lists unsent commands separately from work Flow has accepted. **Waiting for connection** means only this device can submit the command. Edit or cancel it here. Keep the original device signed in and open Flow again to reconnect. Sign-out offers to discard unsent commands and recordings. Accepted work can finish while you are away.
+Notifications lists unsent commands separately from work Flow has accepted. **Waiting for connection** means only this device can submit the command. Edit or cancel it here. Keep the original device signed in and open Flow again to reconnect. Sign-out offers to discard unsent commands and recordings. Accepted work can finish while you are away.
 
 On reconnect, Flow checks for a receipt using the original ID. A saved receipt takes precedence over an offline edit. The original reporting day, clock, activity and provider are checked before submission. Review any change of day or activity, and confirm a deletion target. An expired read can be asked again. For time-sensitive commands, specify the intended date and time when reviewing. Recovered commands require confirmation before planner changes.
 

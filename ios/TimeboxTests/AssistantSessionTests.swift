@@ -729,10 +729,14 @@ struct AssistantSessionTests {
     let store = NotificationInbox()
     let question: JSON = ["id": .string(internalID), "run_id": .string(questionID), "version": 3,
                           "section": "attention", "unread": false]
+    #expect(store.badgeDescription == nil)
+    store.receive(["enabled": true, "revision": 4, "items": [question.merging(["unread": true])]])
+    #expect(store.badgeDescription == "1 unread")
     store.receive(["enabled": true, "revision": 5, "items": [question]])
     store.receive(["enabled": true, "revision": 4, "items": []])
     #expect(store.items.first?.ref == ["id": .string(internalID), "version": 3])
     #expect(store.attention && store.unread.isEmpty)
+    #expect(store.badgeDescription == "Needs attention")
     store.receive(["enabled": false, "revision": 0, "items": []])
     #expect(store.items.isEmpty && !store.enabled)
 }

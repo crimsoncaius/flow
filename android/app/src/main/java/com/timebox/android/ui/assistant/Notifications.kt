@@ -74,6 +74,15 @@ internal class NotificationInbox {
     var act: (String, List<PlannerNotice>, String?) -> Unit = { _, _, _ -> }
     val unread get() = items.filter { it.unread }
     var local by mutableStateOf<LocalCommands?>(null)
+    val badgeDescription: String? get() {
+        if (!enabled) return null
+        val count = unread.size
+        return when {
+            count > 0 -> "$count unread"
+            attention -> "Needs attention"
+            else -> null
+        }
+    }
     val attention get() = local?.pending == true || items.any { it.section == "attention" }
     val expanded = mutableStateMapOf<String, Boolean>()
     val drafts = mutableStateMapOf<String, String>()
@@ -176,25 +185,6 @@ internal fun ObserveNotifications(
             refresh()
             delay(2300)
         }
-    }
-}
-
-@Composable
-internal fun NotificationBell() {
-    val inbox = LocalInbox.current ?: return
-    if (!inbox.enabled) return
-    val count = inbox.unread.size
-    val colors = TimeboxTheme.colors
-    val description = "Notifications" + when {
-        count > 0 -> ", $count unread"
-        inbox.attention -> ", needs attention"
-        else -> ""
-    }
-    IconButton(onClick = { inbox.open() }) {
-        BadgedBox(badge = {
-            if (count > 0) Badge(containerColor = colors.planned) { Text(count.toString()) }
-            else if (inbox.attention) Badge(containerColor = colors.planned)
-        }) { Icon(Icons.Outlined.Notifications, description, tint = colors.on) }
     }
 }
 

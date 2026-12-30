@@ -81,8 +81,34 @@ struct ShortcutMenu: View {
         .sheet(isPresented: $customizing) { ShortcutEditor(layout: $layout) }
     }
 
+    @Environment(\.notificationInbox) private var inbox
+
     private var directory: some View {
         VStack(spacing: 0) {
+            if let inbox, inbox.enabled {
+                Button {
+                    presented = false
+                    inbox.presented = true
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "bell").font(.system(size: 19)).frame(width: 22)
+                        Text("Notifications").font(.timeboxBody(13.5))
+                        Spacer(minLength: 0)
+                        if !inbox.unread.isEmpty {
+                            Text("\(inbox.unread.count)").font(.caption2.bold()).foregroundStyle(Color.onAccent)
+                                .padding(.horizontal, 5).frame(minHeight: 17).background(Color.planned, in: Capsule())
+                        } else if inbox.attention {
+                            Circle().fill(Color.planned).frame(width: 8, height: 8)
+                        }
+                    }
+                    .padding(.horizontal, 13).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Notifications")
+                .accessibilityValue(inbox.badgeDescription ?? "")
+                .accessibilityIdentifier("more.notifications")
+            }
             ForEach(rows) { destination in
                 let current = selection == destination
                 Button {

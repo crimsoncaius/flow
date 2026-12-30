@@ -134,7 +134,6 @@ fun AssistantScreen(
             Column(Modifier.weight(1f)) {
                 Text("Conversation", Modifier.semantics { heading() }, style = TimeboxTheme.type.screenTitle, color = colors.on)
             }
-            NotificationBell()
             AssistantHistoryButton(controller, enabled = !state.busy && !state.historyLoading) { draft = ""; dictated = false; follow = true }
             OutlinedIconButton(onClick = ::reset, enabled = !state.historyLoading, shape = CircleShape, colors = IconButtonDefaults.outlinedIconButtonColors(containerColor = colors.card), border = BorderStroke(1.dp, colors.hairline)) {
                 Icon(Icons.Outlined.Add, contentDescription = "New conversation")

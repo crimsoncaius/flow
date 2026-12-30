@@ -2,6 +2,9 @@ package com.timebox.android.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import com.timebox.android.ui.assistant.LocalInbox
+import com.timebox.android.ui.assistant.NotificationInbox
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +17,30 @@ import org.junit.Test
 
 class ChromeTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun notificationsCloseMoreWithoutSwitchingDestinations() {
+        val calls = mutableListOf<String>()
+        val inbox = NotificationInbox().apply { open = { calls.add("open") } }
+        compose.setContent {
+            TimeboxTheme {
+                CompositionLocalProvider(LocalInbox provides inbox) {
+                    NavigationDirectory(AppRoutes.DayPattern, { calls.add(it) }, onClose = { calls.add("close") })
+                }
+            }
+        }
+        val notifications = compose.onNodeWithText("Notifications")
+        val day = compose.onNodeWithText("Day").getUnclippedBoundsInRoot()
+        val row = notifications.getUnclippedBoundsInRoot()
+        assertEquals(day.bottom - day.top, row.bottom - row.top)
+        assertEquals(day.top, row.bottom)
+        notifications.performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("close", "open"), calls)
+            inbox.enabled = false
+        }
+        compose.onNodeWithText("Notifications").assertDoesNotExist()
+    }
 
     @Test fun headerArrowReturnsToItsNavigationSource() {
         var returned = false
