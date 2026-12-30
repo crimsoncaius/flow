@@ -34,6 +34,7 @@
 		CAB000000000000000000001 /* Embed ActivityReport */ = {isa = PBXBuildFile; fileRef = CAB000000000000000000003; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CAA000000000000000000002 /* QuickTrackingIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAA000000000000000000004; };
 		CAB000000000000000000002 /* UsageSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB000000000000000000004; };
+		CAB000000000000000000020 /* UsageTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB000000000000000000021; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -162,6 +163,7 @@
 		CAB000000000000000000003 /* ActivityReport.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ActivityReport.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CAA000000000000000000004 /* QuickTrackingIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timebox/Voice/QuickTrackingIntent.swift; sourceTree = SOURCE_ROOT; };
 		CAB000000000000000000004 /* UsageSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timebox/Insights/UsageSummary.swift; sourceTree = SOURCE_ROOT; };
+		CAB000000000000000000021 /* UsageTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timebox/Insights/UsageTimeline.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -460,7 +462,7 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CAA000000000000000000006 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CAA000000000000000000002, ); runOnlyForDeploymentPostprocessing = 0; };
-		CAB000000000000000000006 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CAB000000000000000000002, ); runOnlyForDeploymentPostprocessing = 0; };
+		CAB000000000000000000006 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CAB000000000000000000002, CAB000000000000000000020, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */

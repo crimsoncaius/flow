@@ -66,6 +66,25 @@ struct UsageSummary<App: Hashable> {
         stride(from: 0.0, to: interval.duration, by: 3600).map { interval.start.addingTimeInterval($0) }
     }
 
+    func timeline(calendar: Calendar = .current) -> [UsageTimelineSection<App>] {
+        let starts = buckets.keys.sorted(by: >)
+        var sections: [UsageTimelineSection<App>] = []
+        for (index, start) in starts.enumerated() {
+            let interval = UsageWindow.hour(at: start, in: self.interval)
+            let older = starts.dropFirst(index + 1).first.map { UsageWindow.hour(at: $0, in: self.interval) }
+            let gap = older.flatMap { $0.end < start ? DateInterval(start: $0.end, end: start) : nil }
+            let entries = buckets[start, default: [:]].sorted { $0.value > $1.value }
+            let hour = UsageHourBlock(interval: interval, entries: entries, gapAfter: gap)
+            let period = UsageDayPeriod(hour: calendar.component(.hour, from: start))
+            if sections.last?.period == period {
+                sections[sections.count - 1].hours.append(hour)
+            } else {
+                sections.append(UsageTimelineSection(id: start, period: period, hours: [hour]))
+            }
+        }
+        return sections
+    }
+
     init(window: DateInterval, calendar: Calendar = .current, excludedTokens: Set<App> = []) {
         self.excludedTokens = excludedTokens
         // Only a full week in the device zone can be split into local days inside the sandbox.
@@ -114,7 +133,44 @@ struct UsageSummary<App: Hashable> {
     }
 }
 
+enum UsageDayPeriod: String {
+    case night = "Night", morning = "Morning", afternoon = "Afternoon", evening = "Evening"
+
+    init(hour: Int) {
+        switch hour {
+        case ..<6: self = .night
+        case ..<12: self = .morning
+        case ..<18: self = .afternoon
+        default: self = .evening
+        }
+    }
+}
+
+struct UsageTimelineSection<App: Hashable>: Identifiable {
+    let id: Date
+    let period: UsageDayPeriod
+    var hours: [UsageHourBlock<App>]
+    var total: TimeInterval { hours.reduce(0) { $0 + $1.total } }
+}
+
+struct UsageHourBlock<App: Hashable>: Identifiable {
+    let interval: DateInterval
+    let entries: [(key: App, value: TimeInterval)]
+    let gapAfter: DateInterval?
+    var id: Date { interval.start }
+    var total: TimeInterval { entries.reduce(0) { $0 + $1.value } }
+}
+
 enum UsageWindow {
+    static func hourLabel(_ start: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: start)
+        let hour = parts.hour ?? 0
+        let minute = parts.minute ?? 0
+        let first = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: start)
+        let repeated = first.map { start.timeIntervalSince($0) > 60 } ?? false
+        return String(format: "%02d:%02d", hour, minute) + (repeated ? "²" : "")
+    }
+
     static func hour(at date: Date, in interval: DateInterval) -> DateInterval {
         let index = floor(date.timeIntervalSince(interval.start) / 3600)
         let start = interval.start.addingTimeInterval(index * 3600)

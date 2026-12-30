@@ -105,11 +105,7 @@ private extension Summary {
     }
 
     func hourLabel(_ start: Date) -> String {
-        let calendar = Calendar.current
-        let parts = calendar.dateComponents([.hour, .minute], from: start)
-        let first = calendar.date(bySettingHour: parts.hour ?? 0, minute: parts.minute ?? 0, second: 0, of: start)
-        let repeated = first.map { start.timeIntervalSince($0) > 60 } ?? false
-        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0) + (repeated ? "²" : "")
+        UsageWindow.hourLabel(start)
     }
 }
 
@@ -146,6 +142,7 @@ private struct UsageReport: View {
     let summary: Summary
     @State private var selected: ApplicationToken?
     @State private var selectedHour: Date?
+    @State private var expandedHours: Set<Date> = []
     @State private var sortByPickups = false
     @State private var showAll = false
 
@@ -160,9 +157,10 @@ private struct UsageReport: View {
                 if let selected {
                     detail(selected)
                 } else if surface == .timeline {
-                    Text("Screen Time reports hourly totals. Individual sessions aren’t available.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    timeline
+                    UsageTimeline(summary: summary, expanded: $expandedHours,
+                                  icon: { Label($0).labelStyle(.iconOnly) },
+                                  name: { Label($0).labelStyle(.titleOnly) },
+                                  openApp: { selected = $0 })
                 } else {
                     if surface == .overview {
                         overview
@@ -317,24 +315,6 @@ private struct UsageReport: View {
                 .accessibilityLabel("\(summary.hourLabel(hour)), \(Summary.duration(seconds))")
             }
         }.padding(.bottom, 20)
-    }
-
-    @ViewBuilder private var timeline: some View {
-        ForEach(summary.hourStarts.reversed(), id: \.self) { hour in
-            if let entries = summary.buckets[hour] {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text(summary.hourLabel(hour))
-                        Spacer()
-                        Text(Summary.duration(entries.values.reduce(0, +)))
-                    }.font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                    ForEach(entries.sorted { $0.value > $1.value }, id: \.key) { app in
-                        appRow(app.key, duration: app.value, showMeter: false)
-                    }
-                    Divider()
-                }
-            }
-        }
     }
 
     private var usageLabel: some View {

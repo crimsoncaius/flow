@@ -97,6 +97,33 @@ class AppActivityScreenTest {
         compose.onNodeWithText("Maps").assertIsDisplayed()
     }
 
+    @Test fun groupedTimelineKeepsEachSessionLinkedToItsOwnMinute() {
+        val sessions = listOf(
+            AppSession("maps", start, start + 60_000),
+            AppSession("clock", start + 60_000, start + 120_000),
+        )
+        val grouped = report.copy(
+            week = mapOf(date to usageForDay(date, ZoneOffset.UTC, sessions, true)),
+            identities = report.identities + ("clock" to AppIdentity("Clock", null)),
+        )
+        val visits = mutableListOf<Pair<Int, Boolean>>()
+        compose.setContent {
+            TimeboxTheme {
+                UsageContent(grouped, UsageTab.Timeline, emptyMap(), {},
+                    { minute, review -> visits.add(minute to review) }, {}, {})
+            }
+        }
+        compose.onNodeWithText("2 opens · 2 apps").assertIsDisplayed()
+        compose.onNodeWithText("View 2 sessions").assertDoesNotExist()
+        compose.onNodeWithText("Maps & Clock").performClick()
+        compose.onNodeWithText("View 2 sessions").performClick()
+        compose.onNodeWithText("14:35:00–14:36:00").assertIsDisplayed()
+        compose.onNodeWithText("14:36:00–14:37:00").performClick()
+        compose.runOnIdle { assertTrue(visits.isEmpty()) }
+        compose.onNodeWithText("Show in Day").performClick()
+        compose.runOnIdle { assertEquals(listOf(876 to false), visits) }
+    }
+
     @Test fun sessionPreviewAndGapReviewAreDistinctDayActions() {
         val visits = mutableListOf<Pair<Int, Boolean>>()
         compose.setContent {

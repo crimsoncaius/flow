@@ -87,11 +87,40 @@ struct UsageSummaryTests {
         #expect(summary.total == 225)
         #expect(summary.buckets[summary.hourStarts[1]] == ["A": 30])
         #expect(summary.buckets[summary.hourStarts[2]] == ["A": 150, "B": 45])
+        let night = try #require(summary.timeline(calendar: clock.calendar).first)
+        #expect(night.period == .night)
+        #expect(night.hours.map(\.interval.start) == [summary.hourStarts[2], summary.hourStarts[1]])
+        #expect(night.hours.allSatisfy { $0.gapAfter == nil })
+        #expect(night.hours.map { UsageWindow.hourLabel($0.interval.start, calendar: clock.calendar) } == ["01:00²", "01:00"])
         let secondHour = UsageWindow.hour(at: start.addingTimeInterval(7500), in: day)
         #expect(secondHour.start == summary.hourStarts[2])
         #expect(secondHour.end == summary.hourStarts[3])
         #expect(UsageSummary<String>.duration(30) == "<1m")
         #expect(UsageSummary<String>.duration(3690) == "1h 1m")
+    }
+
+    @Test func timelineGroupsHoursWithUsageAndShowsOnlyGapsBetweenReportedHours() throws {
+        let calendar = ReportingClock(timeZone: .gmt).calendar
+        let day = Date(timeIntervalSince1970: 0)
+        func at(_ hour: Int) -> Date { day.addingTimeInterval(Double(hour) * 3600) }
+        var summary = UsageSummary<String>(window: DateInterval(start: day, end: at(24)), calendar: calendar)
+        summary.record("Maps", at: at(23).addingTimeInterval(720), duration: 90)
+        summary.record("Clock", at: at(23).addingTimeInterval(900), duration: 30)
+        summary.record("Photos", at: at(21).addingTimeInterval(300), duration: 1920)
+        summary.record("Phone", at: at(10), duration: 120)
+
+        let sections = summary.timeline(calendar: calendar)
+        #expect(sections.map(\.period) == [.evening, .morning])
+        #expect(sections.map(\.total) == [2040, 120])
+        let evening = try #require(sections.first)
+        #expect(evening.hours.map(\.interval) == [DateInterval(start: at(23), end: at(24)),
+                                                 DateInterval(start: at(21), end: at(22))])
+        let mixed = try #require(evening.hours.first)
+        #expect(mixed.entries.map(\.key) == ["Maps", "Clock"])
+        #expect(mixed.entries.map(\.value) == [90, 30])
+        #expect(mixed.gapAfter == DateInterval(start: at(22), end: at(23)))
+        #expect(evening.hours.last?.gapAfter == DateInterval(start: at(11), end: at(21)))
+        #expect(sections.last?.hours.last?.gapAfter == nil)
     }
 
     @Test func reportingZoneAndClockChangesKeepTheDayAligned() throws {
