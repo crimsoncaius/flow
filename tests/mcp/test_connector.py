@@ -102,6 +102,7 @@ class HostedConnectorTests(unittest.TestCase):
             "get_trends",
             "get_chronicle",
             "get_habits",
+            "list_habits",
             "get_time_goals",
             "preview_task_type_merge",
             "preview_recurrence",
@@ -112,6 +113,7 @@ class HostedConnectorTests(unittest.TestCase):
             "complete_task",
             "change_tracking",
             "record_habit",
+            "create_habit", "update_habit", "archive_habit",
             "delete_project",
         ):
             self.assertFalse(catalog[name]["annotations"]["readOnlyHint"], name)
@@ -174,6 +176,20 @@ class HostedConnectorTests(unittest.TestCase):
             self.assertTrue(updated["isError"])
             self.assertIn(message, updated["content"][0]["text"])
             self.assertEqual(json.loads(self.backend_calls[-1].content), changes)
+
+    def test_standalone_habit_and_signed_recording_id(self):
+        self.backend_response = httpx.Response(200, json={"id": 9})
+        rule = {"frequency": "daily", "mode": "scheduled", "start_date": "2026-12-01"}
+        self.call("create_habit", title="Practice", rule=rule)
+        self.assertEqual(self.backend_calls[-1].url.path, "/habits/definitions")
+        self.assertEqual(json.loads(self.backend_calls[-1].content), {**rule, "title": "Practice", "linked_template_id": None})
+        self.call("update_habit", habit_id=9, unlink=True)
+        self.assertEqual(json.loads(self.backend_calls[-1].content), {"linked_template_id": None})
+        self.call("record_habit", series_id=-9, day="2026-12-01", tick=True)
+        self.assertEqual(self.backend_calls[-1].url.path, "/habits/-9/days/2026-12-01")
+        self.call("archive_habit", habit_id=9)
+        self.assertEqual(self.backend_calls[-1].method, "DELETE")
+        self.assertEqual(self.backend_calls[-1].url.path, "/habits/definitions/9")
 
     def test_habit_targets_and_task_restore(self):
         self.backend_response = httpx.Response(200, json={"habits": []})

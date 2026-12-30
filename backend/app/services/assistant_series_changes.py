@@ -43,7 +43,7 @@ from app.services.assistant_task_intents import (
     resolve_date,
 )
 from app.services.assistant_tasks import Strict
-from app.services.recurrence import templates
+from app.services.recurrence import independent_habits, templates
 from app.services.recurrence.common import INHERITED_FIELDS, LEAD_DAYS, SCHEDULE_FIELDS, _json_list
 from app.services.recurrence.helpers import _checklist_assignment, _load_template
 from app.services.recurrence.preview import preview
@@ -71,7 +71,9 @@ Preview a backdated rule first and explain the past cycles and tasks. Confirming
 Preserve omitted series fields. Checklist titles and habit_checklist_item_ids replace their entire lists.
 Only scheduled series support Checklist Items. If a request combines a quota with Checklist Items, ask which to keep.
 Keep slot keys from the series read for slots the user is retaining or moving. Submit the complete edited schedule.
-track_as_habit changes the series and all its Checklist Items on toggle. Use habit_checklist_item_ids to select which
+Only on request, use create_habit to create a linked Habit or habit_id from read_habits to link an existing one.
+Preserve both schedules. Use habit_id=null on edit to unlink. Ending a series keeps the Habit and its history.
+track_as_habit is legacy whole-checklist tracking. Use habit_checklist_item_ids to select which
 existing Checklist Items are tracked independently.
 Pause and end continue to use propose_task_changes. Propose one series change per response.
 """
@@ -268,6 +270,10 @@ def review(db, operations, now, zone, settings, wire, digest):
             raise ValueError("Series is unavailable for this lifecycle change")
         before = {"status": row.status.value}
         after = {"status": "paused" if action == "pause_series" else "ended"}
+        if action == "end_series" and (habit := independent_habits.linked_habit(db, row.id)):
+            guard["habit_id"] = habit.id
+            before["linked_habit"] = habit.title
+            after["linked_habit"] = None
         effect, guard["cleanup"], affected_ids = _cleanup_preview(db, row, today, wire, digest)
     guard["effects_hash"] = digest(effect)
     key = f"series:{series_id}"
@@ -300,6 +306,10 @@ def _configuration(db, row):
                   checklist_titles=[item.title for item in items],
                   checklist_habits=[item.title for item in items if item.track_as_habit])
     task_type = db.get(TaskType, row.task_type_id) if row.task_type_id is not None else None
+    link = independent_habits.linked_habit(db, row.id)
+    if link:
+        values["linked_habit"] = link.title
+        values["habit_rule"] = {field: getattr(link, field) for field in independent_habits.RULE_FIELDS}
     return values | {"task_type": task_type.name if task_type else None}
 
 
@@ -457,6 +467,13 @@ def _configuration_details(before, after, requested):
         requested_keys.add("task_type")
     details = [f"{label} · {compact(after[key])}" for key, label in fields
                if (key != "title" or before) and (key in requested_keys or before.get(key) != after[key])]
+    if requested.get("create_habit"):
+        details.append(f"Create linked Habit · {after['linked_habit']}")
+    elif "habit_id" in requested:
+        if requested["habit_id"]:
+            details.append(f"Link Habit · {after['linked_habit']} · Keep both schedules")
+        elif before.get("linked_habit"):
+            details.append(f"Unlink Habit · {before['linked_habit']} · Keep history")
     if "description" in requested:
         details.append(f'Description · {after["description"]}' if after["description"] else "Clear description")
     if before.get("weekdays", []) != after["weekdays"]:
@@ -498,7 +515,8 @@ def prepare(db, command, now, *, apply=False):
         return
     before = _configuration(db, row) if row else {}
     items = {item.id: item for item in row.checklist_items} if row else {}
-    saved = [row.id, row.paused_at, row.updated_at,
+    previous_habit = independent_habits.linked_habit(db, row.id) if row else None
+    saved = [row.id, row.paused_at, row.updated_at, previous_habit.id if previous_habit else None,
              [(item.id, item.position, item.title, item.track_as_habit) for item in row.checklist_items],
              [(slot.slot_key, slot.position, slot.weekday, slot.start_minute, slot.end_minute, slot.removed_at)
               for slot in row.preplanning_slots]] if row else None

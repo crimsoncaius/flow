@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import load_only, selectinload
 
 from app.models.battle_plan import RecurrenceOccurrence, RecurringTemplate, Task
+from app.models.habit import HabitDefinition
 from app.services.recurrence.common import _json_list
 from app.services.recurrence.windows import iter_windows
 
@@ -59,6 +60,8 @@ class SeriesProjection(ReadModel):
     cycle_limit: int | None = None
     keep_unfinished_overdue: bool | None = None
     track_as_habit: bool | None = None
+    habit_id: int | None = None
+    habit_title: str | None = None
     preplanning_mode: str | None = None
     checklist_items: list[ChecklistItem] | None = None
     preplanning_slots: list[PreplanningSlot] | None = None
@@ -116,6 +119,12 @@ def project_series(db, identities, args, today, title_pattern):
                            RecurringTemplate.keep_unfinished_overdue, RecurringTemplate.preplanning_mode),
                  selectinload(RecurringTemplate.checklist_items), selectinload(RecurringTemplate.preplanning_slots))
     )}
+    links = {template_id: (habit_id, title) for template_id, habit_id, title in db.execute(
+        select(HabitDefinition.linked_template_id, HabitDefinition.id, HabitDefinition.title)
+        .where(HabitDefinition.linked_template_id.in_(ids))
+    )}
+    migrated = set(db.scalars(select(HabitDefinition.migrated_template_id)
+                              .where(HabitDefinition.migrated_template_id.in_(ids))))
     rows = []
     for identity in ids:
         row = series_by_id.get(identity)
@@ -124,7 +133,7 @@ def project_series(db, identities, args, today, title_pattern):
             continue
         item = {"id": row.id, "kind": "recurring_series", "availability": "available", "title": row.title, "task_type_id": row.task_type_id,
                 "urgency": row.urgency.value if row.urgency else None,
-                "importance": row.importance.value if row.importance else None, "track_as_habit": row.track_as_habit,
+                "importance": row.importance.value if row.importance else None, "track_as_habit": row.track_as_habit and row.id not in migrated,
                 "status": row.status.value, "mode": row.mode.value, "frequency": row.frequency.value,
                 "interval": row.interval, "weekdays": _json_list(row.weekdays_json), "month_day": row.month_day,
                 "quota_count": row.quota_count, "start_date": row.start_date.isoformat(),
@@ -135,6 +144,8 @@ def project_series(db, identities, args, today, title_pattern):
                                     for i in row.checklist_items],
                 "preplanning_slots": [{"key": s.slot_key, "weekday": s.weekday, "start_minute": s.start_minute,
                                        "end_minute": s.end_minute} for s in row.preplanning_slots if s.removed_at is None]}
+        if row.id in links:
+            item["habit_id"], item["habit_title"] = links[row.id]
         if args.upcoming:
             item["upcoming"] = _upcoming(db, row, args.upcoming, today)
         rows.append(item)

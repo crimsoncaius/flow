@@ -37,6 +37,7 @@ from app.schemas.battle_plan import (
     validate_preplanning_mode,
     validate_preplanning_schedule,
 )
+from app.services.recurrence import independent_habits
 from app.services.recurrence.cadence import _cadence
 from app.services.recurrence.common import (
     SCHEDULE_FIELDS,
@@ -115,6 +116,8 @@ def create_template(
     from app.services.task_type_inference import enqueue
     enqueue(db, row, body)
     db.flush()
+    if body.habit_id is not None or body.create_habit:
+        independent_habits.link_from_series(db, row, body.habit_id, create_habit=body.create_habit)
     _replace_checklist(db, row, body.checklist_titles)
     if body.preplanning_schedule is not None:
         for position, slot in enumerate(body.preplanning_schedule.slots):
@@ -230,7 +233,12 @@ def patch_template(
     settings = reporting_settings(db, settings)
     row = _load_template(db, template_id)
     _validate_checklist(row.mode, body.checklist_titles, body.habit_checklist_item_ids)
-    fields = body.model_fields_set - {"confirm_backfill", "inherit_new_item_tracking"}
+    fields = body.model_fields_set - {"confirm_backfill", "inherit_new_item_tracking", "habit_id", "create_habit"}
+    link_change = "habit_id" in body.model_fields_set or body.create_habit
+    if "track_as_habit" in fields and (link_change or independent_habits.linked_habit(db, template_id)):
+        raise ValueError("Use the habit link to change tracking for this task")
+    if body.create_habit and body.habit_id is not None:
+        raise ValueError("Choose an existing habit or create a new habit")
     if "track_checklist_item_id" in fields:
         if fields != {"track_checklist_item_id"} or body.track_checklist_item_id is None:
             raise ValueError("Track one Checklist Item separately")
@@ -355,6 +363,9 @@ def patch_template(
         end_date=row.end_date,
         cycle_limit=row.cycle_limit,
     )
+    if link_change:
+        db.flush()
+        independent_habits.link_from_series(db, row, body.habit_id, create_habit=body.create_habit)
     if commit or synchronize_series:
         _propagate_template_fields(db, row, today)
     if checklist_changed and row.mode == RecurrenceMode.scheduled:
@@ -426,6 +437,7 @@ def end_template(
         return row
     today = _date_in_tz(now, settings.app_timezone) if now is not None else today_in_tz(settings.app_timezone)
     _cleanup_future(db, row, today, suppress=True)
+    independent_habits.link_from_series(db, row, None)
     row.status = RecurrenceStatus.ended
     row.ended_at = now or utc_now()
     db.commit() if commit else db.flush()
@@ -560,6 +572,7 @@ def to_read(
             ).all()
             if realization.slot_key in active_slots
         ]
+    habit = independent_habits.linked_habit(db, row.id)
     return RecurringTemplateRead(
         id=row.id,
         title=row.title,
@@ -577,7 +590,9 @@ def to_read(
         end_date=row.end_date,
         cycle_limit=row.cycle_limit,
         keep_unfinished_overdue=row.keep_unfinished_overdue,
-        track_as_habit=row.track_as_habit,
+        track_as_habit=row.track_as_habit and independent_habits.migrated_id(db, row.id) is None,
+        habit_id=habit.id if habit else None,
+        habit_title=habit.title if habit else None,
         preplanning_mode=row.preplanning_mode,
         preplanning_schedule=(
             RecurringPreplanningScheduleRead(

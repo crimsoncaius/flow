@@ -208,6 +208,9 @@ struct BattlePlanView: View {
     @State private var panel: Panel?
     @State private var archiving = false
     @State private var showingRecurring = false
+    @State private var seriesRules = RoutineRead()
+    @State private var expandedQuota: Int?
+    @State private var changingSessions = Set<Int>()
     @State private var message: String?
     @State private var undoAction: PlannerStore.Completion?
     @State private var menuTask: JSON?
@@ -217,10 +220,12 @@ struct BattlePlanView: View {
     @State private var reason = ""
 
     private enum Panel: Identifiable {
-        case editor(JSON?), projects, options(BattleViewTab), collection(String)
+        case editor(JSON?), series(Int), session(JSON), projects, options(BattleViewTab), collection(String)
         var id: String {
             switch self {
             case let .editor(row): "editor-\(row?.id ?? 0)"
+            case let .series(id): "series-\(id)"
+            case let .session(row): "session-\(row.id)"
             case .projects: "projects"
             case let .options(tab): tab.rawValue
             case let .collection(state): state
@@ -319,6 +324,8 @@ struct BattlePlanView: View {
                             move(task, to: BattleColumn.of(task) == .completed ? .todo : .completed)
                         }
                     }
+                case let .series(id): RecurringEditor(planner: planner, id: id)
+                case let .session(row): RecurringOccurrenceView(planner: planner, task: row)
                 case .projects: ProjectsView(planner: planner, selectedID: project.map(planner.resolved))
                 case let .options(tab):
                     let laneTasks = projectTasks.filter {
@@ -334,6 +341,12 @@ struct BattlePlanView: View {
                     }
                 case let .collection(state): TaskCollection(planner: planner, state: state, project: project, filter: pages.battle.filter)
                 }
+            }
+        }
+        .task(id: properties.contains(.recurring) && scope.contains { !$0["recurring_template_id"].isNull }
+              ? planner.revision : nil) {
+            if properties.contains(.recurring) && scope.contains(where: { !$0["recurring_template_id"].isNull }) {
+                await seriesRules.load(planner, "recurring-templates")
             }
         }
         .onChange(of: sort) { editMode = .inactive }
@@ -571,7 +584,7 @@ struct BattlePlanView: View {
             BattleOptionGroup("Tasks") {
                 scopeButton("All Tasks", icon: "list.bullet.rectangle", id: nil, count: matches.count)
                 scopeButton("General", icon: "tray", id: 0, count: counts[0, default: 0])
-                Button("Recurring", systemImage: "repeat") { panel = nil; showingRecurring = true }
+                Button("Recurring Tasks", systemImage: "repeat") { panel = nil; showingRecurring = true }
             }
             BattleOptionGroup("Projects") {
                 ForEach(planner.projects, id: \.id) { row in
@@ -627,7 +640,35 @@ struct BattlePlanView: View {
 
     private func taskRow(_ row: JSON) -> some View {
         let column = BattleColumn.of(row)
-        return Group {
+        let quota = row["recurrence_kind"] == "quota_parent"
+        let expanded = quota && expandedQuota == row.id
+        return VStack(alignment: .leading, spacing: 0) {
+            taskSummary(row)
+            if let seriesID = row["recurring_template_id"].int, properties.contains(.recurring) {
+                repeatLine(row, seriesID: seriesID)
+                    .padding(.leading, typeSize.isAccessibilitySize ? 8 : 44).padding(.trailing, 8)
+            } else if quota {
+                let count = row["quota_completed"].int ?? 0
+                let total = row["expected_sessions"].int ?? 0
+                Text("\(count)/\(total) sessions")
+                    .font(.timeboxBody(11)).foregroundStyle(Color.muted)
+                    .padding(.leading, typeSize.isAccessibilitySize ? 8 : 44).padding(.bottom, 6)
+            }
+            if expanded { sessionList(row) }
+        }
+        .draggable(String(row.id))
+        .contextMenu { actions(row) }
+        .swipeActions(allowsFullSwipe: false) {
+            Button("Trash", role: .destructive) { trashCandidate = row }
+            if column != .completed && !quota {
+                let next: BattleColumn = column == .active ? .todo : .active
+                Button(next.rawValue, systemImage: "arrow.left.arrow.right") { move(row, to: next) }.tint(.planned)
+            }
+        }
+    }
+
+    private func taskSummary(_ row: JSON) -> some View {
+        Group {
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 0) {
                     details(row).padding(.horizontal, 8)
@@ -641,14 +682,80 @@ struct BattlePlanView: View {
                 }
             }
         }
-        .draggable(String(row.id))
-        .contextMenu { actions(row) }
-        .swipeActions(allowsFullSwipe: false) {
-            Button("Trash", role: .destructive) { trashCandidate = row }
-            if column != .completed && row["recurrence_kind"] != "quota_parent" {
-                let next: BattleColumn = column == .active ? .todo : .active
-                Button(next.rawValue, systemImage: "arrow.left.arrow.right") { move(row, to: next) }.tint(.planned)
+    }
+
+    private func repeatLine(_ row: JSON, seriesID: Int) -> some View {
+        let cadence = seriesRules.value.array.first { $0.id == seriesID }?["cadence"].string ?? "Recurring"
+        let quota = row["recurrence_kind"] == "quota_parent"
+        let count = row["quota_completed"].int ?? 0
+        let total = row["expected_sessions"].int ?? 0
+        let label = quota ? "\(cadence) · \(count)/\(total)" : cadence
+        return Menu {
+            Button("Edit this series", systemImage: "pencil") { panel = .series(seriesID) }
+            Button("Manage all series", systemImage: "repeat") { showingRecurring = true }
+        } label: {
+            HStack(spacing: 5) {
+                contextLabel(label, "repeat")
+                Image(systemName: "chevron.down").font(.system(size: 9)).accessibilityHidden(true)
+            }.font(.timeboxBody(11)).foregroundStyle(Color.muted)
+                .multilineTextAlignment(.leading).frame(minHeight: 32).contentShape(Rectangle())
+        }.buttonStyle(.borderless)
+            .accessibilityLabel(label).accessibilityHint("Recurring task options")
+            .accessibilityIdentifier("battle.repeat.\(row.id)")
+    }
+
+    private func toggleSessions(_ row: JSON) {
+        expandedQuota = expandedQuota == row.id ? nil : row.id
+    }
+
+    private func sessionList(_ row: JSON) -> some View {
+        let sessions = row["session_tasks"].array
+        return VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
+                let lane = BattleColumn.of(session)
+                let done = lane == .completed
+                let number = (session["session_index"].int ?? index + 1)
+                let sessionName = "Session \(number)"
+                HStack(spacing: 4) {
+                    Button { changeSession(session, parent: row, to: done ? .todo : .completed) } label: {
+                        Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? Color.actual : .muted)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.buttonStyle(.borderless)
+                        .accessibilityLabel((done ? "Reopen " : "Complete ") + sessionName)
+                    Button {
+                        panel = .session(session)
+                    } label: {
+                        Text(sessionName).strikethrough(done)
+                            .foregroundStyle(done ? Color.muted : Color.ink)
+                            .font(.timeboxBody(13.5)).frame(minHeight: 44)
+                    }.buttonStyle(.borderless)
+                    Spacer(minLength: 2)
+                    Text(lane.rawValue).font(.timeboxBody(12)).foregroundStyle(Color.muted)
+                    if !done {
+                        Button(lane == .active ? "To Do" : "Start") {
+                            changeSession(session, parent: row, to: lane == .active ? .todo : .active)
+                        }.buttonStyle(.borderless).font(.timeboxBody(12, weight: .medium))
+                            .foregroundStyle(Color.planned)
+                            .padding(.horizontal, 6).frame(minHeight: 44)
+                            .accessibilityLabel(lane == .active ? "Move \(sessionName) to To Do" : "Start \(sessionName)")
+                    }
+                }.disabled(changingSessions.contains(row.id))
             }
+        }.padding(.leading, 16).padding(.trailing, 8)
+    }
+
+    private func changeSession(_ session: JSON, parent: JSON, to target: BattleColumn) {
+        guard changingSessions.insert(parent.id).inserted else { return }
+        Task {
+            defer { changingSessions.remove(parent.id) }
+            do {
+                switch target {
+                case .completed: notify("Session completed", undo: try await planner.completeLinkedTask(session))
+                case .todo where BattleColumn.of(session) == .completed: try await planner.reopenLinkedTask(session)
+                case .todo, .active: try await planner.request(.patch, "tasks/\(session.id)", body: target.changes)
+                }
+                if let updated = planner.tasks.first(where: { $0.id == parent.id }) { pages.battle.column = .of(updated) }
+            } catch { notify(DayIssue.explain(error)) }
         }
     }
 
@@ -656,15 +763,15 @@ struct BattlePlanView: View {
         let quota = row["recurrence_kind"] == "quota_parent"
         let done = BattleColumn.of(row) == .completed
         return Button {
-            if quota { panel = .editor(row) }
+            if quota { toggleSessions(row) }
             else { move(row, to: done ? .todo : .completed) }
         } label: {
-            Image(systemName: quota ? "list.number" : done ? "checkmark.circle" : "circle")
+            Image(systemName: quota ? (expandedQuota == row.id ? "chevron.down" : "chevron.right") : done ? "checkmark.circle" : "circle")
                 .font(.system(size: 18, weight: .medium)).foregroundStyle(Color.muted)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(quota ? "Sessions" : done ? "Reopen" : "Complete")
+        .accessibilityLabel(quota ? (expandedQuota == row.id ? "Hide Sessions" : "Show Sessions") : done ? "Reopen" : "Complete")
         .accessibilityValue(row["title"].string ?? "")
     }
 
@@ -770,13 +877,12 @@ struct BattlePlanView: View {
         if props.contains(.spent), let minutes = row["actual_minutes"].int, minutes > 0 {
             result.append(("\(minutes)m spent", "timer"))
         }
-        if props.contains(.recurring), row["recurring_template_id"].int != nil { result.append(("Recurring", "repeat")) }
         return result
     }
 
     private func signals(_ row: JSON) -> [String] {
         var parts = [String]()
-        if BattleColumn.of(row) != .completed && row["is_blocked"] == true { parts.append("Blocked") }
+        if properties.contains(.blocked) && BattleColumn.of(row) != .completed && row["is_blocked"] == true { parts.append("Blocked") }
         if properties.contains(.urgency), let value = row["urgency"].string { parts.append("Urgency · " + value) }
         if properties.contains(.importance), let value = row["importance"].string { parts.append("Importance · " + value) }
         let children = row["subtasks"].array
@@ -794,7 +900,7 @@ struct BattlePlanView: View {
         }
         Button("Details", systemImage: "pencil") { panel = .editor(row) }
         if row["recurrence_kind"] == "quota_parent" {
-            Button("Sessions", systemImage: "list.number") { panel = .editor(row) }
+            Button(expandedQuota == row.id ? "Hide Sessions" : "Show Sessions", systemImage: "list.number") { toggleSessions(row) }
         } else if column != .completed {
             if row["is_blocked"] != true {
                 if !row["recurrence_kind"].isNull {

@@ -369,6 +369,14 @@ def test_shared_host_exchanges_tokens_and_routes_tools_under_rls(monkeypatch):
             assert "Read-only" in call(reader, "create_project", name="Not allowed").text
 
             today = call(writer, "get_habits").json()["result"]["structuredContent"]["today"]
+            rule = {"mode": "scheduled", "frequency": "daily", "start_date": today}
+            assert "Read-only" in call(reader, "create_habit", title="Practice", rule=rule).text
+            standalone = call(writer, "create_habit", title="Practice", rule=rule).json()["result"]["structuredContent"]
+            assert "Practice" in call(writer, "list_habits").text
+            assert "Practice" not in call(reader, "list_habits").text
+            assert not call(writer, "record_habit", series_id=-standalone["id"], day=today, tick=True).json()["result"]["isError"]
+            assert not call(writer, "update_habit", habit_id=standalone["id"], title="Swim").json()["result"]["isError"]
+            assert not call(writer, "archive_habit", habit_id=standalone["id"]).json()["result"]["isError"]
             active = call(writer, "create_task", title="Call pool", fields={
                 "status": "in_progress", "task_type_id": None,
             }).json()["result"]["structuredContent"]

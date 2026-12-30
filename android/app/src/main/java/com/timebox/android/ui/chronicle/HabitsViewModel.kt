@@ -3,6 +3,8 @@ package com.timebox.android.ui.chronicle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.timebox.android.data.HabitsWeek
+import com.timebox.android.data.HabitDefinition
+import com.timebox.android.data.HabitWrite
 import com.timebox.android.data.RecurrenceStatus
 import com.timebox.android.data.RecurringTemplate
 import com.timebox.android.data.RecurringTemplatePatch
@@ -10,6 +12,8 @@ import com.timebox.android.data.TimeboxRepository
 import com.timebox.android.data.apiError
 import com.timebox.android.data.remote.PatchField
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,9 +38,23 @@ data class HabitsUiState(
     val hasActiveRoutines: Boolean = false,
     val offline: Boolean = false,
     val backgroundRefresh: Boolean = false,
+    val editor: HabitEditorSession? = null,
+    val undo: HabitUndo? = null,
 )
 
 /** A tick or untick shown on the grid before the server has recorded it. */
+data class HabitEditorSession(
+    val id: Int? = null,
+    val original: HabitDefinition? = null,
+    val source: RecurringTemplate? = null,
+    val saving: Boolean = false,
+    val error: String? = null,
+) {
+    val loading: Boolean get() = id != null && original == null && error == null
+}
+
+data class HabitUndo(val templateId: Int, val token: String)
+
 private class HabitEdit(val key: HabitCellKey, val tick: Boolean)
 
 /**
@@ -51,6 +69,7 @@ class HabitsViewModel(private val repository: TimeboxRepository) : ViewModel() {
     private val _state = MutableStateFlow(HabitsUiState())
     val state: StateFlow<HabitsUiState> = _state.asStateFlow()
     private var loadJob: Job? = null
+    private var editorJob: Job? = null
 
     private var confirmed: HabitsWeek? = null
     private val edits = mutableListOf<HabitEdit>()
@@ -71,6 +90,7 @@ class HabitsViewModel(private val repository: TimeboxRepository) : ViewModel() {
                 loading = true,
                 backgroundRefresh = it.week != null && week == it.week.weekStart && !it.offline && it.error == null,
                 error = null,
+                undo = if (week == it.week?.weekStart) it.undo else null,
             )
         }
         val confirmationsBefore = confirmations
@@ -114,7 +134,7 @@ class HabitsViewModel(private val repository: TimeboxRepository) : ViewModel() {
 
     private fun record(edit: HabitEdit, action: suspend () -> Result<HabitsWeek>) {
         edits += edit
-        publish { it.copy(actionError = null) }
+        publish { it.copy(actionError = null, undo = null) }
         viewModelScope.launch {
             val result = sending.withLock { action() }
             edits.remove(edit)
@@ -123,7 +143,10 @@ class HabitsViewModel(private val repository: TimeboxRepository) : ViewModel() {
                     confirmations++
                     // Keep the week the user is looking at if they moved on meanwhile.
                     if (confirmed == null || confirmed?.weekStart == week.weekStart) confirmed = week
-                    publish()
+                    publish {
+                        val undo = week.undoToken?.let { token -> HabitUndo(edit.key.templateId, token) }
+                        it.copy(undo = undo?.takeIf { edits.isEmpty() && confirmed?.weekStart == week.weekStart })
+                    }
                 },
                 onFailure = { e -> publish { it.copy(actionError = e.apiError.message) } },
             )
@@ -135,6 +158,79 @@ class HabitsViewModel(private val repository: TimeboxRepository) : ViewModel() {
         _state.update { current ->
             change(current).copy(week = shown ?: current.week, pending = edits.mapTo(mutableSetOf()) { it.key })
         }
+    }
+
+    fun undo(change: HabitUndo) {
+        if (_state.value.undo != change) return
+        expireUndo(change)
+        viewModelScope.launch {
+            val result = sending.withLock { repository.undoHabit(change.templateId, change.token) }
+            result.fold(
+                onSuccess = { week ->
+                    confirmations++
+                    if (confirmed?.weekStart == week.weekStart) confirmed = week
+                    publish()
+                },
+                onFailure = { failure -> publish { it.copy(actionError = failure.apiError.message) } },
+            )
+        }
+    }
+
+    fun expireUndo(change: HabitUndo) =
+        _state.update { if (it.undo == change) it.copy(undo = null) else it }
+
+    fun editHabit(id: Int? = null) {
+        editorJob?.cancel()
+        val editor = HabitEditorSession(id = id)
+        _state.update { it.copy(editor = editor) }
+        if (id == null) return
+        editorJob = viewModelScope.launch {
+            repository.getHabitDefinition(id).fold(
+                onSuccess = { definition -> _state.update { it.copy(editor = editor.copy(original = definition)) } },
+                onFailure = { failure -> _state.update { it.copy(editor = editor.copy(error = failure.apiError.message)) } },
+            )
+        }
+    }
+
+    fun editHabitFromTask(series: RecurringTemplate) {
+        _state.update { it.copy(editor = HabitEditorSession(source = series), choosingExisting = false) }
+    }
+
+    suspend fun habitDefinitions() = repository.listHabitDefinitions()
+
+    fun closeEditor() {
+        if (_state.value.editor?.saving == true) return
+        editorJob?.cancel()
+        _state.update { it.copy(editor = null) }
+    }
+
+    fun saveHabit(request: HabitWrite) = writeHabit { repository.saveHabit(it, request).map { Unit } }
+
+    fun archiveHabit() = writeHabit { id -> repository.archiveHabit(checkNotNull(id)) }
+
+    private fun writeHabit(action: suspend (Int?) -> Result<Unit>) {
+        val editor = _state.value.editor ?: return
+        if (editor.saving || editor.loading) return
+        _state.update { it.copy(editor = editor.copy(saving = true, error = null)) }
+        viewModelScope.launch {
+            action(editor.id).fold(
+                onSuccess = {
+                    _state.update { it.copy(editor = null) }
+                    if (editor.id == null) thisWeek() else refresh()
+                },
+                onFailure = { failure -> _state.update { it.copy(editor = editor.copy(error = failure.apiError.message)) } },
+            )
+        }
+    }
+
+    suspend fun linkableSeries(): Result<List<RecurringTemplate>> = coroutineScope {
+        val paused = async { repository.listRecurringTemplates(RecurrenceStatus.Paused) }
+        repository.listRecurringTemplates(RecurrenceStatus.Active).fold(
+            onSuccess = { active ->
+                paused.await().map { dormant -> (active + dormant).filter { it.habitId == null && !it.trackAsHabit } }
+            },
+            onFailure = { Result.failure(it) },
+        )
     }
 
     fun dismissActionError() = _state.update { it.copy(actionError = null) }
@@ -153,8 +249,6 @@ class HabitsViewModel(private val repository: TimeboxRepository) : ViewModel() {
         }
     }
 
-    fun addHabit(templateId: Int) = optIn(templateId, RecurringTemplatePatch(trackAsHabit = PatchField.of(true)))
-
     /** Tracks one Checklist Item without changing its series or its other items. */
     fun addHabitItem(template: RecurringTemplate, itemId: Int) {
         optIn(template.id, RecurringTemplatePatch(trackChecklistItemId = PatchField.of(itemId)))
@@ -172,7 +266,7 @@ class HabitsViewModel(private val repository: TimeboxRepository) : ViewModel() {
 
 /** A routine offers Add habit something while it or any of its Checklist Items is untracked. */
 internal fun RecurringTemplate.hasHabitCandidate(): Boolean =
-    !trackAsHabit || scheduledChecklistItems.any { !it.trackAsHabit }
+    (!trackAsHabit && habitId == null) || scheduledChecklistItems.any { !it.trackAsHabit }
 
 internal fun currentWeekStart(week: HabitsWeek): LocalDate =
     week.today.minusDays((week.today.dayOfWeek.value - 1).toLong())

@@ -32,6 +32,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import java.time.LocalDate
 
+sealed interface HabitTracking {
+    data object Off : HabitTracking
+    data object New : HabitTracking
+    data class Existing(val id: Int, val title: String) : HabitTracking
+}
+
 enum class RecurrenceEndMode { Never, EndDate, CycleLimit }
 
 data class RecurringPreplanningSlotDraft(
@@ -66,8 +72,8 @@ data class RecurringEditorUiState(
     val cycleLimit: String = "",
     val checklistText: String = "",
     val keepUnfinishedOverdue: Boolean = false,
-    val creatingHabit: Boolean = false,
     val trackAsHabit: Boolean = false,
+    val habitTracking: HabitTracking = HabitTracking.Off,
     /** Saved Checklist Items tracked as Habits; new items follow [trackAsHabit] on the server. */
     val trackedChecklistItemIds: Set<Int> = emptySet(),
     val queuePreplanning: Boolean = false,
@@ -147,18 +153,36 @@ class RecurringEditorViewModel(private val repository: TimeboxRepository, privat
         baseline?.let { _state.value = it.copy(savedTemplateId = null, message = null) }
     }
 
-    fun dismissNewHabit() {
-        loadJob?.cancel()
-        previewJob?.cancel()
-        _state.update { it.copy(creatingHabit = false) }
+    suspend fun habitChoices() = repository.listHabitDefinitions().map { definitions ->
+        definitions.filter { it.linkedTemplateId == null }
     }
 
-    fun open(templateId: Int?, newHabit: Boolean = false) {
+    private var composerSeed: TaskComposerDraft? = null
+    private var composerDate: LocalDate = LocalDate.now()
+
+    fun retry() = open(_state.value.templateId, composerSeed, composerDate)
+
+    fun open(templateId: Int?, composer: TaskComposerDraft? = null, today: LocalDate = LocalDate.now()) {
+        composerSeed = composer
+        composerDate = today
         creationId = java.util.UUID.randomUUID().toString()
         loadJob?.cancel()
         previewJob?.cancel()
         baseline = null
-        _state.value = RecurringEditorUiState(templateId = templateId, loading = true, creatingHabit = newHabit, trackAsHabit = newHabit)
+        _state.value = RecurringEditorUiState(
+            templateId = templateId,
+            loading = true,
+            title = composer?.title.orEmpty(),
+            description = composer?.description.orEmpty(),
+            taskTypeId = composer?.taskTypeId,
+            pendingTypePath = composer?.pendingTypePath,
+            typeCleared = composer?.typeCleared == true,
+            urgency = composer?.urgency,
+            importance = composer?.importance,
+            checklistText = composer?.subtasks.orEmpty().joinToString("\n"),
+            startDate = today.toString(),
+            dirty = composer?.title?.isNotBlank() == true || composer?.subtasks?.isNotEmpty() == true,
+        )
         loadJob = viewModelScope.launch {
             val typesResult = repository.listTaskTypes()
             ensureActive()
@@ -298,6 +322,8 @@ class RecurringEditorViewModel(private val repository: TimeboxRepository, privat
                         confirmBackfill = confirmBackfill,
                         keepUnfinishedOverdue = current.mode == RecurrenceMode.Scheduled && current.keepUnfinishedOverdue,
                         trackAsHabit = current.trackAsHabit,
+                        habitId = (current.habitTracking as? HabitTracking.Existing)?.id,
+                        createHabit = current.habitTracking == HabitTracking.New,
                         preplanningSchedule = current.toPreplanningSchedule(),
                         preplanningMode = current.preplanningDestination(),
                     )
@@ -502,6 +528,7 @@ internal fun RecurringTemplate.toEditorState(taskTypes: List<TaskType>) = Recurr
     checklistText = scheduledChecklistItems.sortedBy { it.position }.joinToString("\n") { it.title },
     keepUnfinishedOverdue = keepUnfinishedOverdue,
     trackAsHabit = trackAsHabit,
+    habitTracking = habitId?.let { HabitTracking.Existing(it, habitTitle.orEmpty()) } ?: HabitTracking.Off,
     trackedChecklistItemIds = scheduledChecklistItems.filter { it.trackAsHabit }.map { it.id }.toSet(),
     queuePreplanning = preplanningMode == "ready_to_plan",
     preplanningSlots = preplanningSchedule?.slots?.sortedBy { it.position }?.map { slot ->
@@ -534,6 +561,11 @@ internal fun recurringDraftPatch(before: RecurringEditorUiState, after: Recurrin
         checklistTitles = changed(before.checklistTitles(), after.checklistTitles()),
         keepUnfinishedOverdue = changed(before.keepUnfinishedOverdue, after.keepUnfinishedOverdue),
         trackAsHabit = changed(before.trackAsHabit, after.trackAsHabit),
+        habitId = if (after.habitTracking == HabitTracking.New) PatchField.Absent else changed(
+            (before.habitTracking as? HabitTracking.Existing)?.id,
+            (after.habitTracking as? HabitTracking.Existing)?.id,
+        ),
+        createHabit = if (after.habitTracking == HabitTracking.New) PatchField.of(true) else PatchField.Absent,
         habitChecklistItemIds = changed(before.trackedChecklistItemIds.sorted(), after.trackedChecklistItemIds.sorted()),
         preplanningSchedule = changed(before.toPreplanningSchedule(), after.toPreplanningSchedule()),
         preplanningMode = changed(before.preplanningDestination(), after.preplanningDestination()),

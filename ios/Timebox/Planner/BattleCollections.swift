@@ -4,9 +4,9 @@ import TimeboxCore
 enum TaskProperty: String, CaseIterable {
     case project = "Project", planned = "Planned date", duration = "Duration", urgency = "Urgency"
     case importance = "Importance", type = "Task type", subtasks = "Subtasks", recurring = "Recurring"
-    case spent = "Time spent", deadline = "Deadline"
+    case spent = "Time spent", deadline = "Deadline", blocked = "Blocked"
 
-    static let defaults: Set<TaskProperty> = [.project, .planned, .duration]
+    static let defaults: Set<TaskProperty> = [.project, .planned, .duration, .blocked, .recurring]
 }
 
 enum TaskGrouping: String, CaseIterable {

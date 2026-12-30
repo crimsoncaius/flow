@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -577,11 +578,44 @@ class TimeboxRepository private constructor(
                 confirmBackfill = request.confirmBackfill,
                 keepUnfinishedOverdue = request.keepUnfinishedOverdue,
                 trackAsHabit = request.trackAsHabit,
+                habitId = request.habitId,
+                createHabit = request.createHabit,
                 preplanningSchedule = request.preplanningSchedule?.toWriteDto(),
                 preplanningMode = request.preplanningMode,
             )
         ).toModel()
     }
+
+    suspend fun listHabitDefinitions(): Result<List<HabitDefinition>> =
+        call { api().listHabitDefinitions().map { it.toModel() } }
+
+    suspend fun getHabitDefinition(id: Int): Result<HabitDefinition> =
+        call { api().getHabitDefinition(id).toModel() }
+
+    suspend fun saveHabit(id: Int?, request: HabitWrite): Result<HabitDefinition> = onlineChange {
+        val rule = request.rule
+        val body = JsonObject(buildMap {
+            put("title", JsonPrimitive(request.title))
+            put("mode", JsonPrimitive(rule.mode.wire))
+            put("frequency", JsonPrimitive(rule.frequency.wire))
+            put("interval", JsonPrimitive(rule.interval))
+            put("weekdays", JsonArray(rule.weekdays.map(::JsonPrimitive)))
+            put("month_day", rule.monthDay?.let(::JsonPrimitive) ?: JsonNull)
+            put("quota_count", rule.quotaCount?.let(::JsonPrimitive) ?: JsonNull)
+            put("start_date", JsonPrimitive(rule.startDate.toString()))
+            put("end_date", rule.endDate?.toString()?.let(::JsonPrimitive) ?: JsonNull)
+            put("cycle_limit", rule.cycleLimit?.let(::JsonPrimitive) ?: JsonNull)
+            when (val link = request.linkedTemplateId) {
+                PatchField.Absent -> Unit
+                PatchField.Null -> put("linked_template_id", JsonNull)
+                is PatchField.Value -> put("linked_template_id", JsonPrimitive(link.value))
+            }
+            request.creationId?.let { put("creation_id", JsonPrimitive(it)) }
+        })
+        (if (id == null) api().createHabit(body) else api().updateHabit(id, body)).toModel()
+    }
+
+    suspend fun archiveHabit(id: Int): Result<Unit> = onlineChange { api().archiveHabit(id) }
 
     suspend fun habitsWeek(week: LocalDate?): Result<HabitsWeek> =
         call { api().habitsWeek(week?.toString()).toModel() }
@@ -608,6 +642,9 @@ class TimeboxRepository private constructor(
 
     suspend fun untickHabit(templateId: Int, day: LocalDate): Result<HabitsWeek> =
         onlineChange { api().untickHabit(templateId, day.toString()).toModel() }
+
+    suspend fun undoHabit(templateId: Int, token: String): Result<HabitsWeek> =
+        onlineChange { api().undoHabit(templateId, token).toModel() }
 
     suspend fun tickHabitItem(templateId: Int, itemId: Int, day: LocalDate): Result<HabitsWeek> =
         onlineChange { api().tickHabitItem(templateId, itemId, day.toString()).toModel() }

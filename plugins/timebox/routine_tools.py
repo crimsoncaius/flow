@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, NegativeInt
 from tool_inputs import ADD, CHANGE, READ, Fields, Id, Minute, Month, PlannerHTTPError, Priority, Title
 
 Frequency = Literal["daily", "weekly", "monthly"]
@@ -46,6 +46,8 @@ class SeriesOptions(Fields):
     )
     urgency: Priority | None = None
     importance: Priority | None = None
+    habit_id: Id | None = None
+    create_habit: bool = False
     track_as_habit: bool = False
     keep_unfinished_overdue: bool = False
     confirm_backfill: bool = False
@@ -140,17 +142,51 @@ def register(server, request):
         return {
             **result,
             "recording_options": {
-                "habit_completion": "A tick or session count. Ticking a scheduled Habit also completes its "
-                                    "occurrence task for that day (task recurring_series_id matches template_id).",
+                "habit_completion": "A tick or session count. A linked Habit can complete one due task. "
+                                    "Pass template_id unchanged to record_habit, including any minus sign.",
                 "tracked_time": "An Actual Block with start and end times. It does not tick the Habit.",
                 "when_unspecified": "A request to log an activity could mean either record. "
                                     "Ask which the user wants, even when the activity matches a Habit.",
             },
         }
 
+    @server.tool(annotations=READ)
+    async def list_habits() -> dict[str, Any]:
+        """List independent Habit definitions and task links, including future schedules. Use get_habits for checkoffs."""
+        return {"habits": await request("GET", "/habits/definitions")}
+
+    @server.tool(annotations=ADD)
+    async def create_habit(title: Title, rule: Rule, linked_template_id: Id | None = None) -> dict[str, Any]:
+        """Create a Habit with its own schedule. Only link an existing series when requested. No backfill."""
+        return await request("POST", "/habits/definitions", json={
+            **rule.body(), "title": title, "linked_template_id": linked_template_id,
+        })
+
     @server.tool(annotations=CHANGE)
-    async def record_habit(series_id: Id, day: date, tick: bool, item_id: Id | None = None) -> dict[str, Any]:
-        """Tick or untick one eligible day. For quota Habits each call adds/removes ONE session.
+    async def update_habit(
+        habit_id: Id, title: Title | None = None, rule: Rule | None = None,
+        link_series_id: Id | None = None, unlink: bool = False,
+    ) -> dict[str, Any]:
+        """Edit a Habit by positive id from list_habits. A rule replaces the full schedule. Unlink preserves history."""
+        if link_series_id and unlink:
+            raise ValueError("Choose link_series_id or unlink.")
+        body = rule.model_dump(mode="json") if rule else {}
+        if title:
+            body["title"] = title
+        if link_series_id or unlink:
+            body["linked_template_id"] = link_series_id
+        if not body:
+            raise ValueError("Supply a Habit change.")
+        return await request("PATCH", f"/habits/definitions/{habit_id}", json=body)
+
+    @server.tool(annotations=CHANGE)
+    async def archive_habit(habit_id: Id) -> dict[str, Any]:
+        """Stop tracking a Habit by its positive id from list_habits. Keep past checks and any recurring task."""
+        return await request("DELETE", f"/habits/definitions/{habit_id}")
+
+    @server.tool(annotations=CHANGE)
+    async def record_habit(series_id: Id | NegativeInt, day: date, tick: bool, item_id: Id | None = None) -> dict[str, Any]:
+        """Use signed template_id from get_habits for series_id. Tick or untick one eligible day. For quota Habits each call adds/removes ONE session.
         When the user reports a session count, look for a matching Habit with get_habits.
         If asked simply to log an activity that also supports time tracking, ask whether to count
         a completion or record time spent. A matching Habit alone does not resolve that choice.
@@ -196,7 +232,7 @@ def register(server, request):
     ) -> dict[str, Any]:
         """Create a scheduled or quota series. Only scheduled series support checklist_titles.
         Preview and confirm backfill before accepting past occurrences.
-        Use options.track_as_habit to track it. Name the series clearly and omit task_type_id for automatic classification. Planned-time pre-planning uses slots of at least 30 minutes.
+        Use options.create_habit to track it or options.habit_id to link an existing habit. Name the series clearly and omit task_type_id for automatic classification. Planned-time pre-planning uses slots of at least 30 minutes.
         """
         if rule.mode == "quota" and options and options.checklist_titles:
             raise ValueError("Checklist Items require a scheduled Recurring Task Series")
@@ -206,7 +242,7 @@ def register(server, request):
     @server.tool(annotations=CHANGE)
     async def update_recurring_series(series_id: Id, changes: SeriesChanges) -> dict[str, Any]:
         """Edit only supplied fields. Only scheduled series support checklist_titles and habit_checklist_item_ids.
-        Each replaces its complete list. For quotas, use track_as_habit to track sessions.
+        Each replaces its complete list. Use create_habit or habit_id to link, habit_id=null to unlink.
         track_as_habit toggles the series and its items. Set individual tracked item IDs from get_recurring_series.
         """
         body = changes.body()

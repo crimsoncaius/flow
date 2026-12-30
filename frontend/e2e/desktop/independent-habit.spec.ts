@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test'
+
+test('a habit can stand alone, complete one linked task and undo that completion', async ({ page, request }) => {
+  const name = 'Read ' + Date.now()
+  const title = 'Library ' + Date.now()
+  await page.goto('/habits')
+  await page.getByRole('button', { name: 'Add habit' }).click()
+  await page.getByLabel('Habit name').fill(name)
+  await page.getByRole('button', { name: 'Create habit' }).click()
+  await expect(page.getByRole('button', { name: 'Edit ' + name })).toBeVisible()
+  const tasks = async () => (await (await request.get('/api/tasks')).json()).items as { id: number; title: string }[]
+  expect((await tasks()).some(t => t.title === name)).toBe(false)
+
+  await page.goto('/battle-plan')
+  await page.getByRole('button', { name: 'New task', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Task title', exact: true }).fill(title)
+  await page.getByRole('button', { name: 'Repeat', exact: true }).click()
+  const series = page.getByRole('dialog', { name: 'New recurring task' })
+  await expect(series.getByLabel('Title', { exact: true })).toHaveValue(title)
+  await series.getByRole('checkbox', { name: 'Track as habit' }).check()
+  await expect(series.getByLabel('Linked habit')).toContainText(name)
+  await series.getByLabel('Linked habit').selectOption({ label: name + ' · daily' })
+  await series.getByRole('button', { name: 'Create recurrence' }).click()
+  await expect(series).toBeHidden()
+  await expect(page.getByText(title, { exact: true })).toBeVisible()
+
+  const occurrence = (await tasks()).find(t => t.title === title)
+  expect(occurrence).toBeDefined()
+  const status = async () => (await (await request.get('/api/tasks/' + occurrence!.id)).json()).status
+  await page.goto('/habits')
+  const cell = page.getByRole('button', { name: new RegExp(name + ', .*: (Open|Met)$') })
+  await cell.click()
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
+  expect(await status()).toBe('completed')
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(cell).toHaveAttribute('aria-pressed', 'false')
+  expect(await status()).toBe('open')
+  await page.reload()
+  await expect(cell).toHaveAttribute('aria-pressed', 'false')
+})

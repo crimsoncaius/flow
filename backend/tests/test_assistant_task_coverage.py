@@ -104,7 +104,7 @@ def test_saved_recurring_completion_quota_and_recoverable_batch_undo(client):
     assert undo(reopening, result["receipt"])[0] == 200
     with Session(get_engine()) as db:
         assert db.get(Task, sessions[0]).status == TaskStatus.completed
-        assert db.get(Task, tracker_id).status == TaskStatus.in_progress
+        assert db.get(Task, tracker_id).status == TaskStatus.open
 
 
 def test_skipped_occurrence_requires_completion_within_its_period(client):

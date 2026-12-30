@@ -196,3 +196,16 @@ def test_preview_then_series_proposal_streams_through_existing_card(client, monk
     proposal, = [event for kind, event in events if kind == "planning_proposal"]
     assert proposal["action"] == "create_series"
     assert confirm(client, proposal)["status"] == "applied"
+
+
+def test_review_create_and_unlink_habit_keeps_its_definition(client):
+    proposal = stage(create(options={"create_habit": True}))
+    assert "Create linked Habit · Practice" in proposal["details"]
+    assert client.get("/habits/definitions").json() == []
+    assert confirm(client, proposal)["status"] == "applied"
+    habit, = client.get("/habits/definitions").json()
+    assert habit["linked_template_id"]
+    proposal = stage({"action": "patch_series", "series_id": habit["linked_template_id"], "set": {"habit_id": None}})
+    assert "Unlink Habit · Practice · Keep history" in proposal["details"]
+    assert confirm(client, proposal)["status"] == "applied"
+    assert client.get("/habits/definitions").json() == [{**habit, "linked_template_id": None, "linked_task_title": None}]

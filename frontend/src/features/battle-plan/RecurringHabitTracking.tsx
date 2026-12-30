@@ -13,7 +13,7 @@ export function RecurringHabitTracking({ template, onSaved }: {
   const items = scheduledChecklistItems(template)
   const tracked = items.filter((item) => item.track_as_habit).map((item) => item.id)
 
-  async function save(body: Pick<RecurringTemplateWrite, 'track_as_habit' | 'habit_checklist_item_ids'>) {
+  async function save(body: Pick<RecurringTemplateWrite, 'track_as_habit' | 'habit_checklist_item_ids' | 'create_habit' | 'habit_id'>) {
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
@@ -32,8 +32,9 @@ export function RecurringHabitTracking({ template, onSaved }: {
     <fieldset disabled={saving} aria-busy={saving} className="mt-8">
       <legend className="font-headline text-lg font-light">Habit tracking</legend>
       <label className="mt-2 flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm">
-        <input type="checkbox" checked={template.track_as_habit ?? false} onChange={(event) => void save({ track_as_habit: event.target.checked })} />
-        Track as habit
+        <input type="checkbox" checked={Boolean(template.habit_id || template.track_as_habit)} onChange={(event) =>
+          void save(event.target.checked ? { create_habit: true } : template.habit_id ? { habit_id: null } : { track_as_habit: false })} />
+        Track as habit{template.habit_title && ` · ${template.habit_title}`}
       </label>
       {items.length > 0 && (
         <div className="rounded-xl bg-surface-container-low px-3 py-2 dark:bg-dark-surface-container-low">

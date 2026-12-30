@@ -2,6 +2,7 @@ package com.timebox.android.data
 
 import com.timebox.android.data.remote.HabitDayDto
 import com.timebox.android.data.remote.HabitDto
+import com.timebox.android.data.remote.HabitDefinitionDto
 import com.timebox.android.data.remote.HabitItemDto
 import com.timebox.android.data.remote.HabitTotalDto
 import com.timebox.android.data.remote.HabitsWeekDto
@@ -62,6 +63,7 @@ data class Habit(
     val total: HabitTotal,
     val tracked: Boolean = true,
     val items: List<HabitItem> = emptyList(),
+    val habitId: Int? = null,
 )
 
 data class HabitsWeek(
@@ -69,6 +71,7 @@ data class HabitsWeek(
     val weekStart: LocalDate,
     val earliestWeekStart: LocalDate,
     val habits: List<Habit>,
+    val undoToken: String? = null,
 )
 
 internal fun HabitDto.toModel() = Habit(
@@ -85,6 +88,7 @@ internal fun HabitDto.toModel() = Habit(
     total = total.toModel(),
     tracked = tracked,
     items = items.map { it.toModel() },
+    habitId = habitId,
 )
 
 internal fun HabitItemDto.toModel() = HabitItem(
@@ -114,4 +118,36 @@ internal fun HabitsWeekDto.toModel() = HabitsWeek(
     weekStart = LocalDate.parse(weekStart),
     earliestWeekStart = LocalDate.parse(earliestWeekStart),
     habits = habits.map { it.toModel() },
+    undoToken = undoToken,
+)
+
+data class HabitDefinition(
+    val id: Int,
+    val title: String,
+    val rule: RecurrenceRule,
+    val linkedTemplateId: Int?,
+    val linkedTaskTitle: String?,
+)
+
+data class HabitWrite(
+    val title: String,
+    val rule: RecurrenceRule,
+    val linkedTemplateId: com.timebox.android.data.remote.PatchField<Int> = com.timebox.android.data.remote.PatchField.Absent,
+    val creationId: String? = null,
+)
+
+internal fun HabitDefinitionDto.toModel() = HabitDefinition(
+    id, title,
+    RecurrenceRule(
+        mode = RecurrenceMode.fromWire(mode),
+        frequency = RecurrenceFrequency.fromWire(frequency),
+        interval = interval,
+        weekdays = weekdays,
+        monthDay = monthDay,
+        quotaCount = quotaCount,
+        startDate = LocalDate.parse(startDate),
+        endDate = endDate?.let(LocalDate::parse),
+        cycleLimit = cycleLimit,
+    ),
+    linkedTemplateId, linkedTaskTitle,
 )

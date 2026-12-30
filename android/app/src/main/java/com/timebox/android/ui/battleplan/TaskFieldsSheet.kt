@@ -115,6 +115,7 @@ internal fun TaskFieldsSheet(
     onDiscard: () -> Unit,
     onRetrySave: () -> Unit,
     onCreate: (ShownTaskType?) -> Unit = {},
+    onRepeat: (() -> Unit)? = null,
     onCreateTaskType: (String) -> Unit = {},
     onComplete: () -> Unit = {},
     savedReminder: java.time.Instant? = null,
@@ -257,6 +258,13 @@ internal fun TaskFieldsSheet(
                             detail = if (draft.reminderEnabled) status else null, enabled = editable)
                     }
                     content()
+                    if (creating && onRepeat != null) {
+                        SheetRowLink("Repeat", {
+                            focus.clearFocus()
+                            publish(draft.copy(title = createTitle))
+                            onRepeat()
+                        }, detail = "Reuse the name, description, Task Type, and priorities. Subtasks need a schedule.", enabled = editable)
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
             }

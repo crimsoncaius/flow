@@ -245,26 +245,62 @@ class HabitsViewModelTest {
         assertEquals(0, otherMonth.habits.single().total.done)
     }
 
-    @Test fun `adding a habit opts the routine in and reloads`() = runTest(dispatcher) {
-        val calls = mutableListOf<String>()
-        var patch: JsonObject? = null
-        val api = Proxy.newProxyInstance(TimeboxApi::class.java.classLoader, arrayOf(TimeboxApi::class.java)) { _, method, args ->
-            calls += method.name
-            when (method.name) {
+    @Test fun `standalone habit saves its own rule and optional task link`() = runTest(dispatcher) {
+        var body: JsonObject? = null
+        val vm = HabitsViewModel(TimeboxRepository(api { name, args ->
+            when (name) {
                 "habitsWeek" -> week("2026-09-21")
-                "patchRecurringTemplate" -> {
-                    patch = args!![1] as JsonObject
-                    throw IllegalStateException("stop after capturing the patch")
+                "createHabit" -> {
+                    body = args!![0] as JsonObject
+                    com.timebox.android.data.remote.HabitDefinitionDto(1, "Reading", "quota", "weekly",
+                        quotaCount = 3, startDate = "2026-09-21", linkedTemplateId = 9)
                 }
-                else -> error(method.name)
+                else -> error(name)
             }
-        } as TimeboxApi
-        val vm = HabitsViewModel(TimeboxRepository(api, dispatcher))
-        vm.addHabit(9)
+        }, dispatcher))
+        vm.editHabit()
+        vm.saveHabit(com.timebox.android.data.HabitWrite(
+            "Reading",
+            com.timebox.android.data.RecurrenceRule(RecurrenceMode.Quota, RecurrenceFrequency.Weekly,
+                quotaCount = 3, startDate = LocalDate.parse("2026-09-21")),
+            linkedTemplateId = com.timebox.android.data.remote.PatchField.of(9),
+            creationId = "3d1fef09-6601-44d1-bb7d-b2a62c02cf45",
+        ))
         advanceUntilIdle()
-        assertEquals("true", patch!!.getValue("track_as_habit").jsonPrimitive.content)
-        assertEquals(setOf("track_as_habit"), patch!!.keys)
-        assertTrue(vm.state.value.actionError != null)
+        assertEquals(9, body!!.getValue("linked_template_id").jsonPrimitive.int)
+        assertEquals(3, body!!.getValue("quota_count").jsonPrimitive.int)
+        assertEquals("Reading", body!!.getValue("title").jsonPrimitive.content)
+        assertNull(vm.state.value.editor)
+    }
+
+    @Test fun `undo sends the receipt for the selected habit mutation`() = runTest(dispatcher) {
+        fun independent(state: String, token: String? = null) = week("2026-09-21", state).let {
+            it.copy(habits = it.habits.map { row -> row.copy(templateId = -3, habitId = 3) }, undoToken = token)
+        }
+        val vm = HabitsViewModel(TimeboxRepository(api { name, args ->
+            when (name) {
+                "habitsWeek" -> independent("missed")
+                "tickHabit" -> {
+                    assertEquals(-3, args!![0])
+                    independent("met", "receipt")
+                }
+                "undoHabit" -> {
+                    assertEquals(-3, args!![0])
+                    assertEquals("receipt", args[1])
+                    independent("missed")
+                }
+                else -> error(name)
+            }
+        }, dispatcher))
+        vm.refresh()
+        advanceUntilIdle()
+        vm.tick(-3, wednesday)
+        advanceUntilIdle()
+        assertEquals("met", gymState(vm))
+        vm.undo(requireNotNull(vm.state.value.undo))
+        advanceUntilIdle()
+        assertEquals("missed", gymState(vm))
+        assertNull(vm.state.value.undo)
     }
 
     @Test fun `cadence and total units read as short labels`() {

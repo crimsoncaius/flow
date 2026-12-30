@@ -502,7 +502,7 @@ export function BattlePlanPage() {
   const statusOrder = view === 'list' ? listStatusOrder : TASK_STATUSES
   const displayedStatuses = preferences.hideCompleted ? statusOrder.filter((status) => status !== 'completed') : statusOrder
   const collapsedCompleted = view === 'board' && preferences.collapseCompleted && !preferences.hideCompleted
-  const composerProps = { projects, taskTypes, fixedProjectId, timezone, serverNowIso: screenNowIso, onCreate: createTask, onCreateTaskTypePath: createTaskTypePath }
+  const composerProps = { onSeriesCreated: refreshVisible, projects, taskTypes, fixedProjectId, timezone, serverNowIso: screenNowIso, onCreate: createTask, onCreateTaskTypePath: createTaskTypePath }
   // Cards are memoized: give them stable handlers and a clock that only moves
   // when the calendar day does, so an edit or sync re-renders the changed rows.
   const cardNowIso = useDayStableIso(screenNowIso, timezone)

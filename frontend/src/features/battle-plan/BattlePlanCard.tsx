@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { SubtaskTitle } from './SubtaskTitle'
 import { memo, useCallback, useRef, useState } from 'react'
 import { OptimisticSortingPlugin } from '@dnd-kit/dom/sortable'
@@ -131,6 +132,19 @@ function SortableCard({
   const [addingSubtask, setAddingSubtask] = useState(false)
   const [busySubtaskId, setBusySubtaskId] = useState<number | null>(null)
   const [changingCompletion, setChangingCompletion] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const quota = task.recurrence_kind === 'quota_parent'
+  async function toggleCompletion(target: BattleTask) {
+    if (changingCompletion) return
+    setChangingCompletion(true)
+    try {
+      await onSetTaskCompletion(target.id, target.status !== 'completed')
+    } catch {
+      // The page shows the request error.
+    } finally {
+      setChangingCompletion(false)
+    }
+  }
   const due = deadlineBadge(task, serverNowIso, timezone)
   const planned = plannedDateSummary(task.planned_dates, serverNowIso, timezone)
   const completed = task.subtasks.filter((subtask) => subtask.checked).length
@@ -192,30 +206,28 @@ function SortableCard({
       ].join(' ')}
     >
       <div className={`grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1.5 ${list ? 'min-h-9 items-center' : 'items-start'}`}>
-        <button
-          type="button"
-          aria-label={isCompleted ? 'Reopen Task' : 'Complete Task'}
-          title={isCompleted ? 'Reopen Task' : 'Complete Task'}
-          disabled={changingCompletion}
-          className={`${iconAction} group/check cursor-pointer disabled:opacity-50 ${list ? 'max-sm:size-9' : ''}`}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={async (event) => {
-            event.stopPropagation()
-            if (changingCompletion) return
-            setChangingCompletion(true)
-            try {
-              await onSetTaskCompletion(task.id, !isCompleted)
-            } catch {
-              // The page displays the request error.
-            } finally {
-              setChangingCompletion(false)
-            }
-          }}
-        >
-          <span className={`inline-grid size-[18px] place-items-center rounded-full border ${isCompleted ? 'border-done bg-done text-on-done dark:border-done-dark dark:bg-done-dark dark:text-on-done-dark' : 'border-outline group-hover/check:border-accent group-hover/check:text-accent dark:group-hover/check:border-accent-dark dark:group-hover/check:text-accent-dark'}`}>
-            <span className={`material-symbols-outlined text-[13px] ${isCompleted ? '' : 'invisible group-hover/check:visible group-focus-visible/check:visible'}`} aria-hidden>check</span>
-          </span>
-        </button>
+        {quota ? (
+          <button type="button" className={iconAction} aria-expanded={expanded}
+            aria-label={`${expanded ? 'Hide' : 'Show'} sessions for ${task.title}`}
+            onPointerDown={event => event.stopPropagation()}
+            onClick={event => { event.stopPropagation(); setExpanded(value => !value) }}>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden>{expanded ? 'expand_more' : 'chevron_right'}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={isCompleted ? 'Reopen Task' : 'Complete Task'}
+            title={isCompleted ? 'Reopen Task' : 'Complete Task'}
+            disabled={changingCompletion}
+            className={`${iconAction} group/check cursor-pointer disabled:opacity-50 ${list ? 'max-sm:size-9' : ''}`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={event => { event.stopPropagation(); void toggleCompletion(task) }}
+          >
+            <span className={`inline-grid size-[18px] place-items-center rounded-full border ${isCompleted ? 'border-done bg-done text-on-done dark:border-done-dark dark:bg-done-dark dark:text-on-done-dark' : 'border-outline group-hover/check:border-accent group-hover/check:text-accent dark:group-hover/check:border-accent-dark dark:group-hover/check:text-accent-dark'}`}>
+              <span className={`material-symbols-outlined text-[13px] ${isCompleted ? '' : 'invisible group-hover/check:visible group-focus-visible/check:visible'}`} aria-hidden>check</span>
+            </span>
+          </button>
+        )}
         <div className={`min-w-0 ${list ? 'min-[720px]:flex min-[720px]:items-center min-[720px]:gap-3' : 'pt-1'}`}>
           <h3 title={task.title} className={`text-sm font-medium leading-[1.3] text-on-surface ${list ? 'truncate min-[720px]:min-w-0 min-[720px]:flex-1' : 'line-clamp-2 wrap-anywhere'} ${isCompleted ? 'text-on-surface-variant line-through' : ''}`}>
             {task.title}
@@ -225,10 +237,12 @@ function SortableCard({
               <span className="truncate" title={task.project?.name ?? 'General'}>{task.project?.name ?? 'General'}</span>
               {taskType ? <><span aria-hidden>·</span><span className="truncate" title={taskType.fullLabel}>{taskType.leafLabel}</span></> : null}
               {recurrenceLabel ? (
-                <span role="img" aria-label={recurrenceLabel} className="inline-flex shrink-0 items-center gap-0.5" title={recurrenceLabel}>
+                <Link to={`/battle-plan?view=recurring&recurring=${task.recurring_template_id}`}
+                  onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
+                  aria-label={recurrenceLabel} className="inline-flex shrink-0 items-center gap-0.5" title={recurrenceLabel}>
                   <span className="material-symbols-outlined text-[13px]" aria-hidden>repeat</span>
                   <span aria-hidden className={list ? 'hidden lg:inline' : 'max-md:hidden'}>Recurring</span>
-                </span>
+                </Link>
               ) : null}
             </span>
             {list ? metadata : null}
@@ -258,6 +272,22 @@ function SortableCard({
           ) : null}
         </div>
       </div>
+      {quota && expanded && (
+        <ul className="ml-7 border-t border-outline-variant/30 py-1" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+          {task.session_tasks?.map(session => {
+            const done = session.status === 'completed'
+            return <li key={session.id} className="flex items-center gap-1.5 text-sm">
+              <button type="button" className={iconAction} aria-label={`${done ? 'Reopen' : 'Complete'} ${session.title}`}
+                disabled={changingCompletion} onClick={() => void toggleCompletion(session)}>
+                <span aria-hidden className="material-symbols-outlined text-[17px]">{done ? 'check_circle' : 'circle'}</span>
+              </button>
+              <button type="button" className={`min-h-9 min-w-0 flex-1 truncate text-left ${done ? 'line-through' : ''}`}
+                onClick={() => onOpen(session.id)}>{session.title}</button>
+              {session.status === 'in_progress' && <span className="text-xs text-on-surface-variant">Active</span>}
+            </li>
+          })}
+        </ul>
+      )}
       {!list && (!isCompleted || planned || due || task.subtasks.length || task.urgency || task.importance) ? (
         <div className="mt-0.5 flex min-h-7 items-center justify-between gap-1 pl-1">
           {metadata}

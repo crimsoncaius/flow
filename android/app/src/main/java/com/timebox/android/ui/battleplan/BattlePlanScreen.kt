@@ -54,6 +54,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -71,6 +72,9 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -149,6 +153,11 @@ private data class CardActions(
     val move: (BattleTask, TaskStatus) -> Unit = { _, _ -> },
     val display: TaskDisplay = TaskDisplay(),
     val showProject: Boolean = true,
+    val recurringCadences: Map<Int, String> = emptyMap(),
+    val openSeries: (Int) -> Unit = {},
+    val openRecurring: () -> Unit = {},
+    val expandedQuotaId: Int? = null,
+    val toggleQuota: (Int) -> Unit = {},
 )
 private val LocalCard = androidx.compose.runtime.staticCompositionLocalOf { CardActions() }
 
@@ -162,10 +171,17 @@ internal fun BattlePlanScreen(
     composerActions: BattlePlanComposerActions = BattlePlanComposerActions(),
     removalActions: BattlePlanRemovalActions = BattlePlanRemovalActions(),
     onOpenRecurring: () -> Unit = {},
+    recurringCadences: Map<Int, String> = emptyMap(),
+    onOpenSeries: (Int) -> Unit = {},
     syncNotice: @Composable () -> Unit = {},
 ) {
+    var expandedQuotaId by rememberSaveable { mutableStateOf<Int?>(null) }
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalCard provides CardActions(state.saving, taskActions.move, state.display, state.selectedScope.kind == BattlePlanScopeKind.All),
+        LocalCard provides CardActions(
+            state.saving, taskActions.move, state.display, state.selectedScope.kind == BattlePlanScopeKind.All,
+            recurringCadences, onOpenSeries, onOpenRecurring, expandedQuotaId,
+            { id -> expandedQuotaId = id.takeUnless { it == expandedQuotaId } },
+        ),
     ) {
         var projectOrderOpen by remember { mutableStateOf(false) }
         if (projectOrderOpen) ProjectOrderDialog(state.projects, state.projectOrderSaving, state.error, projectActions.reorder) { projectOrderOpen = false }
@@ -229,6 +245,7 @@ internal fun BattlePlanScreen(
                 onDismiss = { composerActions.show(false) },
                 onCreate = composerActions.create,
                 onCreateTaskType = composerActions.createTaskType,
+                onRepeat = composerActions.repeat,
             )
         }
 
@@ -467,7 +484,8 @@ private fun MobileKanbanBoard(
                             val sourceStatus = statuses[pagerState.currentPage]
                             val sourceTasks = state.filteredTasks.filter { it.status == sourceStatus }
                             val task = sourceTasks.firstOrNull { candidate ->
-                                cardBounds[sourceStatus to candidate.id]?.contains(pointerInRoot) == true
+                                candidate.recurrenceKind != "quota_parent" &&
+                                    cardBounds[sourceStatus to candidate.id]?.contains(pointerInRoot) == true
                             } ?: return@detectDragGesturesAfterLongPress
                             val sourceIndex = sourceTasks.indexOfFirst { it.id == task.id }
                             val drag = MobileTaskDragState(
@@ -787,6 +805,9 @@ private fun MobileKanbanCard(
     onBoundsChanged: (Int, Rect?) -> Unit,
 ) {
     val colors = TimeboxTheme.colors
+    val actions = LocalCard.current
+    val quota = task.recurrenceKind == "quota_parent"
+    val expanded = actions.expandedQuotaId == task.id
     var menu by remember(task.id) { mutableStateOf(false) }
     var blockDialog by remember(task.id) { mutableStateOf(false) }
     var blockingReason by remember(task.id, blockDialog) { mutableStateOf(task.blockingReason.orEmpty()) }
@@ -808,14 +829,22 @@ private fun MobileKanbanCard(
             Row(verticalAlignment = Alignment.Top) {
                 val completion = LocalCard.current
                 IconButton(
-                    onClick = { completion.move(task, if (task.status == TaskStatus.Completed) TaskStatus.Open else TaskStatus.Completed) },
-                    enabled = !completion.saving && task.recurrenceKind != "quota_parent",
+                    onClick = {
+                        if (quota) actions.toggleQuota(task.id)
+                        else completion.move(task, if (task.status == TaskStatus.Completed) TaskStatus.Open else TaskStatus.Completed)
+                    },
+                    enabled = quota || !completion.saving,
                     modifier = Modifier.size(44.dp).testTag("battle-plan-complete-${task.id}"),
                 ) {
                     Icon(
-                        if (task.status == TaskStatus.Completed) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                         when {
-                            task.recurrenceKind == "quota_parent" -> "Quota progress is derived from Session Tasks"
+                            quota && expanded -> Icons.Outlined.KeyboardArrowUp
+                            quota -> Icons.Outlined.KeyboardArrowDown
+                            task.status == TaskStatus.Completed -> Icons.Outlined.CheckCircle
+                            else -> Icons.Outlined.RadioButtonUnchecked
+                        },
+                        when {
+                            quota -> if (expanded) "Collapse sessions for ${task.title}" else "Expand sessions for ${task.title}"
                             task.status == TaskStatus.Completed -> "Reopen ${task.title}"
                             else -> "Complete ${task.title}"
                         },
@@ -856,6 +885,7 @@ private fun MobileKanbanCard(
                 }
             }
             CompactTaskMetadata(task, serverNow, timezone, Modifier.padding(start = 44.dp, end = 8.dp, bottom = 6.dp))
+            if (quota && expanded) QuotaSessions(task, onOpen)
             ReadyToPlanFailureNotice(task, Modifier.padding(horizontal = 8.dp))
         }
     }
@@ -906,7 +936,8 @@ private fun CompactTaskMetadata(task: BattleTask, serverNow: java.time.Instant, 
     val important = TaskProperty.Importance in props && task.importance != null
     val subtasks = TaskProperty.Subtasks in props && task.subtasks.isNotEmpty()
     val hasContext = type != null || project != null || due != null || planned != null || duration || spent || recurring
-    val hasSignals = (!completed && task.isBlocked) || urgent || important || subtasks
+    val blocked = TaskProperty.Blocked in props && !completed && task.isBlocked
+    val hasSignals = blocked || urgent || important || subtasks
     if (!hasContext && !hasSignals) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (hasContext) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -914,7 +945,7 @@ private fun CompactTaskMetadata(task: BattleTask, serverNow: java.time.Instant, 
             planned?.let { CompactTaskContext(Icons.Outlined.CalendarToday, it.relativeLabel ?: it.dateLabel, "Planned date", colors.accent) }
             if (duration) CompactTaskContext(Icons.Outlined.Schedule, "${task.plannedMinutes}m", "Duration")
             if (spent) CompactTaskContext(Icons.Outlined.Timer, "${task.actualMinutes}m spent", "Time spent")
-            if (recurring) CompactTaskContext(Icons.Outlined.Repeat, "Recurring", "Recurring")
+            if (recurring) RecurringTaskContext(task)
             type?.let { CompactTaskContext(Icons.AutoMirrored.Outlined.Label, it.name, "Task type") }
             due?.let { date ->
                 val overdue = !completed && date < today
@@ -926,8 +957,71 @@ private fun CompactTaskMetadata(task: BattleTask, serverNow: java.time.Instant, 
         if (hasSignals) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (urgent) CompactTaskSignal("Urgency · ${task.urgency?.wire}", task.urgency == PriorityLevel.High)
             if (important) CompactTaskSignal("Importance · ${task.importance?.wire}")
-            if (!completed && task.isBlocked) CompactTaskSignal("Blocked", true)
+            if (blocked) CompactTaskSignal("Blocked", true)
             if (subtasks) CompactTaskSignal("${task.subtasks.count { it.checked }}/${task.subtasks.size} subtasks")
+        }
+    }
+}
+
+@Composable
+private fun RecurringTaskContext(task: BattleTask) {
+    val seriesId = task.recurringTemplateId ?: return
+    val actions = LocalCard.current
+    var menu by remember { mutableStateOf(false) }
+    val cadence = actions.recurringCadences[seriesId] ?: "Recurring"
+    val progress = task.expectedSessions?.let { " · ${task.quotaCompleted ?: 0}/$it" }.orEmpty()
+    Box {
+        Row(
+            Modifier.clip(TimeboxShapes.chip).clickable(onClickLabel = "Repeat options") { menu = true }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompactTaskContext(Icons.Outlined.Repeat, cadence + progress, "Repeat")
+            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(14.dp), tint = TimeboxTheme.colors.onVariant)
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Edit this series") }, onClick = { menu = false; actions.openSeries(seriesId) })
+            DropdownMenuItem(text = { Text("Manage all series") }, onClick = { menu = false; actions.openRecurring() })
+        }
+    }
+}
+
+@Composable
+private fun QuotaSessions(task: BattleTask, onOpen: (Int) -> Unit) {
+    val actions = LocalCard.current
+    val colors = TimeboxTheme.colors
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp)) {
+        task.sessionTasks.forEach { session ->
+            val completed = session.status == TaskStatus.Completed
+            val active = session.status == TaskStatus.InProgress
+            val title = session.sessionIndex?.let { "Session $it" } ?: session.title
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { actions.move(session, if (completed) TaskStatus.Open else TaskStatus.Completed) },
+                    enabled = !actions.saving,
+                    modifier = Modifier.testTag("battle-plan-complete-${session.id}"),
+                ) {
+                    Icon(
+                        if (completed) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                        contentDescription = (if (completed) "Reopen " else "Complete ") + title,
+                        tint = if (completed) colors.actual else colors.onVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f).clickable { onOpen(session.navigationId) }.padding(vertical = 12.dp),
+                    color = if (completed) colors.onVariant else colors.on,
+                    textDecoration = if (completed) TextDecoration.LineThrough else null,
+                    fontSize = 13.5.sp,
+                )
+                Text(session.status.label, color = colors.onVariant, fontSize = 12.sp)
+                if (!completed) TextButton(
+                    onClick = { actions.move(session, if (active) TaskStatus.Open else TaskStatus.InProgress) },
+                    enabled = !actions.saving,
+                ) {
+                    Text(if (active) "To Do" else "Start", color = colors.planned, fontSize = 12.sp)
+                }
+            }
         }
     }
 }

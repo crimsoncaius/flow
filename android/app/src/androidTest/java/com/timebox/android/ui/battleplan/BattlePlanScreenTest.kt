@@ -455,6 +455,45 @@ class BattlePlanScreenTest {
     }
 
     @Test
+    fun quotaRowsExpandSessionsAndEditTheSeries() {
+        val tracker = battleTask(11).copy(
+            title = "Exercise",
+            recurringTemplateId = 8,
+            recurrenceKind = "quota_parent",
+            expectedSessions = 3,
+            quotaCompleted = 0,
+            sessionTasks = listOf(battleTask(12).copy(
+                title = "Exercise · Session 1", parentId = 11, recurrenceKind = "quota_session", sessionIndex = 1,
+            )),
+        )
+        val changes = mutableListOf<Pair<Int, TaskStatus>>()
+        var opened: Int? = null
+        compose.setContent {
+            TimeboxTheme(darkTheme = false) {
+                BattlePlanScreen(
+                    state = BattlePlanUiState(loading = false, tasks = listOf(tracker)),
+                    onRetry = {},
+                    taskActions = BattlePlanTaskActions(move = { task, lane -> changes += task.id to lane }),
+                    recurringCadences = mapOf(8 to "3 times per week"),
+                    onOpenSeries = { opened = it },
+                )
+            }
+        }
+        compose.onNodeWithText("3 times per week · 0/3").assertExists()
+        compose.onNodeWithText("Session 1").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Expand sessions for Exercise").performClick()
+        compose.onNodeWithText("Session 1").assertExists()
+        compose.onNodeWithText("Start").performClick()
+        compose.onNodeWithContentDescription("Complete Session 1").performClick()
+        compose.onNodeWithText("3 times per week · 0/3").performClick()
+        compose.onNodeWithText("Edit this series").performClick()
+        compose.runOnIdle {
+            check(changes == listOf(12 to TaskStatus.InProgress, 12 to TaskStatus.Completed))
+            check(opened == 8)
+        }
+    }
+
+    @Test
     fun compactActiveViewUsesOneLogicalNavigationGroup() {
         var recurringOpened = false
         compose.setContent {
@@ -477,7 +516,7 @@ class BattlePlanScreenTest {
         compose.onNodeWithText("New project").fetchSemanticsNode()
         compose.onNodeWithText("Archive").fetchSemanticsNode()
         compose.onNodeWithText("Trash").fetchSemanticsNode()
-        compose.onNodeWithText("Recurring").performClick()
+        compose.onNodeWithText("Recurring tasks").performClick()
         compose.runOnIdle { check(recurringOpened) }
         compose.onNodeWithText("To Do  0").assertExists()
         compose.onNodeWithText("Active  0").assertExists()
@@ -524,9 +563,9 @@ class BattlePlanScreenTest {
         compose.onNodeWithContentDescription("Display").performClick()
         compose.onNodeWithText("Show blocked tasks").assertDoesNotExist()
         compose.onNodeWithText("Duration").performClick()
-        compose.runOnIdle { check(state.display.properties.size == 2) }
+        compose.runOnIdle { check(state.display.properties == com.timebox.android.data.TaskDisplay.defaults - com.timebox.android.data.TaskProperty.Duration) }
         compose.onNodeWithText("Reset").performClick()
-        compose.runOnIdle { check(state.display.properties.size == 3 && state.blockedFilter == BlockedFilter.Unblocked && state.activeFilterCount == 2) }
+        compose.runOnIdle { check(state.display.properties == com.timebox.android.data.TaskDisplay.defaults && state.blockedFilter == BlockedFilter.Unblocked && state.activeFilterCount == 2) }
     }
 
     @Test

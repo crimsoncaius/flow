@@ -1,3 +1,4 @@
+import { habitsApi, mismatchPrompt, sameSchedule, type HabitDefinition } from '../habits/habitsApi'
 import { ContextualHelp } from '../../components/ContextualHelp'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -281,7 +282,7 @@ function TemplateRow({ template, today, selected, onSelect, onEdit, onLifecycle 
   const metadataId = `series-${template.id}`
   const conflicts = template.preplanning_schedule?.unavailable_slots?.length ?? 0
   const items = scheduledChecklistItems(template)
-  const habit = template.track_as_habit ? 'Habit' : items.some((item) => item.track_as_habit) ? 'Checklist habits' : null
+  const habit = template.habit_id || template.track_as_habit ? 'Habit' : items.some((item) => item.track_as_habit) ? 'Checklist habits' : null
   const preplanning = template.preplanning_mode === 'ready_to_plan' ? 'Ready to Plan' : template.preplanning_schedule ? 'Pre-planned' : null
   const menuButton = 'block min-h-11 w-full rounded-md px-3 text-left text-sm hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-accent dark:hover:bg-dark-surface-container-high'
 
@@ -498,7 +499,11 @@ function recurrenceSummary({
   return `${cadence}, starting ${start}, ${endingText}.`
 }
 
-export function TemplateForm({ initialMode, template, applicationToday, onClose, onSaved, ...context }: {
+export function TemplateForm({ initialMode, template, applicationToday, onClose, onSaved, draft, ...context }: {
+  draft?: {
+    title: string; description: string; urgency: PriorityLevel | ''; importance: PriorityLevel | ''
+    taskTypeId?: string; pendingPath?: string; deadlineDate: string
+  }
   initialMode: RecurrenceMode
   template: RecurringTemplate | null
   applicationToday: string
@@ -511,21 +516,25 @@ export function TemplateForm({ initialMode, template, applicationToday, onClose,
 })) {
   const habit = context.habit
   const heading = habit ? (template ? 'Edit habit' : 'New habit') : (template ? template.title : 'New recurring task')
-  const initialTracking = template?.track_as_habit ?? Boolean(habit)
+  const legacyTracking = habit || (template?.track_as_habit && !template.habit_id)
+  const initialTracking = Boolean(template?.habit_id || template?.track_as_habit || habit)
+  const [habitId, setHabitId] = useState(template?.habit_id ?? null)
+  const [choices, setChoices] = useState<HabitDefinition[]>()
+  const [choicesError, setChoicesError] = useState(false)
   const [mode, setMode] = useState<RecurrenceMode>(initialMode)
   const [creationId] = useState(() => crypto.randomUUID())
-  const [title, setTitle] = useState(template?.title ?? '')
-  const [description, setDescription] = useState(template?.description ?? '')
-  const [pendingPath, setPendingPath] = useState<string>()
-  const [taskTypeId, setTaskTypeId] = useState(template ? template.task_type_id?.toString() ?? '' : undefined)
-  const [urgency, setUrgency] = useState<PriorityLevel | null>(template?.urgency ?? null)
-  const [importance, setImportance] = useState<PriorityLevel | null>(template?.importance ?? null)
+  const [title, setTitle] = useState(template?.title ?? draft?.title ?? '')
+  const [description, setDescription] = useState(template?.description ?? draft?.description ?? '')
+  const [pendingPath, setPendingPath] = useState<string | undefined>(draft?.pendingPath)
+  const [taskTypeId, setTaskTypeId] = useState(template ? template.task_type_id?.toString() ?? '' : draft?.taskTypeId)
+  const [urgency, setUrgency] = useState<PriorityLevel | null>(template?.urgency ?? (draft?.urgency || null))
+  const [importance, setImportance] = useState<PriorityLevel | null>(template?.importance ?? (draft?.importance || null))
   const [frequency, setFrequency] = useState<RecurrenceFrequency>(template?.frequency ?? 'daily')
   const [interval, setInterval] = useState(template?.interval ?? 1)
   const [weekdays, setWeekdays] = useState<number[]>(template?.weekdays ?? [weekdayIndexForIsoDate(applicationToday)])
   const [monthDay, setMonthDay] = useState(template?.month_day ?? dayOfMonthForIsoDate(applicationToday))
   const [quotaCount, setQuotaCount] = useState(template?.quota_count ?? 3)
-  const [startDate, setStartDate] = useState(template?.start_date ?? applicationToday)
+  const [startDate, setStartDate] = useState(template?.start_date ?? (draft?.deadlineDate || applicationToday))
   const [ending, setEnding] = useState<'never' | 'date' | 'cycles'>(template?.end_date ? 'date' : template?.cycle_limit ? 'cycles' : 'never')
   const [endDate, setEndDate] = useState(template?.end_date ?? '')
   const [cycleLimit, setCycleLimit] = useState(template?.cycle_limit ?? 10)
@@ -533,6 +542,14 @@ export function TemplateForm({ initialMode, template, applicationToday, onClose,
   const [checklist, setChecklist] = useState(initialChecklist)
   const needsSchedule = !template && Boolean(checklist.trim())
   const [trackAsHabit, setTrackAsHabit] = useState(initialTracking)
+  useEffect(() => {
+    if (legacyTracking || !trackAsHabit) return
+    let active = true
+    void habitsApi.definitions().then(rows => {
+      if (active) setChoices(rows.filter(row => !row.linked_template_id || row.id === template?.habit_id))
+    }).catch(() => { if (active) setChoicesError(true) })
+    return () => { active = false }
+  }, [legacyTracking, trackAsHabit, template?.habit_id])
   const [keepUnfinishedOverdue, setKeepUnfinishedOverdue] = useState(template?.keep_unfinished_overdue ?? false)
   const initialPreplanningMode = template?.preplanning_mode ?? (template?.preplanning_schedule ? 'planned_time' : 'none')
   const [preplanningMode, setPreplanningMode] = useState(initialPreplanningMode)
@@ -552,26 +569,26 @@ export function TemplateForm({ initialMode, template, applicationToday, onClose,
 
   const isDirty = useMemo(() => (
     mode !== initialMode
-    || title !== (template?.title ?? '')
-    || description !== (template?.description ?? '')
-    || (taskTypeId ?? '') !== (template?.task_type_id ? String(template.task_type_id) : '')
-    || urgency !== (template?.urgency ?? null)
-    || importance !== (template?.importance ?? null)
+    || title !== (template?.title ?? draft?.title ?? '')
+    || description !== (template?.description ?? draft?.description ?? '')
+    || (taskTypeId ?? '') !== (template?.task_type_id ? String(template.task_type_id) : draft?.taskTypeId ?? '')
+    || urgency !== (template?.urgency ?? (draft?.urgency || null))
+    || importance !== (template?.importance ?? (draft?.importance || null))
     || frequency !== (template?.frequency ?? 'daily')
     || interval !== (template?.interval ?? 1)
     || JSON.stringify(weekdays) !== JSON.stringify(template?.weekdays ?? [weekdayIndexForIsoDate(applicationToday)])
     || monthDay !== (template?.month_day ?? dayOfMonthForIsoDate(applicationToday))
     || quotaCount !== (template?.quota_count ?? 3)
-    || startDate !== (template?.start_date ?? applicationToday)
+    || startDate !== (template?.start_date ?? (draft?.deadlineDate || applicationToday))
     || ending !== (template?.end_date ? 'date' : template?.cycle_limit ? 'cycles' : 'never')
     || endDate !== (template?.end_date ?? '')
     || cycleLimit !== (template?.cycle_limit ?? 10)
     || checklist !== initialChecklist
-    || trackAsHabit !== initialTracking
+    || trackAsHabit !== initialTracking || habitId !== (template?.habit_id ?? null)
     || keepUnfinishedOverdue !== (template?.keep_unfinished_overdue ?? false)
     || preplanningMode !== initialPreplanningMode
     || JSON.stringify(preplanningSlots) !== JSON.stringify(initialPreplanningSlots(template))
-  ), [applicationToday, checklist, cycleLimit, description, endDate, ending, frequency, importance, initialChecklist, initialMode, initialTracking, interval, keepUnfinishedOverdue, mode, monthDay, preplanningMode, initialPreplanningMode, preplanningSlots, quotaCount, startDate, taskTypeId, template, title, trackAsHabit, urgency, weekdays])
+  ), [applicationToday, draft, habitId, checklist, cycleLimit, description, endDate, ending, frequency, importance, initialChecklist, initialMode, initialTracking, interval, keepUnfinishedOverdue, mode, monthDay, preplanningMode, initialPreplanningMode, preplanningSlots, quotaCount, startDate, taskTypeId, template, title, trackAsHabit, urgency, weekdays])
 
   const requestClose = useCallback(() => {
     if (saving) return
@@ -681,11 +698,20 @@ export function TemplateForm({ initialMode, template, applicationToday, onClose,
         confirmBackfill = window.confirm(`This will backfill ${currentPreview.past_cycles} past cycles (${currentPreview.past_tasks} tasks). Continue?`)
         if (!confirmBackfill) return
       }
+      const selected = choices?.find(row => row.id === habitId)
+      if (trackAsHabit && selected && !sameSchedule(selected, rule)
+        && (habitId !== template?.habit_id || !sameSchedule(template, rule)) && !window.confirm(mismatchPrompt)) return
+      const tracking: Partial<RecurringTemplateWrite> = {}
+      if (legacyTracking) {
+        if (trackAsHabit !== initialTracking) tracking.track_as_habit = trackAsHabit
+      } else if (trackAsHabit && !habitId) tracking.create_habit = true
+      else if (trackAsHabit && habitId !== template?.habit_id) tracking.habit_id = habitId
+      else if (!trackAsHabit && template?.habit_id) tracking.habit_id = null
       const body: RecurringTemplateWrite = {
         ...rule, title: title.trim(), description,
         ...(pendingPath ? { task_type_path: pendingPath } : taskTypeId === undefined ? {} : { task_type_id: taskTypeId ? Number(taskTypeId) : null }),
         urgency, importance,
-        ...(!template || trackAsHabit !== (template.track_as_habit ?? false) ? { track_as_habit: trackAsHabit } : {}),
+        ...tracking,
         confirm_backfill: confirmBackfill,
         keep_unfinished_overdue: mode === 'scheduled' && keepUnfinishedOverdue,
         ...(mode === 'scheduled' ? {
@@ -942,7 +968,15 @@ export function TemplateForm({ initialMode, template, applicationToday, onClose,
               <input type="checkbox" checked={trackAsHabit} onChange={(event) => setTrackAsHabit(event.target.checked)} />
               Track as habit
             </label>
-            {mode === 'scheduled' && <p className="text-xs text-[var(--task-detail-muted)]">Turning this on also tracks checklist items.</p>}
+            {trackAsHabit && !legacyTracking && <>
+              <select aria-label="Linked habit" className={recurringFieldClass} value={habitId ?? ''} onChange={event => setHabitId(Number(event.target.value) || null)}>
+                {!template?.habit_id && <option value="">Create new habit · {title.trim() || 'Same name and schedule'}</option>}
+                {template?.habit_id && !choices && <option value={template.habit_id}>{template.habit_title}</option>}
+                {choices?.map(choice => <option value={choice.id} key={choice.id}>{choice.title} · {choice.frequency}</option>)}
+              </select>
+              {choicesError && <p role="alert">Could not load existing habits.</p>}
+              <p className="mt-2 text-xs text-[var(--task-detail-muted)]">Checks count from now on. Each keeps its own schedule.</p>
+            </>}
           </section>
         )}
 

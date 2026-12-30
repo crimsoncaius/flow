@@ -24,6 +24,11 @@ EXPORT_FIELDS = {
         "id day_id lane task_type_id task_id name note activity_source planned_block_id "
         "start_minute end_minute start_at end_at created_at updated_at"
     ),
+    "habit_definitions": (
+        "id title mode frequency interval weekdays month_day quota_count start_date end_date cycle_limit "
+        "linked_template_id linked_at migrated_template_id archived_at"
+    ),
+    "habit_ticks": "id habit_id day task_id created_at removed_at",
     "recurring_templates": (
         "id task_type_id title description mode status frequency interval weekdays_json month_day quota_count "
         "start_date generation_start_date end_date cycle_limit keep_unfinished_overdue track_as_habit "

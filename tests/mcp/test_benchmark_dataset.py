@@ -21,7 +21,7 @@ EXPECT_KEYS = {"required", "read_paths", "forbidden", "order", "prefer", "recove
 STATE_KEYS = {"created", "changed", "deleted", "side_effects_allowed", "constraints"}
 ENTITIES = {
     "task", "subtask", "project", "task_type", "planned_block", "actual_block",
-    "series", "checklist_item", "habit_tick", "goal", "setting",
+    "series", "checklist_item", "habit", "habit_tick", "goal", "setting",
 }
 MATCHERS = {"$one_of", "$absent", "$any", "$regex", "$instant", "tolerance_minutes", "$set", "$contains", "$between"}
 ANSWER_MATCHERS = {"$date", "$time", "$duration"}

@@ -517,6 +517,7 @@ describe('BattlePlanPage', () => {
         recurring_template_id: 8,
         recurring_template_title: 'Exercise three times',
         recurrence_kind: 'quota_parent',
+        session_tasks: [task({ id: 15, title: 'Exercise session 1', parent_id: 12, recurrence_kind: 'quota_session' })],
       }),
       task({ id: 13, title: 'One-off task' }),
       task({
@@ -543,6 +544,11 @@ describe('BattlePlanPage', () => {
     expect(within(quotaCard!).getByLabelText('Quota Tracker from Recurring Task Series Exercise three times')).toHaveTextContent('Recurring')
     expect(within(oneOffCard!).queryByText('Recurring')).not.toBeInTheDocument()
     expect(within(sessionCard!).queryByText('Recurring')).not.toBeInTheDocument()
+    expect(within(occurrenceCard!).getByRole('link')).toHaveAttribute('href', '/battle-plan?view=recurring&recurring=7')
+    const quota = within(quotaCard!)
+    expect(quota.queryByRole('button', { name: 'Complete Task' })).toBeNull()
+    await userEvent.click(quota.getByRole('button', { name: 'Show sessions for Exercise quota' }))
+    expect(quota.getByRole('button', { name: 'Complete Exercise session 1' })).toBeEnabled()
   })
 
   it('renders planned metadata before Due and keeps the planned row passive', async () => {

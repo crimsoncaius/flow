@@ -337,6 +337,21 @@ interface TimeboxApi {
     @GET("recurring-templates/{templateId}")
     suspend fun getRecurringTemplate(@Path("templateId") templateId: Int): RecurringTemplateDto
 
+    @GET("habits/definitions")
+    suspend fun listHabitDefinitions(): List<HabitDefinitionDto>
+
+    @GET("habits/definitions/{id}")
+    suspend fun getHabitDefinition(@Path("id") id: Int): HabitDefinitionDto
+
+    @POST("habits/definitions")
+    suspend fun createHabit(@Body body: JsonObject): HabitDefinitionDto
+
+    @PATCH("habits/definitions/{id}")
+    suspend fun updateHabit(@Path("id") id: Int, @Body body: JsonObject): HabitDefinitionDto
+
+    @DELETE("habits/definitions/{id}")
+    suspend fun archiveHabit(@Path("id") id: Int)
+
     @GET("habits")
     suspend fun habitsWeek(@Query("week") week: String?): HabitsWeekDto
 
@@ -345,6 +360,9 @@ interface TimeboxApi {
 
     @DELETE("habits/{templateId}/days/{day}")
     suspend fun untickHabit(@Path("templateId") templateId: Int, @Path("day") day: String): HabitsWeekDto
+
+    @POST("habits/{templateId}/undo/{token}")
+    suspend fun undoHabit(@Path("templateId") templateId: Int, @Path("token") token: String): HabitsWeekDto
 
     @POST("habits/{templateId}/items/{itemId}/days/{day}")
     suspend fun tickHabitItem(

@@ -90,14 +90,27 @@ final class HabitWeekModel {
     private var edits = [HabitEdit]()
     private let fetch: @MainActor (String?) async throws -> JSON
     private let save: @MainActor (HabitAction) async throws -> JSON
+    private let reverse: @MainActor (String) async throws -> JSON
     private let refreshTracking: @MainActor () async -> Void
     var message: String?
+    private(set) var undo: Undo?
+    private(set) var undoing = false
+
+    struct Undo: Equatable {
+        let template: Int
+        let week: String
+        let token: String
+
+        var path: String { "habits/\(template)/undo/\(token)" }
+    }
 
     init(fetch: @escaping @MainActor (String?) async throws -> JSON,
          save: @escaping @MainActor (HabitAction) async throws -> JSON,
+         reverse: @escaping @MainActor (String) async throws -> JSON = { _ in throw PlannerFailure.invalid },
          refreshTracking: @escaping @MainActor () async -> Void = {}) {
         self.fetch = fetch
         self.save = save
+        self.reverse = reverse
         self.refreshTracking = refreshTracking
     }
 
@@ -110,13 +123,15 @@ final class HabitWeekModel {
         // Its response must not be combined with the same optimistic edit again.
         if selection == requested, !read.value.isNull,
            edits.contains(where: { $0.week == read.value["week_start"].string }) { return }
+        if selection != requested { undo = nil }
         selection = requested
         await read.load(selection: requested) { try await fetch(requested) }
     }
 
     func record(_ template: Int, item: Int? = nil, date: String, removing: Bool = false, selection: String?) {
-        guard self.selection == selection,
+        guard !undoing, self.selection == selection,
               let edit = HabitEdit(shown, template: template, item: item, date: date, removing: removing) else { return }
+        undo = nil
         if read.loading { read.replace(read.value) }
         edits.append(edit)
         if edits.count == 1 { Task { await drain() } }
@@ -129,6 +144,9 @@ final class HabitWeekModel {
                 let response = try await save(edit.action)
                 if response["week_start"].string == edit.week && read.value["week_start"].string == edit.week {
                     read.replace(response)
+                    if edits.count == 1, let token = response["undo_token"].string {
+                        undo = Undo(template: edit.template, week: edit.week, token: token)
+                    }
                 } else if read.value["week_start"].string == edit.week ||
                             (read.value.isNull && (selection == nil || selection == edit.week)) {
                     reload = true
@@ -142,6 +160,30 @@ final class HabitWeekModel {
         if reload { await load(selection) }
         await refreshTracking()
     }
+
+    func dismissUndo(_ notice: Undo) {
+        if undo == notice { undo = nil }
+    }
+
+    func reverseLast() async {
+        guard !undoing, edits.isEmpty, let undo else { return }
+        self.undo = nil
+        undoing = true
+        defer { undoing = false }
+        if read.loading { read.replace(read.value) }
+        do {
+            let response = try await reverse(undo.path)
+            if response["week_start"].string == undo.week && read.value["week_start"].string == undo.week {
+                read.replace(response)
+            } else if read.value["week_start"].string == undo.week {
+                await load(selection)
+            }
+            await refreshTracking()
+        } catch {
+            message = DayIssue.explain(error)
+            await load(selection)
+        }
+    }
 }
 
 struct HabitsView: View {
@@ -154,9 +196,15 @@ struct HabitsView: View {
     @State private var panel: Panel?
 
     private enum Panel: Identifiable {
-        case create, existing, edit(Int)
-        var id: Int {
-            switch self { case .create: -1; case .existing: -2; case .edit(let id): id }
+        case create, existing, manage, editLegacy(Int), edit(Int)
+        var id: String {
+            switch self {
+            case .create: "create"
+            case .existing: "existing"
+            case .manage: "manage"
+            case .editLegacy(let id): "legacy-\(id)"
+            case .edit(let id): "habit-\(id)"
+            }
         }
     }
 
@@ -168,6 +216,8 @@ struct HabitsView: View {
             return try await planner.request(.get, "habits", query: query)
         }, save: { action in
             try await planner.request(action.remove ? .delete : .post, action.path)
+        }, reverse: { path in
+            try await planner.request(.post, path)
         }, refreshTracking: { await planner.tracking?.refresh() }))
         _collapsed = AppStorage(wrappedValue: Data(), "habit.closed.\(planner.account.id.uuidString)")
     }
@@ -201,8 +251,24 @@ struct HabitsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TimeboxTopBar("Habits") {}
+            TimeboxTopBar("Habits") {
+                Button { panel = .manage } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Color.muted).frame(width: 44, height: 44)
+                }.buttonStyle(.plain).accessibilityLabel("Manage habits")
+            }
             if let first { navigation(first) }
+            if let undo = model.undo {
+                HStack {
+                    Text("Habit updated").foregroundStyle(Color.muted)
+                    Spacer()
+                    Button("Undo") { Task { await model.reverseLast() } }
+                        .foregroundStyle(Color.planned).frame(minHeight: 44)
+                }.font(.timeboxBody(13)).padding(.horizontal, 16)
+                    .task(id: undo.token) {
+                        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                        model.dismissUndo(undo)
+                    }
+            }
             GeometryReader { size in
                 let stacked = textSize > .xLarge || size.size.width < 350
                 ScrollViewReader { reader in
@@ -227,7 +293,7 @@ struct HabitsView: View {
                     })
                     .refreshable { await load() }
                     .onChange(of: first, initial: true) { _, _ in
-                        if focus.id > 0 { reader.scrollTo(focus.id, anchor: .center) }
+                        if focus.id != 0 { reader.scrollTo(focus.id, anchor: .center) }
                     }
                 }
             }
@@ -239,8 +305,10 @@ struct HabitsView: View {
         .sheet(item: $panel, onDismiss: { Task { await load() } }) { selection in
             NavigationStack {
                 switch selection {
-                case .create: RecurringEditor(planner: planner, trackExisting: { panel = .existing })
-                case .edit(let id): RecurringEditor(planner: planner, id: id, habit: true)
+                case .create: HabitEditor(planner: planner)
+                case .edit(let id): HabitEditor(planner: planner, id: id)
+                case .manage: HabitDirectory(planner: planner)
+                case .editLegacy(let id): RecurringEditor(planner: planner, id: id, habit: true)
                 case .existing: HabitPicker(planner: planner) { panel = .create }
                 }
             }
@@ -421,7 +489,7 @@ struct HabitsView: View {
     }
 
     private func itemName(_ item: JSON, template: Int, stacked: Bool) -> some View {
-        Button { panel = .edit(template) } label: {
+        Button { panel = .editLegacy(template) } label: {
             Text(item["title"].string ?? "Item")
                 .font(.timeboxBody(stacked ? 13 : 11)).foregroundStyle(Color.muted)
                 .lineLimit(stacked ? nil : 1).padding(.leading, 12).frame(minHeight: 30)
@@ -433,7 +501,10 @@ struct HabitsView: View {
         let id = habit["template_id"].int ?? 0
         let tracked = habit["tracked"] != false
         return HStack(spacing: 0) {
-            Button { panel = .edit(id) } label: {
+            Button {
+                if let habitID = habit["habit_id"].int { panel = .edit(habitID) }
+                else { panel = .editLegacy(id) }
+            } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(habit["title"].string ?? "Habit")
                         .font(.timeboxBody(13.5, weight: .medium)).foregroundStyle(tracked ? Color.ink : .muted)
@@ -446,7 +517,9 @@ struct HabitsView: View {
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).accessibilityHint("Edit recurring task and Habit tracking")
+            .buttonStyle(.plain)
+            .disabled(habit["habit_id"].int != nil && habit["status"] == "ended")
+            .accessibilityHint("Edit habit")
             if stacked && tracked { total(habit["total"]) }
             if !habit["items"].array.isEmpty {
                 Button {
@@ -522,7 +595,7 @@ struct HabitsView: View {
                 HabitCell(day: day, dailyTarget: dailyTarget, pending: saving, height: stacked ? 44 : item == nil ? 40 : 30)
             }
             .buttonStyle(.plain)
-            .disabled(action == nil)
+            .disabled(action == nil || model.undoing)
             .overlay {
                 if focus["id"] == series["template_id"], focus["date"] == day["date"],
                    focus["item_id"] == (item?["item_id"] ?? .null) {
@@ -641,18 +714,20 @@ private struct HabitPicker: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var read = RoutineRead()
     @State private var status = "active"
+    @State private var creationID = UUID()
+    @State private var creatingFrom: Int?
     @State private var busy = false
     @State private var message: String?
 
     var body: some View {
         let series = read.value.array.filter { $0["status"].string == status }
         let candidates = series.filter { row in
-            row["track_as_habit"] != true || row.scheduledChecklistItems.contains { $0["track_as_habit"] != true }
+            (row["track_as_habit"] != true && row["habit_id"].isNull) || row.scheduledChecklistItems.contains { $0["track_as_habit"] != true }
         }
         VStack(alignment: .leading, spacing: 12) {
             Text("Track an existing task")
                 .font(.heading(27, weight: .ultraLight)).tracking(-1.2).accessibilityAddTraits(.isHeader)
-            Text("Choose a task that repeats or an item on its checklist. Past completions count.")
+            Text("Choose a recurring task or a Checklist Item.")
                 .font(.timeboxBody(12)).foregroundStyle(Color.muted)
             Picker("Status", selection: $status) {
                 Text("Active").tag("active")
@@ -672,7 +747,7 @@ private struct HabitPicker: View {
                     }
                     ForEach(candidates, id: \.id) { row in candidate(row) }
                     if !candidates.isEmpty {
-                        Text("Tracking a whole series includes all its checklist items.")
+                        Text("New habits count completions after linking. Checklist Items include past checkoffs.")
                             .font(.timeboxBody(12)).foregroundStyle(Color.muted).padding(.top, 16)
                     }
                 }
@@ -694,10 +769,10 @@ private struct HabitPicker: View {
 
     @ViewBuilder private func candidate(_ row: JSON) -> some View {
         let title = row["title"].string ?? "Recurring task"
-        let tracked = row["track_as_habit"] == true
+        let tracked = row["track_as_habit"] == true || !row["habit_id"].isNull
         let items = row.scheduledChecklistItems
         Button {
-            track(row, values: ["track_as_habit": true])
+            track(row, checklist: nil)
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
@@ -714,7 +789,7 @@ private struct HabitPicker: View {
         .accessibilityHint("Track this recurring task as a habit")
         ForEach(items.filter { $0["track_as_habit"] != true }, id: \.id) { item in
             Button {
-                track(row, values: RecurringDraft.trackChecklistItem(item.id))
+                track(row, checklist: item.id)
             } label: {
                 HStack {
                     Text(item["title"].string ?? "Checklist item").font(.timeboxBody(12))
@@ -732,12 +807,24 @@ private struct HabitPicker: View {
         await read.load(planner, "recurring-templates", query: [.init(name: "status", value: status)])
     }
 
-    private func track(_ row: JSON, values: JSON) {
+    private func track(_ row: JSON, checklist: Int?) {
+        if checklist == nil && creatingFrom != row.id {
+            creationID = UUID()
+            creatingFrom = row.id
+        }
         busy = true
         Task {
             defer { busy = false }
             do {
-                try await planner.request(.patch, "recurring-templates/\(row.id)", body: values)
+                if let checklist {
+                    try await planner.request(.patch, "recurring-templates/\(row.id)", body: RecurringDraft.trackChecklistItem(checklist))
+                } else {
+                    let axis = DayAxis(clock: planner.clock)
+                    let rule = RecurringDraft(row, axis: axis)
+                    let link = RecurringLink(id: row.id, title: rule.title)
+                    try await planner.request(.post, "habits/definitions",
+                                              body: HabitDefinition.body(rule: rule, link: link, axis: axis, creationID: creationID))
+                }
                 dismiss()
             } catch { message = DayIssue.explain(error) }
         }

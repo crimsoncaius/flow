@@ -23,6 +23,7 @@ from app.models.battle_plan import (
     Task,
 )
 from app.models.day import Day
+from app.models.habit import HabitDefinition, HabitTick
 from app.models.task_type import TaskType
 from app.models.time_block import BlockLane, TimeBlock
 from app.models.time_goal import TimeGoal, TimeGoalTarget
@@ -54,6 +55,14 @@ _READERS = {
     Project: _read(Project, "name position"),
     TaskType: _read(TaskType, "name is_merged merged_into_id",
                     merged_into=_lookup(TaskType, "merged_into_id", TaskType, "name")),
+    HabitDefinition: _read(
+        HabitDefinition, "title mode frequency interval weekdays month_day quota_count start_date end_date "
+                         "cycle_limit linked_template_id archived_at",
+        linked_template=_lookup(HabitDefinition, "linked_template_id", RecurringTemplate, "title"),
+    ),
+    HabitTick: _read(
+        HabitTick, "day removed_at", habit=_lookup(HabitTick, "habit_id", HabitDefinition, "title"),
+    ),
     RecurringTemplate: _read(
         RecurringTemplate, " ".join(_SERIES_FIELDS.values()) + " weekdays_json preplanning_mode task_type_id position description",
         task_type=_lookup(RecurringTemplate, "task_type_id", TaskType, "name"),
@@ -262,6 +271,16 @@ def _item(key: _Key, row: _Row, other: _Row) -> _Item:
         if model is Project:
             facts["Position"] = _position(row["position"])
         return _Item(_name(kind, row["name"]), facts)
+    if model is HabitDefinition:
+        facts = {label: _Fact(row[column]) for label, column in _SERIES_FIELDS.items() if column in row}
+        facts["Title"] = _name_fact(row["title"])
+        days = tuple(sorted(set(row["weekdays"])))
+        facts["Weekdays"] = _Fact(days or None, ", ".join(day_abbr[d] for d in days))
+        facts["Linked task"] = _link(row, "linked_template")
+        facts["Archived"] = _Fact(bool(row["archived_at"]))
+        return _Item(_name("Habit", row["title"]), facts, ("Frequency", "Start date", "Linked task"))
+    if model is HabitTick:
+        return _Item(_name("Habit check for", row["habit"]), {"Day": _Fact(row["day"])}, ("Day",))
     if model is RecurringTemplate:
         facts = {label: _Fact(row[column]) for label, column in _SERIES_FIELDS.items()}
         facts["Title"] = _name_fact(row["title"])
@@ -462,7 +481,7 @@ class HistoryEffects:
                                        identity not in customized and states <= {None, "untouched"})
                 if generated_untouched:
                     continue
-            if model is RecurringPreplanningSlot:
+            if model in (RecurringPreplanningSlot, HabitTick):
                 before = before if before and not before["removed_at"] else None
                 after = after if after and not after["removed_at"] else None
                 if before is None and after is None:

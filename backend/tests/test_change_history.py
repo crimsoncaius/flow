@@ -212,3 +212,18 @@ def test_failed_status_includes_dismissed_failures_but_not_uncertain_attempts(cl
     assert history(client, status="failed") == [dict(failure, needs_review=False)]
     assert history(client, status="reviewed") == []
     assert client.get("/change-history?status=invalid").status_code == 422
+
+
+def test_external_standalone_habit_writes_are_reviewable(client):
+    headers = {"X-Timebox-Source": "mcp"}
+    today = client.get("/habits").json()["today"]
+    definition = client.post("/habits/definitions", headers=headers, json={
+        "title": "Evening reading", "mode": "scheduled", "frequency": "daily", "start_date": today,
+    }).raise_for_status().json()
+    key = -definition["id"]
+    saved = client.post(f"/habits/{key}/days/{today}", headers=headers).raise_for_status().json()
+    entries = history(client, needs_review=True)
+    assert len(entries) == 2
+    assert "Evening reading" in entries[0]["summary"]
+    assert "Evening reading" in entries[1]["summary"]
+    assert saved["undo_token"] not in str(entries)

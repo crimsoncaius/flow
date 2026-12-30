@@ -653,7 +653,7 @@ private struct GoalEditor: View {
     }
 }
 
-private struct GoalSentenceValue<Label: View>: View {
+struct GoalSentenceValue<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     var body: some View {

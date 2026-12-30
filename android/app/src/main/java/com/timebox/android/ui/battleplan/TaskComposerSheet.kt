@@ -14,6 +14,7 @@ internal fun TaskComposerOverlay(
     onDismiss: () -> Unit,
     onCreate: (ShownTaskType?) -> Unit,
     onCreateTaskType: (String) -> Unit = {},
+    onRepeat: (() -> Unit)? = null,
 ) {
     val draft = state.composerDraft
     TaskFieldsSheet(
@@ -25,6 +26,7 @@ internal fun TaskComposerOverlay(
         onChange = { onDraftChange(draft.withDetailDraft(it)) },
         onDismiss = onDismiss, onDiscard = {}, onRetrySave = { onCreate(null) }, onCreate = onCreate,
         onCreateTaskType = onCreateTaskType,
+        onRepeat = onRepeat,
         choicesLoaded = !state.loading && state.error == null,
         fieldsLocked = state.composerCreatedTaskId != null,
     ) {

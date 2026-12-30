@@ -67,6 +67,7 @@ describe('RecurringPage', () => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       const method = init?.method ?? 'GET'
       if (url.includes('/health')) return response({ status: 'ok', today: applicationToday, timezone: 'UTC' })
+      if (url.endsWith('/habits/definitions')) return response([])
       if (url.endsWith('/projects')) return response([])
       if (url.endsWith('/task-types')) return response([])
       if (url.includes('/recurring-templates?status=active')) return response(active)
@@ -80,13 +81,14 @@ describe('RecurringPage', () => {
         })
       }
       if (url.endsWith('/recurring-templates') && method === 'POST') {
-        const body = JSON.parse(String(init?.body)) as { title: string; track_as_habit?: boolean; checklist_titles?: string[] }
+        const body = JSON.parse(String(init?.body)) as { title: string; create_habit?: boolean; track_as_habit?: boolean; checklist_titles?: string[] }
         const created = {
           ...template,
           id: 10,
           title: body.title,
           mode: 'scheduled' as const,
           cadence: 'Daily',
+          habit_id: body.create_habit ? 3 : null,
           track_as_habit: body.track_as_habit,
           checklist_items: (body.checklist_titles ?? []).map((title, position) => ({
             id: position + 100, title, position, track_as_habit: body.track_as_habit ?? false,
@@ -97,7 +99,7 @@ describe('RecurringPage', () => {
       }
       if (url.endsWith('/recurring-templates/9') && method === 'PATCH') {
         const body = JSON.parse(String(init?.body)) as Partial<RecurringTemplate> & { habit_checklist_item_ids?: number[] }
-        const edited = { ...active[0], ...body } as RecurringTemplate
+        const edited = { ...active[0], ...body, ...("create_habit" in body && body.create_habit ? { habit_id: 3 } : {}) } as RecurringTemplate
         edited.checklist_items = edited.checklist_items.map((item) => ({
           ...item,
           track_as_habit: body.habit_checklist_item_ids?.includes(item.id) ?? body.track_as_habit ?? item.track_as_habit,
@@ -121,7 +123,7 @@ describe('RecurringPage', () => {
     vi.restoreAllMocks()
   })
 
-  it('opts a new recurrence and its checklist into habit tracking', async () => {
+  it('creates a linked habit without opting in the checklist', async () => {
     const user = userEvent.setup()
     render(<MemoryRouter><RecurringPage /></MemoryRouter>)
     await user.click(await screen.findByRole('button', { name: 'New recurring task' }))
@@ -131,7 +133,7 @@ describe('RecurringPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create recurrence' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Recurring task series Morning routine' }))
     expect(detail.getByRole('checkbox', { name: 'Track as habit' })).toBeChecked()
-    expect(detail.getByRole('checkbox', { name: 'Stretch' })).toBeChecked()
+    expect(detail.getByRole('checkbox', { name: 'Stretch' })).not.toBeChecked()
   })
 
   it('keeps a checklist and its schedule until the checklist is deliberately cleared', async () => {
@@ -201,7 +203,7 @@ describe('RecurringPage', () => {
     await user.click(form.getByRole('button', { name: 'Save changes' }))
     const request = vi.mocked(globalThis.fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')
     const body = JSON.parse(String(request?.[1]?.body))
-    expect(body.track_as_habit).toBe(true)
+    expect(body.create_habit).toBe(true)
     expect(body).not.toHaveProperty('checklist_titles')
   })
 
@@ -226,7 +228,8 @@ describe('RecurringPage', () => {
     await user.click(dialog.getByRole('checkbox', { name: 'Track as habit' }))
     await waitFor(() => expect(dialog.getByRole('checkbox', { name: 'Track as habit' })).toBeChecked())
     await user.click(dialog.getByRole('checkbox', { name: 'Track as habit' }))
-    expect(await dialog.findByText('0 of 2 checklist items tracked')).toBeInTheDocument()
+    await waitFor(() => expect(dialog.getByRole('checkbox', { name: 'Track as habit' })).not.toBeChecked())
+    expect(await dialog.findByText('2 of 2 checklist items tracked')).toBeInTheDocument()
   })
 
   it('opens a paused series from its history link', async () => {

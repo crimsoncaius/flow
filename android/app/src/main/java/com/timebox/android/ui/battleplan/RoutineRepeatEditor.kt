@@ -64,7 +64,7 @@ internal fun routineRuleSummary(state: RecurringEditorUiState): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RoutineRepeatEditor(saved: RecurringEditorUiState, creating: Boolean, onDismiss: () -> Unit, onSave: (RecurringEditorUiState) -> Unit) {
+internal fun RoutineRepeatEditor(saved: RecurringEditorUiState, creating: Boolean, onDismiss: () -> Unit, onSave: (RecurringEditorUiState) -> Unit, forHabit: Boolean = false) {
     var state by rememberSaveable(stateSaver = routineDraftSaver(saved)) { mutableStateOf(saved) }
     var dateTarget by remember { mutableStateOf<String?>(null) }
     val colors = TimeboxTheme.colors
@@ -79,7 +79,7 @@ internal fun RoutineRepeatEditor(saved: RecurringEditorUiState, creating: Boolea
             Text("Repeat", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = TimeboxTheme.type.screenTitle)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (creating) {
-                    CreationMode("On a schedule", "Create tasks on particular dates", !quota, true) { state = state.copy(mode = RecurrenceMode.Scheduled) }
+                    CreationMode("On a schedule", if (forHabit) "Choose specific days" else "Create tasks on particular dates", !quota, true) { state = state.copy(mode = RecurrenceMode.Scheduled) }
                     CreationMode("Flexible quota", state.quotaUnavailableReason ?: "Complete a number of sessions each period",
                         quota, enabled = state.quotaUnavailableReason == null) {
                         state = state.copy(mode = RecurrenceMode.Quota, interval = "1", keepUnfinishedOverdue = false,
@@ -107,7 +107,7 @@ internal fun RoutineRepeatEditor(saved: RecurringEditorUiState, creating: Boolea
                     }
                 }
                 HorizontalDivider(color = colors.hairline)
-                CreationDateRow("Starts", editorDate(state.startDate), true) { dateTarget = "start" }
+                if (!forHabit) CreationDateRow("Starts", editorDate(state.startDate), true) { dateTarget = "start" }
                 Text("Ends", style = TimeboxTheme.type.label)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(RecurrenceEndMode.Never to "Never", RecurrenceEndMode.EndDate to "On date", RecurrenceEndMode.CycleLimit to "After cycles").forEach { (mode, label) ->
@@ -118,7 +118,7 @@ internal fun RoutineRepeatEditor(saved: RecurringEditorUiState, creating: Boolea
                 if (state.endMode == RecurrenceEndMode.CycleLimit) {
                     CreationCount("Cycles", state.cycleLimit.toIntOrNull() ?: 12, 10000) { state = state.copy(cycleLimit = it) }
                 }
-                if (!quota) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!quota && !forHabit) Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Keep unfinished occurrences overdue", style = TimeboxTheme.type.body)
                     }

@@ -15,6 +15,7 @@ from app.models.time_block import BlockLane, TimeBlock
 from app.services import assistant_domain_proposals as domain
 from app.services import task_completion_service as completion
 from app.services.assistant_task_operations import digest, wire
+from app.services.recurrence import independent_habits
 from app.services.recurrence.habits import HabitMutation
 from app.services.recurrence.synchronization import _derive_quota_parents
 
@@ -69,6 +70,9 @@ def apply(db, proposal, now):
     change, = proposal.review["changes"]
     if change["count"] != 1 or change["date"] != proposal.guards["today"]:
         raise domain.Stale("Quick Access can only change one Habit for today.")
+    definition = proposal.guards["habits"][0].get("definition")
+    if definition:
+        change = {**change, "template_id": definition["linked_template_id"]}
     before = [[s["id"], s["planned_block_id"]] for s in _schedule(db, change)]
     running = db.scalar(select(TimeBlock.task_id).where(
         TimeBlock.lane == BlockLane.actual, TimeBlock.start_at.is_not(None), TimeBlock.end_at.is_(None),
@@ -78,9 +82,9 @@ def apply(db, proposal, now):
     if len(mutations) != 1:
         raise domain.Stale("This Habit changed. Check it in Habits.")
     saved = mutations[0]
-    task = db.get(Task, saved.task_id)
+    task = db.get(Task, saved.task_id) if saved.task_id is not None else None
     proposal.guards = {**proposal.guards, "undo": {
-        "change": saved.model_dump(mode="json"), "task": _guard(db, task),
+        "change": saved.model_dump(mode="json"), "task": _guard(db, task) if task else None,
         "schedule_before": before, "schedule_after": _schedule(db, change),
         "stopped_tracking": saved.completion_token is not None and running == saved.task_id,
         "timezone": domain.reporting(db).app_timezone,
@@ -126,13 +130,23 @@ def undo(db, proposal, now):
         raise ValueError("Habit changed")
 
     mutation = HabitMutation.model_validate(saved.get("change"))
-    task = db.get(Task, mutation.task_id)
-    if (task is None or task.recurring_template_id != change["template_id"]
-            or task.checklist_item_id != change["item_id"] or _guard(db, task) != saved.get("task")
-            or _schedule(db, change) != saved.get("schedule_after")):
-        raise ValueError("Habit Task changed")
-
-    if mutation.completion_token:
+    task = db.get(Task, mutation.task_id) if mutation.task_id is not None else None
+    definition = guard.get("definition")
+    if definition:
+        if habit.guard_identity != definition or not mutation.habit_tick_id:
+            raise ValueError("Habit changed")
+        change = {**change, "template_id": definition["linked_template_id"]}
+    if mutation.task_id is not None:
+        if (task is None or task.recurring_template_id != change["template_id"]
+                or task.checklist_item_id != change["item_id"] or _guard(db, task) != saved.get("task")
+                or _schedule(db, change) != saved.get("schedule_after")):
+            raise ValueError("Habit Task changed")
+    if definition:
+        inverse = independent_habits.remove_tick if change["action"] == "tick" else independent_habits.restore_tick
+        inverse(db, definition["id"], mutation.habit_tick_id, settings)
+    elif task is None:
+        raise ValueError("Missing Habit Task")
+    elif mutation.completion_token:
         completion.undo_task_completion(db, task.id, mutation.completion_token, commit=False)
         if mutation.extra_session:
             task.deleted_at = now
@@ -148,8 +162,9 @@ def undo(db, proposal, now):
         task.checked = mutation.previous_check
     else:
         raise ValueError("Unknown Habit change")
-    _restore_schedule(db, saved, task, now)
+    if task is not None:
+        _restore_schedule(db, saved, task, now)
     db.flush()
-    if task.recurrence_kind == "quota_session":
+    if task is not None and task.recurrence_kind == "quota_session":
         _derive_quota_parents(db, task.recurring_template_id)
     return "Habit tick undone. Tracking stays stopped." if saved["stopped_tracking"] else "Habit tick undone."

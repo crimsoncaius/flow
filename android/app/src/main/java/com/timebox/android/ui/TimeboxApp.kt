@@ -433,7 +433,16 @@ fun TimeboxApp(
                 }
             }
             AppRoutes.Recurring -> recurringViewModel.load(showSpinner = recurringState.templates.isEmpty())
-            AppRoutes.RecurringNew -> recurringEditorViewModel.open(null)
+            AppRoutes.RecurringNew -> {
+                val board = battlePlanViewModel.state.value
+                val composer = board.composerDraft.takeIf {
+                    navController.previousBackStackEntry?.destination?.route == AppRoutes.BattlePlan && board.showComposer
+                }
+                val zone = ZoneId.of(board.timezone)
+                val today = if (board.serverNow == java.time.Instant.EPOCH) LocalDate.now(zone)
+                    else board.serverNow.atZone(zone).toLocalDate()
+                recurringEditorViewModel.open(null, composer = composer, today = today)
+            }
             AppRoutes.RecurringDetailPattern -> routeTemplateId?.let { recurringViewModel.openDetail(it); recurringEditorViewModel.open(it) }
             AppRoutes.RecurringEditPattern -> recurringEditorViewModel.open(routeTemplateId)
         }
@@ -550,7 +559,11 @@ fun TimeboxApp(
             if (route == AppRoutes.Habits) {
                 habitsViewModel.thisWeek()
             } else if (route == AppRoutes.RecurringNew) {
-                navController.popBackStack(AppRoutes.Recurring, inclusive = false)
+                if (navController.previousBackStackEntry?.destination?.route == AppRoutes.BattlePlan) {
+                    battlePlanViewModel.setComposerVisible(false)
+                    battlePlanViewModel.load(showSpinner = false)
+                }
+                navController.popBackStack()
             } else if (route == AppRoutes.RecurringDetailPattern) {
                 recurringViewModel.openDetail(templateId)
             } else {

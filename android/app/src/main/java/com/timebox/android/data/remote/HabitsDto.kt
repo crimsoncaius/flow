@@ -44,6 +44,7 @@ data class HabitDto(
     val total: HabitTotalDto,
     val tracked: Boolean = true,
     val items: List<HabitItemDto> = emptyList(),
+    @SerialName("habit_id") val habitId: Int? = null,
 )
 
 @Serializable
@@ -52,4 +53,22 @@ data class HabitsWeekDto(
     @SerialName("week_start") val weekStart: String,
     @SerialName("earliest_week_start") val earliestWeekStart: String,
     val habits: List<HabitDto>,
+    @SerialName("undo_token") val undoToken: String? = null,
+)
+
+@Serializable
+data class HabitDefinitionDto(
+    val id: Int,
+    val title: String,
+    val mode: String,
+    val frequency: String,
+    val interval: Int = 1,
+    val weekdays: List<Int> = emptyList(),
+    @SerialName("month_day") val monthDay: Int? = null,
+    @SerialName("quota_count") val quotaCount: Int? = null,
+    @SerialName("start_date") val startDate: String,
+    @SerialName("end_date") val endDate: String? = null,
+    @SerialName("cycle_limit") val cycleLimit: Int? = null,
+    @SerialName("linked_template_id") val linkedTemplateId: Int? = null,
+    @SerialName("linked_task_title") val linkedTaskTitle: String? = null,
 )

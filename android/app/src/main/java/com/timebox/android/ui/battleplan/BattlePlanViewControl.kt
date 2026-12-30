@@ -170,7 +170,7 @@ private fun ProjectOptions(
                 choose { filters.selectScope(BattlePlanScope.Admin) }
             }
             ScopeMenuInsetDivider()
-            ScopeMenuItem("Recurring", Icons.Outlined.Repeat) { choose(openRecurring) }
+            ScopeMenuItem("Recurring tasks", Icons.Outlined.Repeat) { choose(openRecurring) }
         }
         ScopeMenuInsetSection(if (state.projectOrderSaving) "Projects · Saving…" else "Projects", "battle-plan-scope-menu-projects") {
             ProjectNavigationList(

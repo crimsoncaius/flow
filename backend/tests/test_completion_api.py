@@ -970,7 +970,7 @@ def test_quota_tracker_completion_stays_derived_across_complete_reopen_and_undo(
     completed = client.post(f"/tasks/{session['id']}/complete")
     assert completed.status_code == 200, completed.text
     refreshed = client.get("/tasks").json()["items"][0]
-    assert refreshed["status"] == "in_progress"
+    assert refreshed["status"] == "open"
     assert refreshed["quota_completed"] == 1
 
     reopened = client.post(f"/tasks/{session['id']}/reopen")

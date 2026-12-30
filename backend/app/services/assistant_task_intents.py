@@ -247,6 +247,8 @@ class SeriesDetails(Strict):
     task_type_id: SavedId | None = Field(None, description="Omit to inherit or infer on creation and preserve on edits. Null leaves unclassified. An existing ID overrides inference.")
     urgency: Literal["low", "medium", "high"] | None = None
     importance: Literal["low", "medium", "high"] | None = None
+    create_habit: bool = False
+    habit_id: SavedId | None = Field(default=None, description="Positive habit_id from read_habits. Omit to preserve. Null unlinks.")
     track_as_habit: bool = False
 
     @field_validator("description")

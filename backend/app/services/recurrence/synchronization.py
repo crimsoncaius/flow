@@ -464,13 +464,13 @@ def _derive_quota_parents(db: Session, template_id: int | None = None) -> None:
     for parent in parents:
         children = list(db.execute(select(Task).where(Task.parent_id == parent.id)).scalars())
         completed = sum(child.deleted_at is None and child.status == TaskStatus.completed for child in children)
-        progressed = completed > 0 or any(
-            child.deleted_at is None and child.status != TaskStatus.open for child in children
+        active = any(
+            child.deleted_at is None and child.status == TaskStatus.in_progress for child in children
         )
         # Extra Session Tasks may push completion past the requirement.
         if completed >= (parent.expected_sessions or 0) and (parent.expected_sessions or 0) > 0:
             parent.status = TaskStatus.completed
-        elif progressed:
+        elif active:
             parent.status = TaskStatus.in_progress
         else:
             parent.status = TaskStatus.open
