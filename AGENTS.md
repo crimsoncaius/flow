@@ -18,6 +18,16 @@ Timebox has a React web app, native Android (Kotlin/Compose) and iOS (Swift/Swif
 - Track issues and specs in GitHub Issues using `gh`. See [issue workflow](docs/agents/issue-tracker.md) and [triage labels](docs/agents/triage-labels.md).
 - Never use email or calendar tools. Never delete or share Google Drive files.
 
+## Design exploration and prototyping
+
+Use the `$prototype` skill for exploration. Honor the user's choice of environment. Otherwise choose the least expensive option that can faithfully answer the question.
+
+- **Paper** for layout, hierarchy, wording and visual comparisons. Use [DESIGN.md](DESIGN.md), available screenshots and realistic synthetic data. For open-ended exploration, compare 3–5 structurally different designs unless the user specifies a count.
+- **Standalone interactive HTML** for flows and state changes that work independently of the platform, such as whether switching Repeat modes should preserve selected days.
+- **The running app** for interactions that depend on real controls, gestures, scrolling, keyboard insets, accessibility, timing or surrounding app state. Go straight to native devices for questions like how dragging a Planned Block feels during auto-scroll.
+
+For mixed questions, explore layouts in Paper first and test only the shortlisted interactions in HTML or the app. Do not reserve or launch emulators or simulators solely for visual exploration that Paper can handle. Keep experiments separate from production. Mobile parity, device rules and verification still apply to native changes.
+
 ## Verification
 
 Choose checks for the changed behavior and affected clients. Run commands from the named directory. See [test setup](README.md#tests) for prerequisites.
