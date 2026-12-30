@@ -340,7 +340,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
     }
     private fun ActivityJournal.localConflicts(): Set<String> =
         snapshot?.operationOutcomes?.filterValues {
-            it.deviceId == device && it.outcome == ActivityOutcome.Superseded && it.supersededBy != "assistant"
+            it.deviceId == device && it.outcome == ActivityOutcome.Superseded && it.supersededBy != "assistant" && it.supersededBy != "app"
         }?.keys ?: supersededIds
 
     private fun save(value: ActivityJournal) {

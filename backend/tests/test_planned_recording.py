@@ -160,3 +160,23 @@ def test_disjoint_current_activity_is_unchanged(client, recording):
     assert client.get('/actual-blocks/active').json() == current
     assert undo(result).status_code == 204
     assert client.get('/actual-blocks/active').json() == current
+
+
+def test_record_and_undo_over_tracked_time_do_not_warn_about_another_device(client, recording, monkeypatch):
+    from app.core.config import Settings, get_settings
+    from tests.test_activity_api import command
+
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: Settings(activity_tracking_dev=True))
+    _, record, undo, _, _ = recording
+    at = '2026-08-30T09:45:00Z'
+    start = command(client.get('/activity').json(), 'start', name='Read', action_at=at,
+                    effective=dict(mode='instant', at=at))
+    client.post('/activity/commands', json=start).raise_for_status()
+    result = record(record())
+    for expected_start in ['10:30', '09:45']:
+        saved = client.get('/activity').json()
+        assert saved['current']['start_at'].startswith('2026-08-30T' + expected_start)
+        assert saved['operation_outcomes'][start['operation_id']] == {
+            'device_id': 'web', 'outcome': 'superseded', 'superseded_by': 'app'}
+        if expected_start == '10:30':
+            undo(result).raise_for_status()

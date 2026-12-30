@@ -75,7 +75,8 @@ def _snapshot(
     current = next((row for row in records if row.end_at is None), None)
     operations = list(db.scalars(select(ActivityOperation)))
     reconciliation_state = state.reconciliation or {}
-    assistant_replacements = set(reconciliation_state.get("assistant_replacements", []))
+    replacements = dict.fromkeys(reconciliation_state.get("assistant_replacements", []), "assistant")
+    replacements.update(dict.fromkeys(reconciliation_state.get("app_replacements", []), "app"))
     return ActivitySnapshot(
         plan_now_revision=revision(db, state, timezone),
         check_in=activity_check_in.synchronize(state, current),
@@ -90,7 +91,7 @@ def _snapshot(
         coverage=reconciliation.coverage(state, operations),
         operation_outcomes={op.operation_id: {
             "device_id": op.device_id, "outcome": op.outcome,
-            **({"superseded_by": "assistant"} if op.operation_id in assistant_replacements else {}),
+            **({"superseded_by": replacements[op.operation_id]} if op.operation_id in replacements else {}),
         } for op in operations if op.intent},
     )
 
@@ -102,7 +103,7 @@ def read(db: Session, timezone: str) -> ActivitySnapshot:
     return result
 
 
-def execute(db: Session, body: ActivityCommand, timezone: str, *, commit: bool = True, credit_workout: bool = True) -> ActivitySnapshot:
+def execute(db: Session, body: ActivityCommand, timezone: str, *, commit: bool = True, from_workout: bool = False) -> ActivitySnapshot:
     if body.expected_recording and (body.kind not in {"edit", "delete"} or body.effective.mode != "range" or
             not body.effective.end or not body.target_source or not body.target_start_at or body.target_id is None or
             body.quick_tracking_id or body.assistant_proposal_id or body.current_note_only):
@@ -147,7 +148,7 @@ def execute(db: Session, body: ActivityCommand, timezone: str, *, commit: bool =
             db.flush()
         return result
     stopped_source = None
-    if (credit_workout and body.kind in {"switch", "stop"}
+    if (not from_workout and body.kind in {"switch", "stop"}
             and (state.workouts or {}).get("settings", {}).get("habit_id")):
         from app.services.workout_activity import source
         current = actuals.get_active_actual_block(db)
@@ -198,6 +199,8 @@ def execute(db: Session, body: ActivityCommand, timezone: str, *, commit: bool =
         intent, effective_at = reconciliation.prepare(
             db, state, body, operations, timezone, quick_guard=quick_guard,
         )
+        if from_workout and intent:
+            intent["app_base_cursor"] = body.base_cursor
         state.cursor += 1
         operation = ActivityOperation(operation_id=str(body.operation_id), device_id=body.device_id,
                                       sequence=body.sequence, envelope=envelope, cursor=state.cursor,

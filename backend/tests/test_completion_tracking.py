@@ -115,6 +115,10 @@ def test_completion_stops_journal_and_allows_followup(tracking, followup):
     assert response.status_code == 200, response.text
     stopped = tracking.get("/activity").json()
     assert stopped["current"] is None
+    original_id, = original["operation_outcomes"]
+    assert stopped["operation_outcomes"][original_id] == {
+        "device_id": "web", "outcome": "superseded", "superseded_by": "app"
+    }
     if followup == "start":
         result = send(tracking, stopped, "start", 12, task_type_id=type_id)
         assert result["current"]["task_id"] is None

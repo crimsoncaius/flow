@@ -183,7 +183,7 @@ class Journal:
             kind=kind,
             **kwargs,
         )
-        result = activity_service.execute(self.db, op, self.timezone, commit=False, credit_workout=False)
+        result = activity_service.execute(self.db, op, self.timezone, commit=False, from_workout=True)
         require(result.acknowledgement.outcome == "applied", "Activity changed. Refresh first.")
         return str(op.operation_id)
 

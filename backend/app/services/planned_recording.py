@@ -66,7 +66,7 @@ def apply(db, state, working, operations, ranges, now, extra):
     state.cursor += 1
     operation = ActivityOperation(operation_id=token, device_id="planned-recording",
         sequence=state.cursor, cursor=state.cursor, outcome="applied", effective_at=now,
-        envelope={"action_at": rec.stamp(now), **extra}, intent={"ranges": ranges})
+        envelope={"action_at": rec.stamp(now), **extra}, intent={"ranges": ranges, "app_base_cursor": state.cursor - 1})
     if state.enabled:
         db.add(operation)
         db.flush()

@@ -854,6 +854,7 @@ def materialize(db, state, operations):
                 if instant(p["start"]) < instant(cut) < (instant(p["end"]) if p["end"] else INF):
                     removed.add(stable_id(p["data"]["source"] + ":" + cut))
     assistant_replacements = []
+    app_replacements = []
     for operation in operations:
         if not operation.intent:
             continue
@@ -869,19 +870,23 @@ def materialize(db, state, operations):
                         part["data"], operation.operation_id)
         operation.outcome = "applied"
         # Keep superseded for Undo. Silence the notice only if every winner
-        # was an assistant that had already seen the original edit.
-        assistant_only = True
+        # had already seen the edit and came from a known server action.
+        # App provenance is written by the server, never inferred from a device name.
+        quiet = assistant_replacements
         for winner in replacements(operation, own, pieces, by_id):
             operation.outcome = "superseded"
             assistant = (winner.device_id in {ASSISTANT_ONLINE_DEVICE, "timebox-mcp"}
                          or winner.device_id.startswith("assistant-review:"))
-            if not assistant or winner.envelope.get("base_cursor", -1) < operation.cursor:
-                assistant_only = False
+            if winner.intent.get("app_base_cursor", -1) >= operation.cursor:
+                quiet = app_replacements
+            elif not assistant or winner.envelope.get("base_cursor", -1) < operation.cursor:
                 break
-        if assistant_only and operation.outcome == "superseded":
-            assistant_replacements.append(operation.operation_id)
+        else:
+            if operation.outcome == "superseded":
+                quiet.append(operation.operation_id)
     state.reconciliation = {**state.reconciliation, "tombstones": sorted(removed - desired.keys()),
-                            "provenance": provenance, "assistant_replacements": sorted(assistant_replacements)}
+                            "provenance": provenance, "assistant_replacements": sorted(assistant_replacements),
+                            "app_replacements": sorted(app_replacements)}
 
 
 def replacements(operation, own, pieces, by_id):

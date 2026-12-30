@@ -131,16 +131,18 @@ class ActivityTrackingTest {
     /** Picks a type in the Switch sheet's picker; a partial query keeps the typed text from matching the row. */
     private fun chooseTaskType(query: String, name: String) {
         compose.onNode(hasText("Task type") and hasClickAction()).performScrollTo().performClick()
-        compose.onAllNodes(hasSetTextAction()).onLast().performScrollTo().performTextInput(query)
+        compose.onAllNodes(hasSetTextAction()).onLast().performTextInput(query)
         // The running activity behind the sheet can carry the same type name; the picker row comes last.
         compose.onAllNodesWithText(name, useUnmergedTree = true).onLast().performScrollTo().performClick()
     }
 
-    @Test fun newerRemoteChangeShowsCanonicalActivityAndTransientFeedback() = verifySyncNotice(false)
+    @Test fun newerRemoteChangeShowsCanonicalActivityAndTransientFeedback() = verifySyncNotice(null)
 
-    @Test fun assistantSwitchShowsCanonicalActivityWithoutDeviceNotice() = verifySyncNotice(true)
+    @Test fun assistantSwitchShowsCanonicalActivityWithoutDeviceNotice() = verifySyncNotice("assistant")
 
-    private fun verifySyncNotice(assistant: Boolean) {
+    @Test fun appActionShowsCanonicalActivityWithoutDeviceNotice() = verifySyncNotice("app")
+
+    private fun verifySyncNotice(source: String?) {
         var journal: String? = null
         val storage = object : ActivityStorage {
             override fun load() = journal
@@ -155,7 +157,7 @@ class ActivityTrackingTest {
                     createdAt = saved.serverAt, updatedAt = saved.serverAt)
                 saved = saved.copy(cursor = 2, current = reading, records = listOf(reading),
                     operationOutcomes = mapOf(command.operationId to ActivityOperationOutcomeDto(
-                        command.deviceId, ActivityOutcome.Superseded, if (assistant) "assistant" else null)),
+                        command.deviceId, ActivityOutcome.Superseded, source)),
                     acknowledgement = ActivityAcknowledgementDto(command.operationId, ActivityOutcome.Superseded))
                 return saved
             }
@@ -178,7 +180,7 @@ class ActivityTrackingTest {
         compose.waitUntil(5000) { repository.state.value.snapshot?.cursor == 2 }
         compose.onNodeWithText("Reading").assertIsDisplayed()
         val notice = compose.onNodeWithText("Time updated on another device")
-        if (assistant) {
+        if (source != null) {
             notice.assertDoesNotExist()
             assertNull(repository.state.value.syncNoticeId)
             return

@@ -86,7 +86,7 @@ def append(db, state, ranges, at, *, source, metadata):
         outcome="applied",
         effective_at=at,
         envelope={"action_at": rec.stamp(authored_at), **metadata},
-        intent={"ranges": ranges},
+        intent={"ranges": ranges, "app_base_cursor": state.cursor - 1},
     )
     db.add(operation)
     db.flush()

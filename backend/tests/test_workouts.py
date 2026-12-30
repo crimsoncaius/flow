@@ -168,3 +168,42 @@ def test_external_activity_correction_then_deletion_keeps_sets(gym):
     saved = gym.get(path).json()["workouts"][workout]
     assert saved["activity"] is None and saved["status"] == "detached"
     assert saved["exercises"][0]["metrics"]["volume"] == 580
+
+
+def test_start_workout_replaces_observed_activity_without_device_notice(gym):
+    from tests.test_activity_api import command
+
+    start = command(gym.get("/activity").json(), "start", name="Read")
+    current = gym.post("/activity/commands", json=start).json()["current"]
+    gym.post(
+        "/activity/workouts",
+        json=dict(operation_id=str(uuid4()), revision=1, action="start", name="Push", expected_current=current["id"]),
+    ).raise_for_status()
+    saved = gym.get("/activity").json()
+    assert saved["current"]["id"] != current["id"]
+    assert saved["operation_outcomes"][start["operation_id"]] == {
+        "device_id": "web", "outcome": "superseded", "superseded_by": "app"
+    }
+
+    # The original open interval now has both a workout and a real device winner.
+    switch = command(saved, "switch", device="phone", name="Walk")
+    updated = gym.post("/activity/commands", json=switch).json()
+    assert updated["operation_outcomes"][start["operation_id"]] == {
+        "device_id": "web", "outcome": "superseded"
+    }
+
+
+def test_workout_does_not_hide_an_unseen_offline_start(gym):
+    from tests.test_activity_api import command
+
+    base = gym.get("/activity").json()
+    at = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    offline = command(base, "start", name="Read", action_at=at, effective=dict(mode="instant", at=at))
+    gym.post(
+        "/activity/workouts",
+        json=dict(operation_id=str(uuid4()), revision=1, action="start", name="Push"),
+    ).raise_for_status()
+    saved = gym.post("/activity/commands", json=offline).json()
+    assert saved["operation_outcomes"][offline["operation_id"]] == {
+        "device_id": "web", "outcome": "superseded"
+    }

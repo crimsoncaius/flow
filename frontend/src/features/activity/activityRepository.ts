@@ -366,10 +366,11 @@ export class ActivityRepository {
   dismissFeedback = () => { this.feedback = null; this.publish(this.state.error) }
   private noteReconciliation(snapshot: ActivitySnapshot) {
     if (!this.newer(snapshot)) return
+    const quiet = (source?: string) => source === 'assistant' || source === 'app'
     if (Object.entries(snapshot.operation_outcomes ?? {}).some(([id, result]) =>
-      result.device_id === this.journal.device && result.outcome === 'superseded' && result.superseded_by !== 'assistant' &&
+      result.device_id === this.journal.device && result.outcome === 'superseded' && !quiet(result.superseded_by) &&
       (this.journal.snapshot?.operation_outcomes?.[id]?.outcome !== 'superseded' ||
-        this.journal.snapshot.operation_outcomes[id].superseded_by === 'assistant'))) {
+        quiet(this.journal.snapshot.operation_outcomes[id].superseded_by)))) {
       this.feedback = 'A newer change on another device updated this time.'
     }
   }

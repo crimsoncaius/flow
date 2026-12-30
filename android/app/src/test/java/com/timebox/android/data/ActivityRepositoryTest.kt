@@ -590,6 +590,9 @@ class ActivityRepositoryTest {
         snapshot = snapshot.copy(operationOutcomes = mapOf("first" to conflict.copy(supersededBy = "assistant")))
         phone.refresh()
         assertNull(phone.state.value.syncNoticeId)
+        snapshot = snapshot.copy(operationOutcomes = mapOf("first" to conflict.copy(supersededBy = "app")))
+        phone.refresh()
+        assertNull(phone.state.value.syncNoticeId)
         snapshot = remoteUpdate
         phone.refresh()
         assertEquals("first", phone.state.value.syncNoticeId)
