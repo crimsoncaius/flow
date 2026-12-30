@@ -1,8 +1,5 @@
 package com.timebox.android
 
-import androidx.activity.addCallback
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -57,23 +54,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (BuildConfig.BUILD_TYPE == "dev") {
-            val timeline = android.webkit.WebView(this).apply {
-                settings.javaScriptEnabled = true
-                loadUrl("file:///android_asset/TimelinePrototype.html")
-            }
-            enableEdgeToEdge()
-            setContent {
-                androidx.compose.ui.viewinterop.AndroidView(
-                    factory = { timeline },
-                    modifier = androidx.compose.ui.Modifier.fillMaxSize().safeDrawingPadding(),
-                )
-            }
-            onBackPressedDispatcher.addCallback(this) {
-                timeline.evaluateJavascript("backToDay()", null)
-            }
-            return
-        }
         enableEdgeToEdge()
         if (BuildConfig.MULTI_USER) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)

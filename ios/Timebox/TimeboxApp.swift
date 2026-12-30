@@ -19,9 +19,7 @@ struct TimeboxApp: App {
     var body: some Scene {
         WindowGroup {
             #if TIMEBOX_DEV
-            if !ProcessInfo.processInfo.arguments.contains("-ui-tests") && !ProcessInfo.processInfo.arguments.contains("-skip-prototype") {
-                TimelinePrototype()
-            } else if ProcessInfo.processInfo.arguments.contains("-ui-tests") {
+            if ProcessInfo.processInfo.arguments.contains("-ui-tests") {
                 PlannerShell().defaultAppStorage(Self.preferences)
             } else {
                 root.defaultAppStorage(Self.preferences).fullScreenCover(isPresented: $preview) {
@@ -155,19 +153,5 @@ extension QuickTrackingLaunch {
             process.arguments.contains("-quick-tracking-denied") &&
             UUID(uuidString: process.environment["TIMEBOX_TEST_RUN"] ?? "") != nil
     }
-}
-#endif
-
-#if TIMEBOX_DEV
-import WebKit
-
-private struct TimelinePrototype: UIViewRepresentable {
-    func makeUIView(context: Context) -> WKWebView {
-        let view = WKWebView()
-        let file = Bundle.main.url(forResource: "TimelinePrototype", withExtension: "html")!
-        view.loadFileURL(file, allowingReadAccessTo: file)
-        return view
-    }
-    func updateUIView(_ view: WKWebView, context: Context) {}
 }
 #endif

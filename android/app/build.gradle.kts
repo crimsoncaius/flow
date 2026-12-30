@@ -159,7 +159,6 @@ android {
     }
     sourceSets.getByName("androidTest").assets.srcDir("src/test/resources")
     sourceSets.getByName("debug").assets.srcDir("src/test/resources")
-    sourceSets.getByName("dev").assets.srcDir(rootProject.file("../ios/Timebox/Day/Prototype"))
     sourceSets.getByName("dev").java.srcDir("src/release/java")
     sourceSets.getByName("debug").java.srcDir("src/google/java")
     sourceSets.getByName("release").java.srcDir("src/google/java")
