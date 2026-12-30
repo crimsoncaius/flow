@@ -21,6 +21,23 @@ import org.junit.Test
 class AmbientAssistantControlTest {
     @get:Rule val compose = createComposeRule()
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun multilineDraftWaitsForSendAndPreservesLineBreaks() {
+        val sent = mutableListOf<String>()
+        compose.setContent { TimeboxTheme {
+            AssistantTextDock(enabled = true, onClose = {}, replying = false, onSend = { sent.add(it) })
+        } }
+        val field = compose.onNode(hasSetTextAction())
+        val send = compose.onNodeWithContentDescription("Send")
+        field.performTextInput("Plan lunch")
+        field.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Enter) }
+        field.performTextInput("Then a walk")
+        field.assertTextEquals("Plan lunch\nThen a walk")
+        compose.runOnIdle { assertTrue(sent.isEmpty()) }
+        send.performClick()
+        compose.runOnIdle { assertEquals(listOf("Plan lunch\nThen a walk"), sent) }
+    }
+
     @Test fun modePersistsLocallyForOnlyTheSelectedPlanner() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val alice = AppPreferences(context, accountPartition = "test-alice")

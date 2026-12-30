@@ -3,7 +3,13 @@ import XCTest
 /// Bob is reserved for the UI test on the scripted Day endpoint.
 /// The Swift service tests use a separate planner on the same server.
 final class DayAssistantUITests: XCTestCase {
-    @MainActor func testAmbientReviewKeepsListeningThroughPause() throws {
+    @MainActor private func tap(_ app: XCUIApplication, _ label: String) {
+        let button = app.buttons[label].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), label)
+        button.tap()
+    }
+
+    @MainActor private func openAmbientAssistant() throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment
         let port = env["TIMEBOX_DEV_PORT"] ?? (env["TIMEBOX_DAY_ASSISTANT_FIXTURE"] == "1" ? "18419" : nil)
         try XCTSkipUnless(port != nil)
@@ -13,20 +19,31 @@ final class DayAssistantUITests: XCTestCase {
         app.launchEnvironment["TIMEBOX_TEST_RUN"] = UUID().uuidString
         app.launchArguments = ["-account-ui-tests", "-ambient-voice-fixture"]
         app.launch()
-        func tap(_ label: String) {
-            let button = app.buttons[label].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 10), label)
-            button.tap()
-        }
-        tap("signin.bob")
-        tap("assistant.open")
-        tap("Dictate message")
-        tap("Full message")
+        tap(app, "signin.bob")
+        XCTAssertTrue(app.scrollViews["day.timeline"].waitForExistence(timeout: 45))
+        tap(app, "assistant.open")
+        return app
+    }
+
+    @MainActor func testAmbientReturnKeepsMultilineDraftUntilSend() throws {
+        let app = try openAmbientAssistant()
+        let message = app.descendants(matching: .any)["assistant.message"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 8))
+        message.tap()
+        message.typeText("Plan lunch\nThen a walk")
+        XCTAssertEqual(message.value as? String, "Plan lunch\nThen a walk")
+        XCTAssertTrue(app.buttons["Send"].isEnabled)
+    }
+
+    @MainActor func testAmbientReviewKeepsListeningThroughPause() throws {
+        let app = try openAmbientAssistant()
+        tap(app, "Dictate message")
+        tap(app, "Full message")
         let full = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@",
                                                         "Move my project", "before five.")).firstMatch
         XCTAssertTrue(full.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Go"].isEnabled)
-        tap("Cancel voice input")
+        tap(app, "Cancel voice input")
         XCTAssertTrue(app.buttons["Dictate message"].waitForExistence(timeout: 5))
         XCTAssertFalse(full.exists)
     }

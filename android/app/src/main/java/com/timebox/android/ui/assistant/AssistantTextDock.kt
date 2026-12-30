@@ -5,9 +5,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -25,7 +24,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.timebox.android.ui.theme.TimeboxTheme
@@ -54,14 +52,13 @@ internal fun AssistantTextDock(
     BackHandler(onBack = onClose)
     Surface(
         modifier = Modifier.widthIn(max = 600.dp).imePadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-        shape = CircleShape, color = colors.raised, contentColor = colors.on, shadowElevation = 6.dp,
+        shape = RoundedCornerShape(30.dp), color = colors.raised, contentColor = colors.on, shadowElevation = 6.dp,
     ) {
         Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Cancel") }
-            BasicTextField(text, { if (it.length <= 4000) text = it }, Modifier.weight(1f).focusRequester(focus),
+            BasicTextField(text, { if (it.length <= 4000) text = it }, Modifier.weight(1f).padding(vertical = 8.dp).focusRequester(focus),
                 textStyle = TimeboxTheme.type.body.copy(color = colors.on), cursorBrush = SolidColor(colors.accent),
-                singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { if (ready) onSend(text.trim()) }),
+                maxLines = 5,
                 decorationBox = { field ->
                     Box {
                         if (text.isEmpty()) Text(if (replying) "Your answer" else "Ask Flow…", style = TimeboxTheme.type.body, color = colors.onVariant)
