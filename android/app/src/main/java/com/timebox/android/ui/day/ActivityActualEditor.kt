@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.timebox.android.ui.plannerActivityRepository
 import com.timebox.android.ui.rememberRepository
 import com.timebox.android.data.ActivityRepository
+import com.timebox.android.data.ActivityUiState
 import com.timebox.android.data.remote.ActivityKind
 import com.timebox.android.data.remote.ActualBlockDto
 import kotlinx.coroutines.Dispatchers
@@ -36,17 +37,94 @@ import com.timebox.android.ui.hhmm
 import com.timebox.android.ui.theme.TimeboxShapes
 import com.timebox.android.ui.theme.TimeboxTheme
 import java.time.Duration
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.ZoneId
 
+internal class ActualBlockEdit(
+    val record: ActualBlockDto?,
+    val zone: ZoneId,
+    val initialStart: ActivityTimeValue,
+    val initialEnd: ActivityTimeValue,
+    initialType: Int?,
+) {
+    var start by mutableStateOf(initialStart)
+    var end by mutableStateOf(initialEnd)
+    var name by mutableStateOf(record?.name.orEmpty())
+    var note by mutableStateOf(record?.note.orEmpty())
+    var pendingPath by mutableStateOf<String?>(null)
+    var type by mutableStateOf(initialType)
+    var saving by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var typeQuery by mutableStateOf("")
+
+    fun span(): ColumnSpan {
+        fun minute(value: ActivityTimeValue): Int {
+            val time = LocalDateTime.parse(value.local)
+            return columnMinute(time.toLocalDate(), time.hour * 60 + time.minute)
+        }
+        return ColumnSpan(minute(start), minute(end))
+    }
+
+    fun changeSpan(span: ColumnSpan) {
+        val (nextStart, nextEnd) = shiftedTimes(span)
+        start = nextStart
+        end = nextEnd
+        error = null
+    }
+
+    fun interval(span: ColumnSpan? = null): ExactInterval {
+        val (from, to) = if (span == null) start to end else shiftedTimes(span)
+        val a = from.resolve(zone)
+        val b = to.resolve(zone)
+        require(b > a) { "End must be after start." }
+        return ExactInterval(a, b)
+    }
+
+    private fun shiftedTimes(span: ColumnSpan): Pair<ActivityTimeValue, ActivityTimeValue> {
+        val previous = span()
+        val moved = span.start - previous.start == span.end - previous.end
+        fun edge(value: ActivityTimeValue, before: Int, after: Int): ActivityTimeValue {
+            if (before == after) return value
+            if (moved) {
+                val shifted = runCatching { value.resolve(zone).plusSeconds((after - before) * 60L) }.getOrNull()
+                if (shifted != null && columnMinute(shifted, zone) == after) {
+                    return ActivityTimeValue.from(shifted, zone)
+                }
+            }
+            return ActivityTimeValue(columnDateTime(after).toString())
+        }
+        return edge(start, previous.start, span.start) to edge(end, previous.end, span.end)
+    }
+}
+
+@Composable
+internal fun rememberActualBlockEdit(state: DayUiState, snapshot: ActivityUiState): ActualBlockEdit {
+    val recordId = state.selectedBlock?.actualBlockId ?: state.selected?.id
+    val record = snapshot.snapshot?.records?.find { it.id == recordId }
+    val zone = ZoneId.of(snapshot.snapshot?.reportingTimezone ?: state.sheetDay?.timezone ?: "UTC")
+    return remember(state.selected, state.draft?.date, state.draft?.fromAppActivity, record?.id, zone) {
+        val start = record?.let { ActivityTimeValue.from(parseActivityInstant(it.startAt), zone) }
+            ?: ActivityTimeValue(state.sheetDate.atStartOfDay().plusMinutes(state.sheetStart.toLong()).toString())
+        val end = record?.endAt?.let { ActivityTimeValue.from(parseActivityInstant(it), zone) }
+            ?: ActivityTimeValue(state.sheetDate.atStartOfDay().plusMinutes(state.sheetEnd.toLong()).toString())
+        ActualBlockEdit(record, zone, start, end, record?.taskTypeId ?: state.draft?.taskTypeId)
+    }
+}
+
 /** Actual-specific fields in the existing Day block sheet. */
 @Composable
-fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
+internal fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
                          repository: ActivityRepository = plannerActivityRepository(),
                          onOpenLinkedTask: (Int) -> Unit = {},
-                         onOpenPlanned: (Int) -> Unit = {}) {
+                         onOpenPlanned: (Int) -> Unit = {},
+                         draft: ActualBlockEdit? = null,
+                         onOpenTimeline: (() -> Unit)? = null,
+                         onOpenDetails: (() -> Unit)? = null,
+                         timelinePreview: ColumnSpan? = null) {
     val snapshot by repository.state.collectAsState()
-    val actual = snapshot.snapshot?.records?.find { it.id == state.selected?.id }
+    val edit = draft ?: rememberActualBlockEdit(state, snapshot)
+    val actual = snapshot.snapshot?.records?.find { it.id == edit.record?.id }
     val openedRunning = remember(state.selected?.id) { actual != null && actual.endAt == null }
     if (openedRunning) {
         var notes by remember(repository, state.selected?.id) { mutableStateOf<ActualBlockDto?>(null) }
@@ -56,77 +134,100 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
         else LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    val zone = ZoneId.of(snapshot.snapshot?.reportingTimezone ?: state.sheetDay?.timezone ?: "UTC")
-    val initialStart = actual?.let { ActivityTimeValue.from(parseActivityInstant(it.startAt), zone) }
-        ?: ActivityTimeValue(state.sheetDate.atStartOfDay().plusMinutes(state.sheetStart.toLong()).toString())
-    val initialEnd = actual?.endAt?.let { ActivityTimeValue.from(parseActivityInstant(it), zone) }
-        ?: ActivityTimeValue(state.sheetDate.atStartOfDay().plusMinutes(state.sheetEnd.toLong()).toString())
-    var start by remember { mutableStateOf(initialStart) }; var end by remember { mutableStateOf(initialEnd) }
-    var name by remember { mutableStateOf(actual?.name.orEmpty()) }; var note by remember { mutableStateOf(actual?.note.orEmpty()) }
-    var pendingPath by remember { mutableStateOf<String?>(null) }
-    var type by remember { mutableStateOf(actual?.taskTypeId ?: state.draft?.taskTypeId) }
-    var saving by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
+    val zone = edit.zone
+    val start = edit.start
+    val end = edit.end
+    val name = edit.name
+    val note = edit.note
+    val pendingPath = edit.pendingPath
+    val type = edit.type
+    val saving = edit.saving
+    val error = edit.error
     var deleting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val typeRepository = rememberRepository()
     var createdTypes by remember { mutableStateOf(emptyList<TaskType>()) }
-    var typeQuery by remember { mutableStateOf("") }
+    val typeQuery = edit.typeQuery
     val taskTypes = (snapshot.snapshot?.taskTypes.orEmpty().map { it.toModel() } + createdTypes).distinctBy { it.id }
     val createType: (String) -> Unit = { path ->
         if (!saving) scope.launch {
-            saving = true
-            error = null
+            edit.saving = true
+            edit.error = null
             try {
                 val created = typeRepository.createTaskType(path).getOrThrow()
                 createdTypes = createdTypes + created
-                type = created.id
-                typeQuery = created.name
+                edit.type = created.id
+                edit.typeQuery = created.name
                 repository.refresh()
             } catch (cause: kotlinx.coroutines.CancellationException) {
                 throw cause
             } catch (cause: Exception) {
-                error = cause.message ?: "Could not create Task Type."
+                edit.error = cause.message ?: "Could not create Task Type."
             } finally {
-                saving = false
+                edit.saving = false
             }
         }
     }
     val colors = TimeboxTheme.colors
     val save: () -> Unit = {
         scope.launch {
-            saving = true
-            error = null
+            edit.saving = true
+            edit.error = null
             try {
-                val a = start.resolve(zone)
-                val b = end.resolve(zone)
-                require(b > a) { "End must be after start." }
+                val (a, b) = edit.interval()
                 val saved = withContext(Dispatchers.IO) {
                     repository.correct(if (actual == null) ActivityKind.Add else ActivityKind.Edit,
                         actual?.id, a.toString(), b.toString(), type, name.trim().ifBlank { null },
                         note.ifBlank { null }, taskId = actual?.taskId ?: state.draft?.taskId,
                         clearName = name.isBlank(), clearNote = note.isBlank(), taskTypePath = pendingPath)
                 }
-                if (saved) onDismiss() else error = repository.state.value.error
+                if (saved) onDismiss() else edit.error = repository.state.value.error
             } catch (cause: kotlinx.coroutines.CancellationException) {
                 throw cause
             } catch (cause: Exception) {
-                error = cause.message
+                edit.error = cause.message
             } finally {
-                saving = false
+                edit.saving = false
             }
         }
+    }
+    val interval = runCatching { edit.interval() }
+    val changed = start != edit.initialStart || end != edit.initialEnd ||
+        name != actual?.name.orEmpty() || note != actual?.note.orEmpty() ||
+        type != (actual?.taskTypeId ?: state.draft?.taskTypeId) || pendingPath != null
+    val readout = timelineReadout(edit.span(), state.sheetDate, interval.getOrNull()?.label(zone, state.sheetDate))
+    val exactFields: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) { ActivityTimeField("Start", start, zone, compact = true, actual = true, enabled = !saving, onChange = { edit.start = it }) }
+            Box(Modifier.weight(1f)) { ActivityTimeField("End", end, zone, compact = true, actual = true, enabled = !saving, onChange = { edit.end = it }) }
+        }
+    }
+    if (onOpenDetails != null) {
+        val linkedId = actual?.taskId ?: state.draft?.taskId
+        val linked = actual?.task?.title ?: actual?.pendingTaskTitle
+            ?: linkedId?.let { id -> state.readyTasks.find { it.id == id }?.title ?: "Task" }
+        TimelineEditPanel(
+            Lane.Actual, name.takeIf { linked == null }, { edit.name = it.take(500) },
+            readout = timelinePreview?.let { span ->
+                val label = runCatching { edit.interval(span) }.getOrNull()?.label(zone, state.sheetDate)
+                timelineReadout(span, state.sheetDate, label)
+            } ?: readout,
+            dragging = timelinePreview != null, saving = saving, canSave = interval.isSuccess && (actual == null || changed),
+            changed = changed, onCancel = onDismiss, onSave = save, onDetails = onOpenDetails,
+            problem = error ?: interval.exceptionOrNull()?.message, exactFields = exactFields, linkedTask = linked,
+        )
+        return
     }
     if (actual == null) {
         LogTimeForm(
             start = start, end = end, zone = zone, taskTypes = taskTypes, selectedTypeId = type,
             query = typeQuery, name = name, note = note, saving = saving, error = error,
-            onStart = { start = it }, onEnd = { end = it },
-            onQuery = { if (!saving) typeQuery = it },
-            onChooseType = { if (!saving) { pendingPath = null; type = it.id; typeQuery = it.name } },
-            pendingPath = pendingPath, onCreateType = { pendingPath = it; type = null; typeQuery = it }, onName = { name = it.take(500) }, onNote = { note = it },
+            onStart = { edit.start = it }, onEnd = { edit.end = it },
+            onQuery = { if (!saving) edit.typeQuery = it },
+            onChooseType = { if (!saving) { edit.pendingPath = null; edit.type = it.id; edit.typeQuery = it.name } },
+            pendingPath = pendingPath, onCreateType = { edit.pendingPath = it; edit.type = null; edit.typeQuery = it }, onName = { edit.name = it.take(500) }, onNote = { edit.note = it },
             onSave = save, onDismiss = onDismiss,
-            changed = start != initialStart || end != initialEnd || name.isNotEmpty() || note.isNotEmpty() ||
-                type != state.draft?.taskTypeId || pendingPath != null,
+            changed = changed, onOpenTimeline = onOpenTimeline,
             linkedTaskId = state.draft?.taskId,
             fromAppActivity = state.draft?.fromAppActivity == true,
         )
@@ -148,13 +249,11 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
     val dateTime = DateTimeFormatter.ofPattern("d MMM HH:mm")
     val format = if (localStart.toLocalDate() == localEnd.toLocalDate()) clock else dateTime
     val range = "${format.format(localStart)}${localStart.occurrenceMark()} – ${format.format(localEnd)}${localEnd.occurrenceMark()}"
-    val changed = runCatching { start.resolve(zone) != startAt || end.resolve(zone) != endAt }.getOrDefault(true) ||
-        name.trim() != actual.name.orEmpty() || note != actual.note.orEmpty() || type != actual.taskTypeId
     TimeboxSheet(
         lane = Lane.Actual,
         kicker = sheetKicker("Actual block", state.sheetDate, state.date),
-        title = range,
-        meta = elapsedDuration(Duration.between(startAt, endAt).toMinutes()),
+        title = range.takeIf { onOpenTimeline == null },
+        meta = if (onOpenTimeline == null) elapsedDuration(Duration.between(startAt, endAt).toMinutes()) else null,
         onDismiss = onDismiss,
         busy = saving,
         confirmDiscard = changed,
@@ -165,12 +264,11 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
             else -> SheetPrimary.Action("Save", save)
         },
     ) {
+        if (onOpenTimeline != null) TimelineEditTimeButton(readout, !saving, onOpenTimeline)
         com.timebox.android.ui.workouts.WorkoutLink(actual.id, onDismiss)
         ExactInterval(startAt, endAt).label(zone).explanation?.let { HelperText(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { ActivityTimeField("Start", start, zone, compact = true, actual = true, enabled = !saving, onChange = { start = it }) }
-            Box(Modifier.weight(1f)) { ActivityTimeField("End", end, zone, compact = true, actual = true, enabled = !saving, onChange = { end = it }) }
-        }
+        if (onOpenTimeline == null) exactFields()
+        if (onOpenTimeline != null) interval.exceptionOrNull()?.let { HelperText(it.message ?: "Choose a valid time range.") }
         val plan = actual.plannedBlockId?.let { planId ->
             state.sheetDay?.blocks?.firstOrNull { it.lane == Lane.Planned && it.id == planId }
         }
@@ -185,18 +283,18 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
                 title = "${hhmm(it.startMinute)} – ${hhmm(it.endMinute)}",
             ) { CardLink("Open planned block", Lane.Planned, { onOpenPlanned(it.id) }) }
         }
-        if (actual.taskId == null) SheetTextField(name, { name = it.take(500) }, "Name", placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("actual-name-input"))
+        if (actual.taskId == null) SheetTextField(name, { edit.name = it.take(500) }, "Name", placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("actual-name-input"))
         TaskTypePicker(
             rowLabel = "Task Type",
             recommendationName = name, recommendationLinkedTaskName = actual.task?.title, recommendationEnabled = !saving && actual.plannedBlockId == null,
             taskTypes = taskTypes,
             query = typeQuery,
-            onQueryChange = { if (!saving) typeQuery = it },
+            onQueryChange = { if (!saving) edit.typeQuery = it },
             selectedTypeId = type,
-            onChoose = { if (!saving) { type = it.id; typeQuery = it.name } },
+            onChoose = { if (!saving) { edit.type = it.id; edit.typeQuery = it.name } },
             onCreate = createType,
         )
-        BlockNoteField(note, { note = it }, enabled = !saving, lines = 2)
+        BlockNoteField(note, { edit.note = it }, enabled = !saving, lines = 2)
         actual.task?.let { task ->
             SheetField("Task") {
                 LinkedTaskRow(task.title + if (task.status == "completed") "  ✓" else "",
@@ -217,16 +315,16 @@ fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
         busy = saving,
         primary = SheetPrimary.Action("Delete block") {
             scope.launch {
-                saving = true
+                edit.saving = true
                 try {
                     if (withContext(Dispatchers.IO) { repository.correct(ActivityKind.Delete, actual.id) }) onDismiss()
-                    else error = repository.state.value.error
+                    else edit.error = repository.state.value.error
                 } catch (cause: kotlinx.coroutines.CancellationException) {
                     throw cause
                 } catch (cause: Exception) {
-                    error = cause.message
+                    edit.error = cause.message
                 } finally {
-                    saving = false
+                    edit.saving = false
                     deleting = false
                 }
             }

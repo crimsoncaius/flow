@@ -13,6 +13,7 @@ struct DaySchedule: View {
     let showAppHour: (DateInterval) -> Void
     let listMode: Bool
     let todayRequest: Int
+    let edit: DayBlockEdit?
     let open: (DayItem) -> Void
     let add: (Date, Bool, JSON?) -> Void
     let chooseTask: () -> Void
@@ -27,6 +28,8 @@ struct DaySchedule: View {
     @State private var anchor = Anchor()
     @State private var pinch: (scale: Double, instant: Date, y: CGFloat)?
     @State private var drag: Drag?
+    @State private var editDrag: EditDrag?
+    @GestureState private var adjustingTime = false
     @State private var hint: String?
     @State private var cue: Cue?
     @GestureState private var holding = false
@@ -45,7 +48,7 @@ struct DaySchedule: View {
     // A two-finger release can also deliver a tap to the card or empty lane
     // under the last finger, after MagnifyGesture has already ended.
     private var acceptsTap: Bool {
-        guard pinch == nil, drag == nil, !holding else { return false }
+        guard edit == nil, pinch == nil, drag == nil, !holding else { return false }
         guard let lastPinch = anchor.lastPinch else { return true }
         return lastPinch.duration(to: .now) > .milliseconds(180)
     }
@@ -55,6 +58,14 @@ struct DaySchedule: View {
         let edge: DayItem.Drag
         let origin: Date
         var interval: DateInterval
+        var finger: CGFloat
+        var direction = 0
+    }
+
+    private struct EditDrag {
+        let original: DateInterval
+        let origin: Date
+        let edge: DayItem.Drag
         var finger: CGFloat
         var direction = 0
     }
@@ -254,7 +265,7 @@ struct DaySchedule: View {
         .modifier(ScrollHeaderFade())
         .scrollIndicators(.hidden)
         .coordinateSpace(name: "day.scroll")
-        .scrollDisabled(drag != nil || pinch != nil)
+        .scrollDisabled(drag != nil || editDrag != nil || pinch != nil)
         .simultaneousGesture(zoom)
         .simultaneousGesture(swipe)
         .onScrollGeometryChange(for: CGSize.self) {
@@ -268,7 +279,7 @@ struct DaySchedule: View {
             if size.height > 0 && size.height != previousHeight {
                 if previousHeight == 0 {
                     jump()
-                } else if !anchor.scrolled, let opening = anchor.openingTop,
+                } else if edit == nil, !anchor.scrolled, let opening = anchor.openingTop,
                           axis.day(now) == selected, model.scroll.top(on: selected, axis: axis) == opening {
                     model.scroll.clear(on: selected, axis: axis)
                     jump()
@@ -278,7 +289,7 @@ struct DaySchedule: View {
         }
         .onScrollPhaseChange { _, phase in
             if phase == .interacting { anchor.scrolled = true }
-            if phase == .idle && anchor.scrolled && drag == nil && pinch == nil { settle() }
+            if phase == .idle && anchor.scrolled && drag == nil && pinch == nil && edit == nil { settle() }
         }
         .onChange(of: selected, initial: true) { _, _ in jump() }
         .onChange(of: axis.zone) { _, _ in
@@ -313,7 +324,13 @@ struct DaySchedule: View {
         .onChange(of: holding) { _, pressed in
             if !pressed { drag = nil }
         }
-        .task(id: drag?.direction) { await autoScroll() }
+        .onChange(of: edit?.id, initial: true) { _, _ in revealEdit() }
+        .onChange(of: edit?.dockHeight) { _, _ in if editDrag == nil { revealEdit() } }
+        .onChange(of: edit?.interval) { _, _ in if editDrag == nil { revealEdit() } }
+        .onChange(of: adjustingTime) { _, pressed in
+            if !pressed, editDrag != nil { finishEditDrag() }
+        }
+        .task(id: editDrag?.direction ?? drag?.direction) { await autoScroll() }
         .overlay(alignment: .top) { readout }
         .overlay(alignment: .bottom) { offscreenCue }
         .task(id: hint) {
@@ -405,7 +422,7 @@ struct DaySchedule: View {
 
     private var zoom: some Gesture {
         MagnifyGesture().onChanged { value in
-            guard drag == nil else { return }
+            guard drag == nil, editDrag == nil else { return }
             let point = value.startLocation.y
             if pinch == nil { pinch = (scale, instant(anchor.y + point), point) }
             if let pinch { scale = DayViewport.zoom(pinch.scale * value.magnification) }
@@ -419,7 +436,7 @@ struct DaySchedule: View {
         DragGesture(minimumDistance: 30)
             .updating($previewX) { value, offset, _ in
                 let delta = value.translation
-                guard !reduceMotion, !anchor.suppressSwipe, drag == nil, !holding, pinch == nil,
+                guard edit == nil, !reduceMotion, !anchor.suppressSwipe, drag == nil, !holding, pinch == nil,
                       abs(delta.width) > abs(delta.height) * 1.5 else { return }
                 offset = delta.width
             }
@@ -429,7 +446,7 @@ struct DaySchedule: View {
             defer { anchor.suppressSwipe = false }
             let delta = gesture.translation
             guard let days = DayViewport.swipe(horizontal: delta.width, vertical: delta.height,
-                editing: anchor.suppressSwipe || drag != nil || holding || pinch != nil) else { return }
+                editing: edit != nil || anchor.suppressSwipe || drag != nil || holding || pinch != nil) else { return }
             let current = instant(anchor.y + focusY)
             let landing = viewport.adjacent(from: current, by: days)
             hint = landing.hint
@@ -498,7 +515,7 @@ struct DaySchedule: View {
     private func lane(_ actual: Bool) -> some View {
         ZStack(alignment: .topLeading) {
             Color.clear.allowsHitTesting(false)
-            ForEach((items + [draft].compactMap { $0 }).filter { $0.actual == actual }) { item in
+            ForEach((items + [draft].compactMap { $0 }).filter { $0.actual == actual && $0.id != edit?.item?.id }) { item in
                 let active = item.id == drag?.item.id
                 let span = active ? drag?.interval ?? item.interval : item.interval
                 let top = max(0, y(span.start))
@@ -540,6 +557,119 @@ struct DaySchedule: View {
                     .accessibilityAction { open(item) }
                     .accessibilityIdentifier("day.\(item.id)")
             }
+            if let edit, edit.actual == actual {
+                editCard(edit)
+            }
+        }
+    }
+
+    @ViewBuilder private func editCard(_ edit: DayBlockEdit) -> some View {
+        if let interval = edit.interval, interval.start < last, interval.end > first {
+            let top = max(0, y(interval.start))
+            let height = max(1, min(y(last), y(interval.end)) - top)
+            let outline = RoundedRectangle(cornerRadius: 8)
+            ZStack {
+                outline.fill(edit.actual ? Color.actualTint : Color.planTint)
+                outline.strokeBorder(edit.accent, lineWidth: 2)
+                if height >= 26 {
+                    Text(edit.caption)
+                        .font(.timeboxBody(12, weight: .semibold))
+                        .foregroundStyle(edit.accent)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(height: height)
+            .frame(height: max(22, height))
+            .contentShape(Rectangle())
+            .highPriorityGesture(editGesture(.move))
+            .frame(height: height + 44)
+            .overlay(alignment: .topLeading) {
+                if interval.start >= first {
+                    editHandle(edit.accent, edge: .start)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if interval.end <= last {
+                    editHandle(edit.accent, edge: .end)
+                }
+            }
+            .padding(.horizontal, 4)
+            .offset(y: top - 22)
+            .zIndex(4)
+            .accessibilityLabel("\(edit.caption), \(axis.spokenRange(interval, on: selected))")
+            .accessibilityIdentifier("day.timeDraft")
+        }
+    }
+
+    private func editHandle(_ color: Color, edge: DayItem.Drag) -> some View {
+        Circle().fill(color)
+            .overlay { Circle().strokeBorder(Color.field, lineWidth: 2) }
+            .frame(width: 14, height: 14)
+            .frame(width: 44, height: 44, alignment: edge == .start ? .leading : .trailing)
+            .padding(.horizontal, 2)
+            .contentShape(Rectangle())
+            .highPriorityGesture(editGesture(edge))
+            .accessibilityHidden(true)
+    }
+
+    private func editGesture(_ edge: DayItem.Drag) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named("day.scroll"))
+            .updating($adjustingTime) { _, state, _ in state = true }
+            .onChanged { gesture in
+                guard let edit, let interval = edit.interval, !model.saving, pinch == nil else { return }
+                if editDrag == nil {
+                    editDrag = EditDrag(original: interval, origin: instant(anchor.y + gesture.startLocation.y),
+                                        edge: edge, finger: gesture.location.y)
+                    edit.exactTimes = false
+                    edit.dragging = true
+                }
+                updateEditDrag(gesture.location.y)
+            }
+            .onEnded { _ in finishEditDrag() }
+    }
+
+    private func updateEditDrag(_ finger: CGFloat) {
+        guard var current = editDrag, let edit else { return }
+        let originalDay = axis.clock.dayInterval(containing: current.original.start)
+        let sameDayPlan = !edit.actual && current.original.end <= originalDay.end
+        let windowStart = sameDayPlan ? originalDay.start : first
+        let windowEnd = sameDayPlan ? originalDay.end : edit.actual ? min(now, last) : last
+        guard windowStart < windowEnd else { return }
+        let occupied = items.filter { $0.actual == edit.actual && $0.id != edit.item?.id }.map(\.interval)
+        let delta = instant(anchor.y + finger).timeIntervalSince(current.origin)
+        let interval = DayPlanning.dragInterval(current.original, edge: current.edge, seconds: delta,
+                                                 in: DateInterval(start: windowStart, end: windowEnd),
+                                                 occupied: occupied)
+        edit.start = interval.start
+        edit.end = interval.end
+        current.finger = finger
+        current.direction = finger < 35 ? -1 : finger > editVisibleHeight - 35 ? 1 : 0
+        editDrag = current
+    }
+
+    private func finishEditDrag() {
+        editDrag = nil
+        edit?.dragging = false
+        revealEdit()
+    }
+
+    private var editVisibleHeight: CGFloat {
+        max(100, anchor.height - (edit?.dockHeight ?? 0))
+    }
+
+    private func revealEdit() {
+        guard anchor.height > 0, let interval = edit?.interval else { return }
+        if interval.start >= last || interval.end <= first {
+            visit(interval.start)
+            return
+        }
+        let top = y(interval.start)
+        let bottom = y(interval.end)
+        if top < anchor.y + 20 || bottom > anchor.y + editVisibleHeight - 20 {
+            let padding = max(20, (editVisibleHeight - (bottom - top)) / 2)
+            scroll.scrollTo(y: max(0, top - padding))
         }
     }
 
@@ -550,7 +680,7 @@ struct DaySchedule: View {
                 if case .second(true, _) = sequence { state = true }
             }
             .onChanged { sequence in
-                guard !item.running, !item.imported, !model.saving, pinch == nil,
+                guard edit == nil, !item.running, !item.imported, !model.saving, pinch == nil,
                       case .second(true, let finger?) = sequence else { return }
                 if drag == nil {
                     let origin = instant(anchor.y + finger.startLocation.y)
@@ -582,10 +712,11 @@ struct DaySchedule: View {
     }
 
     private func autoScroll() async {
-        while let current = drag, current.direction != 0, !Task.isCancelled {
-            let next = max(0, min(anchor.y + CGFloat(current.direction) * 7, y(last) - anchor.height))
+        while let direction = editDrag?.direction ?? drag?.direction, direction != 0, !Task.isCancelled {
+            let next = max(0, min(anchor.y + CGFloat(direction) * 7, y(last) - anchor.height))
             scroll.scrollTo(y: next)
-            updateDrag(current.finger)
+            if let editDrag { updateEditDrag(editDrag.finger) }
+            else if let drag { updateDrag(drag.finger) }
             do { try await Task.sleep(for: .milliseconds(32)) } catch { return }
         }
     }

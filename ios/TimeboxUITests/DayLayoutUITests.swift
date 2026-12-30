@@ -1,6 +1,57 @@
 import XCTest
 
 final class DayLayoutUITests: XCTestCase {
+    @MainActor func testTimelineTimeEditorRoundTripsInBothLanes() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_FIXTURE"] == "1")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["TIMEBOX_DEV_PORT"] = ProcessInfo.processInfo.environment["TIMEBOX_DEV_PORT"] ?? "18290"
+        app.launchEnvironment["TIMEBOX_TEST_RUN"] = UUID().uuidString
+        app.launchArguments = ["-account-ui-tests"]
+        app.launch()
+
+        let signIn = app.buttons["signin.new"]
+        XCTAssertTrue(signIn.waitForExistence(timeout: 8))
+        if !signIn.isHittable { app.swipeUp() }
+        signIn.tap()
+        let timeline = app.scrollViews["day.timeline"]
+        XCTAssertTrue(timeline.waitForExistence(timeout: 10))
+        let left = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
+        let right = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.3))
+        left.press(forDuration: 0.05, thenDragTo: right)
+
+        for (x, prefix, nameID) in [(0.35, "day", "day.name"), (0.75, "tracking", "tracking.name")] {
+            timeline.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.4)).tap()
+            let range = app.buttons["day.exactTimes"]
+            XCTAssertTrue(range.waitForExistence(timeout: 5))
+            let original = range.label
+            range.tap()
+            XCTAssertTrue(app.buttons[prefix + ".start"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons[prefix + ".end"].exists)
+            range.tap()
+
+            let name = app.textFields[nameID]
+            XCTAssertTrue(name.isHittable)
+            name.tap()
+            name.typeText("Timeline draft\n")
+            app.buttons["day.blockDetails"].tap()
+            let editTime = app.buttons["day.editTimeOnTimeline"]
+            XCTAssertTrue(editTime.waitForExistence(timeout: 5))
+            let timeInputs = app.buttons.matching(NSPredicate(format: "label != %@", "Start tracking"))
+            XCTAssertFalse(timeInputs[prefix + ".start"].exists)
+            XCTAssertFalse(app.buttons[prefix + ".end"].exists)
+            editTime.tap()
+            XCTAssertTrue(range.waitForExistence(timeout: 5))
+            XCTAssertEqual(range.label, original)
+            XCTAssertEqual(app.textFields[nameID].value as? String, "Timeline draft")
+            app.buttons["Cancel"].tap()
+            let discard = app.buttons["Discard changes"]
+            XCTAssertTrue(discard.waitForExistence(timeout: 5))
+            discard.tap()
+            XCTAssertTrue(range.waitForNonExistence(timeout: 5))
+        }
+    }
+
     @MainActor func testPlacementEndUsesTimeboxTimePicker() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_FIXTURE"] == "1")
         continueAfterFailure = false

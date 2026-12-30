@@ -76,7 +76,7 @@ import java.time.format.DateTimeFormatter
  * @param onChangeTimes records the time fields' values; dragging on the timeline saves on its own.
  */
 @Composable
-fun BlockSheet(
+internal fun BlockSheet(
     state: DayUiState,
     onDismiss: () -> Unit,
     onChooseType: (TaskType) -> Unit,
@@ -97,9 +97,17 @@ fun BlockSheet(
     onSave: () -> Unit = {},
     onOpenGoogleSettings: () -> Unit = {},
     onGoogleMoveChanged: (String?) -> Unit = {},
+    actualEdit: ActualBlockEdit? = null,
+    onOpenTimeline: (() -> Unit)? = null,
+    onOpenDetails: (() -> Unit)? = null,
+    timelinePreview: ColumnSpan? = null,
 ) {
     if (state.sheetLane == Lane.Actual) {
-        ActivityActualEditor(state, onDismiss, onOpenLinkedTask = onOpenLinkedTask, onOpenPlanned = onOpenActual)
+        ActivityActualEditor(
+            state, onDismiss, onOpenLinkedTask = onOpenLinkedTask, onOpenPlanned = onOpenActual,
+            draft = actualEdit, onOpenTimeline = onOpenTimeline, onOpenDetails = onOpenDetails,
+            timelinePreview = timelinePreview,
+        )
         return
     }
     val colors = TimeboxTheme.colors
@@ -109,20 +117,44 @@ fun BlockSheet(
         ?.takeIf { it.explanation != null }
     val range = label?.range ?: "${hhmm(state.sheetStart)} – ${hhmm(state.sheetEnd)}"
     val timesError = plannedTimesError(block, state.sheetDay, state.sheetStart, state.sheetEnd)
+    val zone = ZoneId.of(state.sheetDay?.timezone ?: "UTC")
+    val changed = if (isDraft) state.startInput != null || state.endInput != null ||
+        state.nameInput.isNotEmpty() || state.noteInput.isNotEmpty() ||
+        state.draft?.taskTypeId != null || state.draft?.pendingTypePath != null
+    else state.plannedSheetChanged
+    val base = columnMinute(state.sheetDate, 0)
+    val span = ColumnSpan(base + state.sheetStart, base + state.sheetEnd)
+    val readout = timelineReadout(span, state.sheetDate, label)
+    val exactFields: @Composable () -> Unit = {
+        PlannedTimeFields(state.sheetStart, state.sheetEnd, label, state.sheetDate, zone, !state.saving, onChangeTimes)
+    }
+    if (onOpenDetails != null) {
+        val linkedId = block?.taskId ?: state.draft?.taskId
+        val linked = block?.task?.title ?: linkedId?.let { id -> state.readyTasks.find { it.id == id }?.title ?: "Task" }
+        TimelineEditPanel(
+            Lane.Planned, state.nameInput.takeIf { linked == null }, onNameChange,
+            readout = timelinePreview?.let { span ->
+                val label = state.sheetDay?.let { plannedLabel(it, block, span.start - base, span.end - base) }
+                timelineReadout(span, state.sheetDate, label)
+            } ?: readout,
+            dragging = timelinePreview != null, saving = state.saving,
+            canSave = timesError == null && (isDraft || changed), changed = changed,
+            onCancel = onDismiss, onSave = if (isDraft) onCreateDraft else onSave, onDetails = onOpenDetails,
+            problem = timesError, exactFields = exactFields, linkedTask = linked,
+        )
+        return
+    }
     var deleting by remember(state.selected) { mutableStateOf(false) }
 
     TimeboxSheet(
         lane = Lane.Planned,
         kicker = sheetKicker(if (isDraft) "Planned block · New" else "Planned block", state.sheetDate, state.date),
-        title = if (isDraft) null else range,
+        title = range.takeIf { !isDraft && onOpenTimeline == null },
         compactHeader = block?.googleCalendar != null,
-        meta = elapsedDuration((label?.minutes ?: (state.sheetEnd - state.sheetStart)).toLong().coerceAtLeast(0)),
+        meta = if (onOpenTimeline == null) elapsedDuration((label?.minutes ?: (state.sheetEnd - state.sheetStart)).toLong().coerceAtLeast(0)) else null,
         onDismiss = onDismiss,
         busy = state.saving,
-        confirmDiscard = if (isDraft) state.startInput != null || state.endInput != null ||
-            state.nameInput.isNotEmpty() || state.noteInput.isNotEmpty() ||
-            state.draft?.taskTypeId != null || state.draft?.pendingTypePath != null
-        else state.plannedSheetChanged,
+        confirmDiscard = changed,
         secondary = when {
             isDraft || block == null -> SheetSecondary.None
             block.googleCalendar?.frozen == false -> SheetSecondary.Action("Exclude from Day", { deleting = true })
@@ -142,11 +174,8 @@ fun BlockSheet(
         }
         label?.explanation?.let { SheetHelp(it) }
         if (block?.googleCalendar == null) {
-            PlannedTimeFields(
-                state.sheetStart, state.sheetEnd, label, state.sheetDate,
-                ZoneId.of(state.sheetDay?.timezone ?: "UTC"), enabled = !state.saving,
-                onChange = onChangeTimes,
-            )
+            if (onOpenTimeline != null) TimelineEditTimeButton(readout, !state.saving, onOpenTimeline)
+            else exactFields()
         }
         timesError?.let { SheetHelp(it, color = colors.error) }
         if (block != null) {

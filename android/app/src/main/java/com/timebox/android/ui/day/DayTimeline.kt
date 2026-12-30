@@ -138,7 +138,7 @@ fun DayTimeline(
     day: Day,
     selectedBlockId: Int?,
     draft: Draft?,
-    onTapSlot: (Lane, Int) -> Unit,
+    onTapSlot: (Lane, Float) -> Unit,
     onSelectBlock: (Int) -> Unit,
     /** Saved blocks' moves and resizes; null leaves their times fixed. */
     onBlockDrag: ((BlockDragEvent) -> Unit)? = null,
@@ -162,6 +162,7 @@ fun DayTimeline(
     onReturnPlanningDraft: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
     apps: (@Composable (Modifier) -> Unit)? = null,
+    editingLane: Lane? = null,
 ) {
     val colors = TimeboxTheme.colors
     val slotHeight = timelineSlotHeight()
@@ -191,6 +192,7 @@ fun DayTimeline(
                 draft = draft,
                 onBlockDrag = onBlockDrag,
                 heldBlockId = heldBlockId,
+                editing = editingLane == Lane.Planned,
                 onTapSlot = onTapSlot,
                 onSelectBlock = onSelectBlock,
                 planningPreview = planningPreview,
@@ -220,6 +222,7 @@ fun DayTimeline(
                     draft = draft,
                     onBlockDrag = onBlockDrag,
                     heldBlockId = heldBlockId,
+                    editing = editingLane == Lane.Actual,
                     onTapSlot = onTapSlot,
                     onSelectBlock = onSelectBlock,
                     modifier = Modifier.weight(1f).fillMaxSize(),
@@ -357,7 +360,8 @@ private fun LaneColumn(
     draft: Draft?,
     onBlockDrag: ((BlockDragEvent) -> Unit)?,
     heldBlockId: Int?,
-    onTapSlot: (Lane, Int) -> Unit,
+    editing: Boolean,
+    onTapSlot: (Lane, Float) -> Unit,
     onSelectBlock: (Int) -> Unit,
     planningPreview: PlanningDropPreview? = null,
     placementSelected: Boolean = false,
@@ -379,6 +383,7 @@ private fun LaneColumn(
     val borderColor = if (lane == Lane.Planned) colors.plannedBorder else colors.actualBorder
     val density = LocalDensity.current
     val slotPx = with(density) { slotHeight.toPx() }
+    val currentTapSlot by rememberUpdatedState(onTapSlot)
 
     // In the scrolling column, midnight owns the only horizontal rule between dates.
     val frame = if (continuous) {
@@ -408,8 +413,7 @@ private fun LaneColumn(
             .pointerInput(day.visibleStart, day.visibleEnd, lane, slotHeight) {
                 detectTapGestures { offset ->
                     val rawMinute = day.visibleStart + offset.y / slotPx * SLOT_MINUTES
-                    val minute = initialBlockStart(rawMinute, day.visibleStart, day.visibleEnd)
-                    onTapSlot(lane, minute)
+                    currentTapSlot(lane, rawMinute)
                 }
             },
     ) {
@@ -429,7 +433,7 @@ private fun LaneColumn(
         }
 
         val nowMinute = rememberNowMinute(day)
-        day.lane(lane).forEach { block ->
+        day.lane(lane).filterNot { editing && it.id == selectedBlockId }.forEach { block ->
             val running = isLiveActualBlock(block, day)
             val end = if (running) displayedBlockEndMinute(block, day, nowMinute) else block.endMinute
             val clockLabel = remember(day, block) {
@@ -511,11 +515,8 @@ private fun LaneColumn(
             Box(Modifier.matchParentSize().testTag("planned-placement-target")
                 .pointerInput(day.visibleStart, day.visibleEnd, onTapSlot) {
                     detectTapGestures { offset ->
-                        val minute = initialBlockStart(
-                            day.visibleStart + offset.y / slotPx * SLOT_MINUTES,
-                            day.visibleStart, day.visibleEnd,
-                        )
-                        onTapSlot(Lane.Planned, minute)
+                        val minute = day.visibleStart + offset.y / slotPx * SLOT_MINUTES
+                        currentTapSlot(Lane.Planned, minute)
                     }
                 })
         }

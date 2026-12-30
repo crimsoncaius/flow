@@ -419,38 +419,64 @@ extension View {
 
 struct DayEditor: View {
     let model: DayModel
-    let item: DayItem?
-    private let initialInterval: DateInterval
+    @State private var edit: DayBlockEdit
+    private var item: DayItem? { edit.item }
+    private var initialInterval: DateInterval { edit.original }
     let onTrack: (@escaping () -> Void) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPlannerDay) private var openDay
-    @State private var start: Date
-    @State private var end: Date
-    @State private var task: JSON?
-    @State private var taskChanged = false
-    @State private var typeID: Int?
-    @State private var explicitType = false
-    @State private var pendingPath: String?
-    @State private var name: String
-    @State private var note: String
+    private var start: Date {
+        get { edit.start }
+        nonmutating set { edit.start = newValue }
+    }
+    private var end: Date {
+        get { edit.end }
+        nonmutating set { edit.end = newValue }
+    }
+    private var task: JSON? {
+        get { edit.task }
+        nonmutating set { edit.task = newValue }
+    }
+    private var taskChanged: Bool {
+        get { edit.taskTouched }
+        nonmutating set { edit.taskTouched = newValue }
+    }
+    private var typeID: Int? {
+        get { edit.typeID }
+        nonmutating set { edit.typeID = newValue }
+    }
+    private var explicitType: Bool {
+        get { edit.typeTouched }
+        nonmutating set { edit.typeTouched = newValue }
+    }
+    private var pendingPath: String? {
+        get { edit.typePath }
+        nonmutating set { edit.typePath = newValue }
+    }
+    private var name: String {
+        get { edit.name }
+        nonmutating set { edit.name = newValue }
+    }
+    private var note: String {
+        get { edit.note }
+        nonmutating set { edit.note = newValue }
+    }
     @State private var choosingTask = false
     @State private var confirmDelete = false
     @State private var confirmDiscard = false
     @State private var completing: JSON?
-    @State private var problem: String?
+    private var problem: String? {
+        get { edit.problem }
+        nonmutating set { edit.problem = newValue }
+    }
 
-    init(model: DayModel, item: DayItem?, interval: DateInterval, onTrack: @escaping (@escaping () -> Void) -> Void) {
+    init(model: DayModel, item: DayItem?, interval: DateInterval,
+         edit: DayBlockEdit? = nil, onTrack: @escaping (@escaping () -> Void) -> Void) {
         self.model = model
-        self.item = item
-        initialInterval = interval
-        self.onTrack = onTrack
-        _start = State(initialValue: interval.start)
-        _end = State(initialValue: interval.end)
         let row = item?.record ?? .null
-        _task = State(initialValue: row["task"].isNull ? nil : row["task"])
-        _typeID = State(initialValue: row["task_type_id"].int)
-        _name = State(initialValue: row["name"].string ?? "")
-        _note = State(initialValue: row["note"].string ?? "")
+        _edit = State(initialValue: edit ?? DayBlockEdit(item: item, interval: interval, actual: false,
+                                                       task: row["task"].isNull ? nil : row["task"]))
+        self.onTrack = onTrack
     }
 
     private var axis: DayAxis { model.axis }
@@ -471,6 +497,25 @@ struct DayEditor: View {
     }
 
     var body: some View {
+        Group {
+            if edit.mode == .timeline {
+                DayTimeDock(edit: edit, axis: axis, saveID: "day.saveBlock",
+                            enabled: changed && end > start,
+                            cancel: { if edited { confirmDiscard = true } else { dismiss() } },
+                            save: { Task { await save() } })
+            } else {
+                detailsBody
+            }
+        }
+        .disabled(model.saving)
+        .blockDismissal(edited: edited, busy: model.saving, discard: $confirmDiscard) { dismiss() }
+        .alert("Discard your changes?", isPresented: $confirmDiscard) {
+            Button("Discard changes") { dismiss() }
+            Button("Keep editing", role: .cancel) {}
+        }
+    }
+
+    private var detailsBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let problem { Text(problem).foregroundStyle(Color.nowLine) }
@@ -494,7 +539,7 @@ struct DayEditor: View {
                     if let item, !taskChanged, let linked = model.linkedTask(item) {
                         linkedTask(linked, item: item)
                     }
-                    BlockTextField("Note", text: $note, lines: 3, id: "day.note")
+                    BlockTextField("Note", text: $edit.note, lines: 3, id: "day.note")
                 }
                 if let item, !draft || model.drafts.contains(where: { $0.id == item.id }) {
                     if imported {
@@ -521,12 +566,6 @@ struct DayEditor: View {
                                delete: item != nil && !draft ? { confirmDelete = true } : nil,
                                excludeMeeting: excludeMeeting,
                                save: { Task { await save() } })
-        }
-        .disabled(model.saving)
-        .blockDismissal(edited: edited, busy: model.saving, discard: $confirmDiscard) { dismiss() }
-        .alert("Discard your changes?", isPresented: $confirmDiscard) {
-            Button("Discard changes") { dismiss() }
-            Button("Keep editing", role: .cancel) {}
         }
         .navigationDestination(isPresented: $choosingTask) {
             DayTaskList(model: model, date: start, allowClear: true) { chosen in
@@ -565,24 +604,22 @@ struct DayEditor: View {
     }
 
     @ViewBuilder private var timeSection: some View {
-        if item == nil {
-            HStack {
-                Text("PLANNED BLOCK · NEW").tracking(1.6)
-                    .font(.timeboxBody(11.5, weight: .semibold)).foregroundStyle(Color.planned)
-                Spacer()
-                if end > start {
-                    Text(BlockTimeSummary.duration(end.timeIntervalSince(start)))
-                        .font(.timeboxBody(13.5)).foregroundStyle(Color.muted)
+        if edit.mode == .details {
+            DayTimelineTimeButton(edit: edit) {
+                if edit.interval == nil {
+                    Text("Edit time on timeline")
+                } else {
+                    timeSummary
                 }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("day.intervalSummary")
-        } else if end > start {
-            BlockTimeSummary(axis: axis, interval: DateInterval(start: start, end: end), actual: false)
+        } else {
+            timeSummary
         }
         let showDates = axis.day(start) != axis.day(end) || axis.day(start) != axis.day(initialInterval.start)
             || axis.day(start) != axis.day(axis.clock.now)
-        if !imported { BlockTimeRow(start: $start, end: $end, axis: axis, prefix: "day", showDates: showDates) }
+        if !imported && edit.mode == .editor {
+            BlockTimeRow(start: $edit.start, end: $edit.end, axis: axis, prefix: "day", showDates: showDates)
+        }
         if end > start {
             let interval = DateInterval(start: start, end: end)
             if let change = axis.change(interval) { Text("\(change). The duration is elapsed time.") }
@@ -592,6 +629,24 @@ struct DayEditor: View {
                     || end > axis.shift(start, by: 1) {
             Text("This change needs a connection. An overnight block is saved as one interval.")
         } else if draft { Text("Save the Plan to schedule all placements together.") }
+    }
+
+    @ViewBuilder private var timeSummary: some View {
+        if let interval = edit.interval, item != nil || edit.mode == .details {
+            BlockTimeSummary(axis: axis, interval: interval, actual: false)
+        } else if item == nil {
+            HStack {
+                Text("PLANNED BLOCK · NEW").tracking(1.6)
+                    .font(.timeboxBody(11.5, weight: .semibold)).foregroundStyle(Color.planned)
+                Spacer()
+                if let interval = edit.interval {
+                    Text(BlockTimeSummary.duration(interval.duration))
+                        .font(.timeboxBody(13.5)).foregroundStyle(Color.muted)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("day.intervalSummary")
+        }
     }
 
     private func linkedTask(_ linked: JSON, item: DayItem) -> some View {
@@ -636,7 +691,7 @@ struct DayEditor: View {
     }
 
     @ViewBuilder private var details: some View {
-        if !imported && task == nil { BlockTextField("Name", text: $name, id: "day.blockName") }
+        if !imported && task == nil { BlockTextField("Name", text: $edit.name, id: "day.blockName") }
         if let task {
             // The sheet can stay open during a Task edit. Read the refreshed block
             // so a future plan updates while a started plan keeps its snapshot.
@@ -652,7 +707,7 @@ struct DayEditor: View {
             TaskTypeField(planner: model.planner, selection: Binding(
                 get: { typeID }, set: { typeID = $0; explicitType = true }
             ), suggestionFor: name, automatic: item == nil && !explicitType,
-                          draftPath: item == nil ? $pendingPath : nil,
+                          draftPath: item == nil ? $edit.typePath : nil,
                           savedPath: typeID == nil && !explicitType ? item?.record["task_type"]["name"].string : nil)
                 .blockChoice()
         }

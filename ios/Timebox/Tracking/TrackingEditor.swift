@@ -47,15 +47,43 @@ struct TrackingEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.workoutStore) private var workouts
     @Environment(\.openWorkout) private var openWorkout
-    @State private var start: Date
-    @State private var end: Date
-    @State private var name: String
-    @State private var note: String
-    @State private var typeID: Int?
-    @State private var pendingPath: String?
-    @State private var typeTouched = false
-    @State private var task: JSON?
-    @State private var choseTask = false
+    @State private var edit: DayBlockEdit
+    private var start: Date {
+        get { edit.start }
+        nonmutating set { edit.start = newValue }
+    }
+    private var end: Date {
+        get { edit.end }
+        nonmutating set { edit.end = newValue }
+    }
+    private var name: String {
+        get { edit.name }
+        nonmutating set { edit.name = newValue }
+    }
+    private var note: String {
+        get { edit.note }
+        nonmutating set { edit.note = newValue }
+    }
+    private var typeID: Int? {
+        get { edit.typeID }
+        nonmutating set { edit.typeID = newValue }
+    }
+    private var pendingPath: String? {
+        get { edit.typePath }
+        nonmutating set { edit.typePath = newValue }
+    }
+    private var typeTouched: Bool {
+        get { edit.typeTouched }
+        nonmutating set { edit.typeTouched = newValue }
+    }
+    private var task: JSON? {
+        get { edit.task }
+        nonmutating set { edit.task = newValue }
+    }
+    private var choseTask: Bool {
+        get { edit.taskTouched }
+        nonmutating set { edit.taskTouched = newValue }
+    }
     @State private var earlier = false
     @State private var startExpanded = false
     @State private var customDuration = false
@@ -67,10 +95,13 @@ struct TrackingEditor: View {
     @State private var replacing = false
     @State private var planConfirmation: TrackingPlan?
     @State private var saving = false
-    @State private var problem: String?
+    private var problem: String? {
+        get { edit.problem }
+        nonmutating set { edit.problem = newValue }
+    }
     @State private var choosingTask = false
 
-    init(store: TrackingStore, planner: PlannerStore, panel: TrackingPanel) {
+    init(store: TrackingStore, planner: PlannerStore, panel: TrackingPanel, edit: DayBlockEdit? = nil) {
         self.store = store
         self.planner = planner
         _planSnapshot = State(initialValue: store.snapshot)
@@ -113,24 +144,19 @@ struct TrackingEditor: View {
            range.start <= start, start < range.end {
             plannedStart = range
         } else { plannedStart = nil }
-        let linked = task ?? planner.tasks.first { $0.id == selected?["task_id"].int }
-        var captured = linked
-        if captured == nil, let id = selected?["task_id"].int {
-            captured = ["id": .int(id), "title": selected?["task"]["title"] ?? .null]
-            if captured?["title"].isNull == true { captured?["title"] = selected?["task_title"] ?? .null }
-        }
-        _task = State(initialValue: captured)
+        let captured = task ?? Self.capturedTask(from: selected, planner: planner)
         initialStart = start
         initialEnd = end
-        _start = State(initialValue: start)
-        _end = State(initialValue: end)
-        _name = State(initialValue: selected?["name"].string ?? "")
-        _note = State(initialValue: selected?["note"].string ?? "")
-        let pendingPath = selected?["task_type_path"].string
-        _pendingPath = State(initialValue: pendingPath)
-        let fallbackType = action == .edit ? nil : captured?["task_type_id"].int
-        _typeID = State(initialValue: pendingPath == nil ? selected?["task_type_id"].int ?? fallbackType : nil)
+        _edit = State(initialValue: edit ?? DayBlockEdit(
+            interval: DateInterval(start: start, end: max(start, end)), actual: true,
+            row: selected, task: captured, typeID: action == .edit ? nil : captured?["task_type_id"].int))
         _planning = State(initialValue: isPlanOnly)
+    }
+
+    static func capturedTask(from row: JSON?, planner: PlannerStore) -> JSON? {
+        guard let id = row?["task_id"].int else { return nil }
+        if let linked = planner.tasks.first(where: { $0.id == id }) { return linked }
+        return ["id": .int(id), "title": row?["task"]["title"].string.map(JSON.string) ?? row?["task_title"] ?? .null]
     }
 
     private var title: String {
@@ -251,7 +277,7 @@ struct TrackingEditor: View {
     }
 
     private var allowsCompactSheet: Bool {
-        guard !textSize.isAccessibilitySize else { return false }
+        guard edit.mode == .editor, !textSize.isAccessibilitySize else { return false }
         if transition { return action == .stop || planning || (action == .start && !startExpanded) }
         return action == .edit && !runningEdit && target?["task_id"].int == nil && target?["planned_block_id"].int == nil
     }
@@ -285,6 +311,25 @@ struct TrackingEditor: View {
     }
 
     var body: some View {
+        Group {
+            if edit.mode == .timeline {
+                DayTimeDock(edit: edit, axis: axis, saveID: "tracking.save",
+                            enabled: store.ready && end > start && (action != .edit || changedRecording),
+                            cancel: { if unsavedBlock { discard = true } else { dismiss() } },
+                            save: { save() })
+            } else {
+                detailsBody
+            }
+        }
+        .disabled(saving)
+        .blockDismissal(edited: unsavedBlock, busy: saving, discard: $discard) { dismiss() }
+        .confirmationDialog("Discard unsaved changes?", isPresented: $discard, titleVisibility: .visible) {
+            Button("Discard changes") { dismiss() }
+            Button("Keep editing", role: .cancel) {}
+        }
+    }
+
+    private var detailsBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if (action == .start || action == .switch) && plannedStart == nil {
@@ -306,14 +351,16 @@ struct TrackingEditor: View {
                     AppActivityEvidence(interval: DateInterval(start: start, end: end), axis: axis)
                 }
                 if closedBlock {
-                    BlockTimeRow(start: $start, end: $end, axis: axis, prefix: "tracking", lane: .actual)
+                    if edit.mode == .editor {
+                        BlockTimeRow(start: $edit.start, end: $edit.end, axis: axis, prefix: "tracking", lane: .actual)
+                    }
                     if end <= start {
                         Text("End must be after start.").font(.timeboxBody(12)).foregroundStyle(Color.nowLine)
                     } else if let change = axis.change(DateInterval(start: start, end: end)) {
                         Text(change).font(.timeboxBody(12)).foregroundStyle(Color.muted)
                     }
                 } else if runningEdit {
-                    BlockTimeField(title: "Start", date: $start, axis: axis, id: "tracking.startTime", lane: .actual)
+                    BlockTimeField(title: "Start", date: $edit.start, axis: axis, id: "tracking.startTime", lane: .actual)
                 }
                 if action == .edit, let target { planLink(target) }
                 if transition { transitionForm }
@@ -354,7 +401,9 @@ struct TrackingEditor: View {
         .background(Color.field)
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
-        .presentationDetents(allowsCompactSheet ? [fittedHeight, .large] : [.large], selection: sheetHeight)
+        .modifier(TrackingEditorDetents(active: edit.mode == .editor,
+                                       detents: allowsCompactSheet ? [fittedHeight, .large] : [.large],
+                                       selection: sheetHeight))
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             expanded = true
         }
@@ -366,12 +415,6 @@ struct TrackingEditor: View {
                 previewTime = store.now
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
-        }
-        .disabled(saving)
-        .blockDismissal(edited: unsavedBlock, busy: saving, discard: $discard) { dismiss() }
-        .confirmationDialog("Discard unsaved changes?", isPresented: $discard, titleVisibility: .visible) {
-            Button("Discard changes") { dismiss() }
-            Button("Keep editing", role: .cancel) {}
         }
         .navigationDestination(isPresented: $choosingTask) {
             TrackingTaskList(planner: planner, historicalEnd: action == .add ? end : nil) { item in
@@ -408,7 +451,15 @@ struct TrackingEditor: View {
     }
 
     @ViewBuilder private var header: some View {
-        if action == .edit && !runningEdit && end > start {
+        if edit.mode == .details {
+            DayTimelineTimeButton(edit: edit) {
+                if let interval = edit.interval {
+                    BlockTimeSummary(axis: axis, interval: interval, actual: true)
+                } else {
+                    Text("Edit time on timeline")
+                }
+            }
+        } else if action == .edit && !runningEdit && end > start {
             BlockTimeSummary(axis: axis, interval: DateInterval(start: start, end: end), actual: true)
         } else {
             VStack(alignment: .leading, spacing: 4) {
@@ -503,7 +554,7 @@ struct TrackingEditor: View {
 
     @ViewBuilder private var details: some View {
         if closedBlock {
-            if linkedTask == nil { BlockTextField("Name", text: $name, id: "tracking.name") }
+            if linkedTask == nil { BlockTextField("Name", text: $edit.name, id: "tracking.name") }
             typeField.blockChoice()
         } else { activityFields }
         extras
@@ -529,7 +580,7 @@ struct TrackingEditor: View {
                     : AnyLayout(HStackLayout(spacing: 8))
                 layout {
                     Text("Name").fontWeight(.medium)
-                    TextField("Add a name", text: $name, prompt: Text("Add a name").foregroundColor(.muted))
+                    TextField("Add a name", text: $edit.name, prompt: Text("Add a name").foregroundColor(.muted))
                         .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
                         .frame(minHeight: 44).accessibilityLabel("Activity name")
                         .accessibilityIdentifier("tracking.name")
@@ -562,7 +613,7 @@ struct TrackingEditor: View {
 
     @ViewBuilder private var extras: some View {
         if !planning {
-            BlockTextField("Note", text: $note, lines: 2, id: "tracking.note")
+            BlockTextField("Note", text: $edit.note, lines: 2, id: "tracking.note")
         }
         if plannedStart == nil {
             recordingDetails
@@ -617,7 +668,7 @@ struct TrackingEditor: View {
             typeTouched = true
             typeID = value
             pendingPath = nil
-        }), suggestionFor: linkedLabel ?? name, automatic: automatic, draftPath: creating ? $pendingPath : nil)
+        }), suggestionFor: linkedLabel ?? name, automatic: automatic, draftPath: creating ? $edit.typePath : nil)
     }
 
     private var nextTitle: String {
@@ -839,6 +890,17 @@ struct TrackingEditor: View {
                              fields: selected, task: linkedTask)
             dismiss()
         } catch { problem = TrackingStore.message(error) }
+    }
+}
+
+private struct TrackingEditorDetents: ViewModifier {
+    let active: Bool
+    let detents: Set<PresentationDetent>
+    @Binding var selection: PresentationDetent
+
+    func body(content: Content) -> some View {
+        if active { content.presentationDetents(detents, selection: $selection) }
+        else { content }
     }
 }
 

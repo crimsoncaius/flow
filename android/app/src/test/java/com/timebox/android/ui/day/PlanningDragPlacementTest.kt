@@ -84,6 +84,46 @@ class PlanningDragPlacementTest {
         assertEquals(630, nearestPlanningDragStart(occupied, emptyList(), null, 599, 30))
     }
 
+    @Test
+    fun `tap inside a short gap proposes the whole gap in either lane`() {
+        for (lane in Lane.entries) {
+            val day = day(block(1, 840, 902).copy(lane = lane), block(2, 912, 1015).copy(lane = lane))
+                .let { it.copy(today = it.date.plusDays(1)) }
+            val draft = timelineTapDraft(day, lane, 905f)
+
+            assertEquals(Draft(day.date, lane, 902, 912), draft)
+        }
+    }
+
+    @Test
+    fun `a short Actual gap ends at now and cannot start in the future`() {
+        val day = day(block(1, 900, 905).copy(lane = Lane.Actual))
+            .copy(serverNowMinute = 910)
+
+        assertEquals(Draft(day.date, Lane.Actual, 905, 910), timelineTapDraft(day, Lane.Actual, 907f))
+        assertEquals(Draft(day.date, Lane.Actual, 870, 900), timelineTapDraft(day, Lane.Actual, 910f))
+        assertNull(timelineTapDraft(day.copy(today = day.date.minusDays(1)), Lane.Actual, 907f))
+    }
+
+    @Test
+    fun `ordinary and sub-five-minute gaps retain default 30-minute placement`() {
+        val open = day(block(1, 840, 900), block(2, 950, 1015))
+        val narrow = day(block(1, 840, 900), block(2, 904, 1015))
+
+        assertEquals(Draft(open.date, Lane.Planned, 900, 930), timelineTapDraft(open, Lane.Planned, 919f))
+        assertEquals(Draft(narrow.date, Lane.Planned, 810, 840), timelineTapDraft(narrow, Lane.Planned, 902f))
+    }
+
+    @Test
+    fun `short gaps round inward at precise neighboring edges`() {
+        val day = day(
+            block(1, 840, 900).copy(endPosition = 900.5),
+            block(2, 910, 1015).copy(startPosition = 910.5),
+        )
+
+        assertEquals(Draft(day.date, Lane.Planned, 901, 910), timelineTapDraft(day, Lane.Planned, 905f))
+    }
+
     private fun day(vararg blocks: TimeBlock) = Day(
         date = LocalDate.of(2026, 8, 20),
         blocks = blocks.toList(), timezone = "Asia/Singapore",

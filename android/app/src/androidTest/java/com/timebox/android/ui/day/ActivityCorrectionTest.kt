@@ -59,6 +59,46 @@ class ActivityCorrectionTest {
         assertEquals("2025-11-02T05:40:00Z", repository.state.value.snapshot!!.records.single().startAt)
         assertEquals(row.endAt, repository.state.value.snapshot!!.records.single().endAt)
     }
+    @Test fun actualTimelineSaveKeepsDetailsAndExactUntouchedEdge() {
+        val existing = row.copy(startAt = "2025-11-02T08:30:12Z", endAt = "2025-11-02T09:30:34Z")
+        val snapshot = ActivitySnapshotDto(
+            offlineReady = true, cursor = 1, serverAt = "2026-09-11T12:15:00Z",
+            reportingTimezone = "UTC", current = null, records = listOf(existing), taskTypes = listOf(type),
+        )
+        val repository = repository(snapshot)
+        val date = LocalDate.parse("2025-11-02")
+        compose.setContent {
+            val activity by repository.state.collectAsState()
+            val day = activity.snapshot!!.projectDay(date, null)
+            val state = DayUiState(date = date, pages = mapOf(date to DayPageState(day, false)), selected = BlockRef(date, 42))
+            val edit = rememberActualBlockEdit(state, activity)
+            var opened by remember { mutableStateOf(true) }
+            var onTimeline by remember { mutableStateOf(false) }
+            TimeboxTheme(darkTheme = false) {
+                if (opened) ActivityActualEditor(
+                    state, { opened = false }, repository, draft = edit,
+                    onOpenTimeline = if (!onTimeline) ({
+                        val from = edit.span()
+                        edit.changeSpan(from.copy(start = from.start + 5))
+                        onTimeline = true
+                    }) else null,
+                    onOpenDetails = if (onTimeline) ({ onTimeline = false }) else null,
+                )
+            }
+        }
+        compose.onNodeWithTag("actual-name-input").performScrollTo().performTextReplacement("Edited interval")
+        compose.onNodeWithTag("edit-time-on-timeline").performScrollTo().performClick()
+        compose.onNodeWithTag("timeline-edit-name").assertTextContains("Edited interval")
+        compose.onNodeWithText("08:35 – 09:30 · 55m").assertIsDisplayed()
+        assertFalse(repository.state.value.pending)
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5000) { repository.state.value.pending }
+        val saved = repository.state.value.snapshot!!.records.single()
+        assertEquals("Edited interval", saved.name)
+        assertEquals("2025-11-02T08:35:00Z", saved.startAt)
+        assertEquals(existing.endAt, saved.endAt)
+    }
+
     @Test fun lateStopPreviewCancelAndOfflineSaveUseDifferentActionAndEffectiveTimes() {
         val current = row.copy(startAt = "2026-09-11T10:00:00Z", endAt = null)
         val snapshot = ActivitySnapshotDto(offlineReady = true, cursor = 1, serverAt = "2026-09-11T12:15:00Z", reportingTimezone = "UTC", current = current, records = listOf(current), taskTypes = listOf(type))

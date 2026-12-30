@@ -1,6 +1,7 @@
 package com.timebox.android.ui.day
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -15,12 +16,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.semantics.SemanticsActions
 import com.timebox.android.data.Day
 import com.timebox.android.data.Lane
 import com.timebox.android.data.TimeBlock
 import com.timebox.android.ui.theme.TimeboxTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDate
@@ -349,7 +355,7 @@ class DayTimelineGestureTest {
         setDayContent(
             state = stateWithBlock(date, includeBlock = false),
             haptics = RecordingHaptics(),
-            onTapSlot = { lane, minute -> tapped = lane to minute },
+            onTapSlot = { lane, minute -> tapped = lane to initialBlockStart(minute, 0, 24 * 60) },
         )
 
         for ((tag, lane) in listOf("planned" to Lane.Planned, "actual" to Lane.Actual)) {
@@ -657,14 +663,88 @@ class DayTimelineGestureTest {
         }
     }
 
+    @Test
+    fun newPlannedBlockKeepsDraftWhileSwitchingModesAndMovingTime() {
+        val date = LocalDate.of(2026, 8, 20)
+        val initial = stateWithBlock(date, startMinute = 600, endMinute = 660, serverNowMinute = 540)
+        val edit = mutableStateOf(initial)
+        var saved: Triple<Int, Int, String>? = null
+        setDayContent(
+            initial, RecordingHaptics(), stateProvider = { edit.value },
+            onTapSlot = { lane, minute -> edit.value = edit.value.copy(draft = timelineTapDraft(initial.day!!, lane, minute)) },
+            onNameChange = { edit.value = edit.value.copy(nameInput = it) },
+            onTimesChange = { a, b -> edit.value = edit.value.copy(startInput = a, endInput = b) },
+            onCreateDraft = {
+                saved = Triple(edit.value.sheetStart, edit.value.sheetEnd, edit.value.nameInput)
+                edit.value = initial
+            },
+        )
+        val now = compose.onNodeWithTag("day-now-line").fetchSemanticsNode().boundsInRoot.top
+        val planned = compose.onNodeWithTag("day-lane-planned").fetchSemanticsNode().boundsInRoot
+        compose.onRoot().performTouchInput { click(Offset(planned.center.x, now + 6f)) }
+        compose.onNodeWithTag("timeline-edit-panel").assertIsDisplayed()
+        compose.onNodeWithTag("timeline-edit-name").performTextInput("Write outline")
+        compose.onNodeWithText("Details").performClick()
+        compose.onNodeWithTag("block-name-input").assertTextContains("Write outline")
+        compose.onNodeWithTag("edit-time-on-timeline").performClick()
+        compose.onNodeWithTag("timeline-edit-name").assertTextContains("Write outline")
+        compose.onNodeWithTag("timeline-edit-block").performTouchInput {
+            swipe(center, center + Offset(0f, height / 2f), durationMillis = 250)
+        }
+        compose.onNodeWithTag("timeline-edit-exact").performClick()
+        compose.onNodeWithContentDescription("Start time").assertExists()
+        compose.onNodeWithContentDescription("End time").assertExists()
+        assertNull(saved)
+        compose.onNodeWithText("Save").performClick()
+        compose.runOnIdle { assertEquals(Triple(555, 585, "Write outline"), saved) }
+    }
+
+    @Test
+    fun existingPlanOpensDetailsAndIgnoresOtherBlocksWhileEditingTime() {
+        val date = LocalDate.of(2026, 8, 20)
+        val initial = stateWithBlock(date, startMinute = 540, endMinute = 570, serverNowMinute = 540)
+        val page = initial.currentPage
+        val first = initial.day!!.blocks.single()
+        val state = mutableStateOf(initial.copy(pages = mapOf(date to page.copy(day = initial.day!!.copy(
+            blocks = listOf(first, first.copy(id = 8, startMinute = 600, endMinute = 630)),
+        )))))
+        var selection = 0
+        var backgroundTaps = 0
+        setDayContent(
+            initial, RecordingHaptics(), stateProvider = { state.value },
+            onSelectBlock = { id ->
+                selection = id
+                state.value = state.value.copy(selected = BlockRef(date, id))
+            },
+            onTapSlot = { _, _ -> backgroundTaps++ },
+            onTimesChange = { a, b -> state.value = state.value.copy(startInput = a, endInput = b) },
+        )
+        compose.onNodeWithTag("day-block-7").performTouchInput { click(center) }
+        compose.onNodeWithTag("edit-time-on-timeline").assertIsDisplayed().performClick()
+        val neighbor = compose.onNodeWithTag("day-block-8")
+        neighbor.performTouchInput { click(center) }
+        val y = neighbor.fetchSemanticsNode().boundsInRoot.center.y
+        val actual = compose.onNodeWithTag("day-lane-actual").fetchSemanticsNode().boundsInRoot
+        compose.onRoot().performTouchInput { click(Offset(actual.center.x, y)) }
+        compose.onNodeWithTag("timeline-edit-start").assertIsDisplayed()
+        compose.onNodeWithTag("timeline-edit-end").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(7, selection)
+            assertEquals(0, backgroundTaps)
+        }
+    }
+
     private fun setDayContent(
         state: DayUiState,
         haptics: RecordingHaptics,
         onShownDateChange: (LocalDate) -> Unit = {},
-        onTapSlot: (Lane, Int) -> Unit = { _, _ -> },
+        onTapSlot: (Lane, Float) -> Unit = { _, _ -> },
         onSelectBlock: (Int) -> Unit = {},
         onCommitMove: (Int, Int, Int) -> Unit = { _, _, _ -> },
         stateProvider: () -> DayUiState = { state },
+        onNameChange: (String) -> Unit = {},
+        onTimesChange: (Int, Int) -> Unit = { _, _ -> },
+        onCreateDraft: () -> Unit = {},
     ) {
         compose.setContent {
             TimeboxTheme(darkTheme = false) {
@@ -682,6 +762,8 @@ class DayTimelineGestureTest {
                         },
                         onDismissSheet = {}, onChooseType = {}, onTypeQueryChange = {},
                         onCreateType = {}, onNoteChange = {}, onDeleteSelected = {},
+                        onNameChange = onNameChange, onPlannedTimesInput = onTimesChange,
+                        onCreateDraft = onCreateDraft,
                         onConfirmSelectedTaskCompletion = {}, onReopenSelectedTask = {},
                         onOpenLinkedTask = {}, onSetPlanningMode = {}, onPlanTask = { _, _ -> },
                         onArmAccessibleTask = {}, onRetryReadyTasks = {},

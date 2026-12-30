@@ -48,3 +48,14 @@ Press **Ctrl+C** in the fixture terminal to discard the temporary database. For 
 5. On **Habits**, tap **Add habit** and check the full date. A December start should show a localized month name. **Repeat** expands the sheet. Cancel without changing anything. **Create habit** should stay disabled while the name is empty.
 6. On a Day with a current plan, **Start** begins tracking it. Open **Focus → Notes**, check whether the field is the Task Description or a Supporting Note, then cancel. **Exit Focus** should leave tracking active. In **Switch**, choose **Custom** and compare the preview with later plans. Cancel and choose **Stop**. Tap an earlier point in the timeline, verify the proposed interval and choose **Now** to reset it. Stop from just one device and check the other catches up.
 7. In a scripted Assistant session, use a time-range question. Find the next slot. Turn the Start wheel and check the draft moves with the same duration, then turn End and check the duration pill follows. Dismiss. No planner command should be queued. Repeat with Schedule, inspect the saved block, then use the server-provided Undo action. See [Q19](../../docs/ios/verification.md) for recovery checks.
+
+## Edit time on the Day timeline
+
+Use the same synthetic account on Android and iPhone. Choose a past hour with room in both lanes. Leave list view and Plan mode.
+
+1. Tap a ten-minute gap in Planned. Check that the draft fills the gap and both lanes remain visible. Cancel and repeat in a wider gap.
+2. Drag the top-left handle. Only the start should change. Drag the bottom-right handle and check that only the end changes. Drag the middle and check that the duration stays the same.
+3. Enter a name. Open **Details**, add a note, then tap the time range. Check that the name and interval survive. Tap the compact range and set an exact minute.
+4. Save. Reopen the block and check the name, note and times. Tap the range, move the draft and cancel. Discard the changes and check the original times after reopening.
+5. Repeat in Actual. Check the recording on the other device after sync. Verify that you cannot save a future Actual Block.
+6. Open a linked Planned Block and adjust its time. Check that the Task title and link survive. Confirm the editor still offers precise time controls with VoiceOver or TalkBack.

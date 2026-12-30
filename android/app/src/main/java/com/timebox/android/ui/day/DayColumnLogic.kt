@@ -154,17 +154,22 @@ internal fun DayUiState.loadedDays(): Map<LocalDate, Day> = pages.mapNotNull { (
  * unloaded one bounds it, so a drop never covers a date whose blocks are unknown. An Actual Block
  * also stays before now.
  */
-internal fun laneRoom(days: Map<LocalDate, Day>, date: LocalDate, block: TimeBlock): LaneRoom {
+internal fun laneRoom(days: Map<LocalDate, Day>, date: LocalDate, block: TimeBlock): LaneRoom =
+    laneRoom(days, date, block.lane, block.id)
+
+internal fun laneRoom(
+    days: Map<LocalDate, Day>, date: LocalDate, lane: Lane, blockId: Int?, sameDay: Boolean = false,
+): LaneRoom {
     val day = days.getValue(date)
-    val dates = listOfNotNull(date.minusDays(1).takeIf { it in days }, date, date.plusDays(1).takeIf { it in days })
+    val dates = if (sameDay) listOf(date) else listOfNotNull(date.minusDays(1).takeIf { it in days }, date, date.plusDays(1).takeIf { it in days })
     val end = columnMinute(dates.last(), DAY_END_MINUTES)
     val now = columnMinute(day.today, minOf(DAY_END_MINUTES, day.nowMinuteAt() ?: 0))
-    val bounds = ColumnSpan(columnMinute(dates.first(), 0), if (block.lane == Lane.Actual) minOf(end, now) else end)
+    val bounds = ColumnSpan(columnMinute(dates.first(), 0), if (lane == Lane.Actual) minOf(end, now) else end)
     val occupied = dates.flatMap { d ->
         val other = days.getValue(d)
-        other.lane(block.lane).filter { it.id != block.id }.map { realSpan(it, other) }
+        other.lane(lane).filter { it.id != blockId }.map { realSpan(it, other) }
     }.distinct()
-    return LaneRoom(bounds, occupied, if (block.lane == Lane.Planned) MIN_PLANNED_BLOCK_MINUTES else MIN_ACTUAL_BLOCK_MINUTES)
+    return LaneRoom(bounds, occupied, if (lane == Lane.Planned) MIN_PLANNED_BLOCK_MINUTES else MIN_ACTUAL_BLOCK_MINUTES)
 }
 
 /** Where a held block sits: [card] follows the finger, and [landing] is where a drop saves it, or null when nothing fits. */

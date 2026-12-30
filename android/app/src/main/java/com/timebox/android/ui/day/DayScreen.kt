@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -46,7 +48,7 @@ fun DayScreen(
     onDateSettled: (LocalDate) -> Unit,
     onReadingDateChange: (LocalDate) -> Unit = {},
     onRetry: (LocalDate) -> Unit,
-    onTapSlot: (LocalDate, Lane, Int) -> Unit,
+    onTapSlot: (LocalDate, Lane, Float) -> Unit,
     onSelectBlock: (BlockRef) -> Unit,
     onCommitMove: (BlockRef, ColumnSpan) -> Unit,
     onDismissSheet: () -> Unit,
@@ -90,14 +92,45 @@ fun DayScreen(
     // Show in Day previews the lane for just this visit, without changing Display settings.
     var previewApps by remember(state.date) { mutableStateOf(false) }
     val appsVisible = (visibility.appActivity || previewApps) && hasAppLaneAccess()
-    val appLane = if (appsVisible && !state.isPlanningMode) {
-        state.day?.let { rememberDayUsage(it) }
-    } else null
     val calendarVisible = visibility.calendar
     val trackingVisible = visibility.tracking
     var viewOpen by remember { mutableStateOf(false) }
     val activityRepository = com.timebox.android.ui.plannerActivityRepository()
     val activityState by activityRepository.state.collectAsState()
+    val actualEdit = if (state.sheetOpen && state.sheetLane == Lane.Actual) rememberActualBlockEdit(state, activityState) else null
+    val selected = state.selectedBlock
+    val overnightPlan = selected?.takeIf { it.lane == Lane.Planned }?.let { block ->
+        state.sheetDay?.let { day -> !realSpan(block, day).within(day.date) }
+    } == true
+    val canEditOnTimeline = state.sheetOpen && state.sheetDay != null && !state.isPlanningMode &&
+        state.draft?.fromAppActivity != true && selected?.googleCalendar == null && !overnightPlan &&
+        (state.sheetLane != Lane.Actual || selected == null || actualEdit?.record?.endAt != null)
+    var editorMode by remember(state.selected, state.draft?.date, state.draft?.lane, state.draft?.fromAppActivity) {
+        mutableStateOf(if (state.draft != null && state.draft.fromAppActivity.not()) DayEditorMode.Timeline else DayEditorMode.Details)
+    }
+    val timelineEditing = canEditOnTimeline && editorMode == DayEditorMode.Timeline
+    var timelinePreview by remember(timelineEditing) { mutableStateOf<ColumnSpan?>(null) }
+    val appLane = if (appsVisible && !state.isPlanningMode && !timelineEditing) {
+        state.day?.let { rememberDayUsage(it) }
+    } else null
+    val focusManager = LocalFocusManager.current
+    val timeEdit = if (timelineEditing) {
+        val base = columnMinute(state.sheetDate, 0)
+        TimelineBlockEdit(
+            date = state.sheetDate,
+            lane = state.sheetLane,
+            selectedId = selected?.id,
+            span = actualEdit?.span() ?: ColumnSpan(base + state.sheetStart, base + state.sheetEnd),
+            title = selected?.task?.title ?: (actualEdit?.name ?: state.nameInput).ifBlank {
+                if (state.sheetLane == Lane.Planned) "Planned" else "Actual"
+            },
+            enabled = !state.saving && actualEdit?.saving != true,
+            onChange = { span ->
+                if (actualEdit != null) actualEdit.changeSpan(span)
+                else onPlannedTimesInput(span.start - base, span.end - base)
+            },
+        )
+    } else null
     val trackingAttention = when {
         activityState.pending -> "Change not confirmed"
         !activityState.refreshing && activityState.error != null -> "Activity needs attention"
@@ -156,7 +189,7 @@ fun DayScreen(
     }
 
     CompositionLocalProvider(LocalTimelineZoom provides zoom, LocalBlockEmphasis provides emphasis) {
-        Column(Modifier.fillMaxSize().answerPageMotion().pointerInput(landing?.id, notified) {
+        Column(Modifier.fillMaxSize().then(if (timelineEditing) Modifier.statusBarsPadding() else Modifier).answerPageMotion().pointerInput(landing?.id, notified) {
             val id = landing?.id
             if (id == null && notified == null) return@pointerInput
             // The first touch anywhere in Day ends the landing mark; the touch still reaches Day.
@@ -171,38 +204,40 @@ fun DayScreen(
                 }
             }
         }) {
-            DayCalendarHeader(
-                showCalendar = calendarVisible,
-                viewAction = {
-                    com.timebox.android.ui.LocalDayPlanningAssistant.current?.invoke()
-                    androidx.compose.material3.IconButton(onClick = { viewOpen = true }) {
-                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Tune, contentDescription = "Display settings", tint = TimeboxTheme.colors.onVariant)
-                    }
-                },
-                hiddenTrackingAction = {
-                    if (!trackingVisible) androidx.compose.material3.TextButton(border = androidx.compose.foundation.BorderStroke(1.dp, TimeboxTheme.colors.actualBorder), modifier = Modifier.semantics { stateDescription = trackingAttention ?: if (activityState.snapshot?.current != null) "Recording" else "Tracking stopped" }, onClick = { setVisible(com.timebox.android.data.DayViewSection.Tracking, true) }) {
-                        androidx.compose.material3.Text((if (activityState.snapshot?.current != null) "● Tracking" else "Tracking") + (if (trackingAttention != null) " !" else ""), color = TimeboxTheme.colors.actual)
-                    }
-                },
-                selectedDate = state.date,
-                today = state.today,
-                isPlanningMode = state.isPlanningMode,
-                planningActionEnabled = state.planningActionEnabled,
-                onSetPlanningMode = { enabled ->
-                    if (enabled) onSetPlanningMode(true) else onCommitPlanningMode()
-                },
-                onSelectDate = onDateSettled,
-                onNavigateToday = onNavigateToday,
-            )
+            if (!timelineEditing) {
+                DayCalendarHeader(
+                    showCalendar = calendarVisible,
+                    viewAction = {
+                        com.timebox.android.ui.LocalDayPlanningAssistant.current?.invoke()
+                        androidx.compose.material3.IconButton(onClick = { viewOpen = true }) {
+                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Tune, contentDescription = "Display settings", tint = TimeboxTheme.colors.onVariant)
+                        }
+                    },
+                    hiddenTrackingAction = {
+                        if (!trackingVisible) androidx.compose.material3.TextButton(border = androidx.compose.foundation.BorderStroke(1.dp, TimeboxTheme.colors.actualBorder), modifier = Modifier.semantics { stateDescription = trackingAttention ?: if (activityState.snapshot?.current != null) "Recording" else "Tracking stopped" }, onClick = { setVisible(com.timebox.android.data.DayViewSection.Tracking, true) }) {
+                            androidx.compose.material3.Text((if (activityState.snapshot?.current != null) "● Tracking" else "Tracking") + (if (trackingAttention != null) " !" else ""), color = TimeboxTheme.colors.actual)
+                        }
+                    },
+                    selectedDate = state.date,
+                    today = state.today,
+                    isPlanningMode = state.isPlanningMode,
+                    planningActionEnabled = state.planningActionEnabled,
+                    onSetPlanningMode = { enabled ->
+                        if (enabled) onSetPlanningMode(true) else onCommitPlanningMode()
+                    },
+                    onSelectDate = onDateSettled,
+                    onNavigateToday = onNavigateToday,
+                )
 
-            com.timebox.android.ui.calendar.GoogleCalendarPanel(
-                date = state.date.toString(),
-                dayLoading = state.loading || (trackingVisible && statusConnecting(activityState.statusFlags())),
-                onChanged = { onRetry(state.date) },
-            )
-            if (trackingVisible) Spacer(Modifier.height(8.dp))
-            ActivityTracking(controlsVisible = trackingVisible, taskTypes = state.taskTypes, onChanged = { onRetry(state.date) }, onEnterFocus = onEnterFocus, planning = state.focusPlanningBlocked)
-            if (trackingVisible) Spacer(Modifier.height(9.dp))
+                com.timebox.android.ui.calendar.GoogleCalendarPanel(
+                    date = state.date.toString(),
+                    dayLoading = state.loading || (trackingVisible && statusConnecting(activityState.statusFlags())),
+                    onChanged = { onRetry(state.date) },
+                )
+                if (trackingVisible) Spacer(Modifier.height(8.dp))
+                ActivityTracking(controlsVisible = trackingVisible, taskTypes = state.taskTypes, onChanged = { onRetry(state.date) }, onEnterFocus = onEnterFocus, planning = state.focusPlanningBlocked)
+                if (trackingVisible) Spacer(Modifier.height(9.dp))
+            }
             if (!state.isPlanningMode) DayLaneHeader(state, onRetry, appLane)
             Box(Modifier.weight(1f)) {
                 if (state.isPlanningMode) {
@@ -227,38 +262,48 @@ fun DayScreen(
                         onTapSlot = onTapSlot,
                         onSelectBlock = onSelectBlock,
                         onCommitMove = onCommitMove,
+                        timeEdit = timeEdit,
+                        onTimeEditDrag = { span ->
+                            if (span != null && timelinePreview == null) focusManager.clearFocus()
+                            timelinePreview = span
+                        },
                     )
                 }
+            }
+
+            if (state.sheetOpen) {
+                BlockSheet(
+                    state = state,
+                    onDismiss = onDismissSheet,
+                    onChooseType = onChooseType,
+                    onTypeQueryChange = onTypeQueryChange,
+                    onCreateType = onCreateType,
+                    onNameChange = onNameChange,
+                    onNoteChange = onNoteChange,
+                    onCreateDraft = onCreateDraft,
+                    onDelete = onDeleteSelected,
+                    onConfirmTaskCompletion = onConfirmSelectedTaskCompletion,
+                    onReopenTask = onReopenSelectedTask,
+                    onOpenLinkedTask = onOpenLinkedTask,
+                    allowComplete = !state.isPlanningMode,
+                    onChangeTimes = onPlannedTimesInput,
+                    onSave = onSavePlanned,
+                    onOpenGoogleSettings = onOpenGoogleSettings,
+                    onGoogleMoveChanged = onGoogleMoveChanged,
+                    onRecordPlanned = onRecordPlanned,
+                    onOpenActual = { onSelectBlock(BlockRef(state.sheetDate, it)) },
+                    onUndoRecording = onUndoRecording,
+                    actualEdit = actualEdit,
+                    onOpenTimeline = if (canEditOnTimeline && !timelineEditing) ({ editorMode = DayEditorMode.Timeline }) else null,
+                    onOpenDetails = if (timelineEditing) ({ editorMode = DayEditorMode.Details }) else null,
+                    timelinePreview = timelinePreview,
+                )
             }
 
         }
 
     }
 
-    if (state.sheetOpen) {
-        BlockSheet(
-            state = state,
-            onDismiss = onDismissSheet,
-            onChooseType = onChooseType,
-            onTypeQueryChange = onTypeQueryChange,
-            onCreateType = onCreateType,
-            onNameChange = onNameChange,
-            onNoteChange = onNoteChange,
-            onCreateDraft = onCreateDraft,
-            onDelete = onDeleteSelected,
-            onConfirmTaskCompletion = onConfirmSelectedTaskCompletion,
-            onReopenTask = onReopenSelectedTask,
-            onOpenLinkedTask = onOpenLinkedTask,
-            allowComplete = !state.isPlanningMode,
-            onChangeTimes = onPlannedTimesInput,
-            onSave = onSavePlanned,
-            onOpenGoogleSettings = onOpenGoogleSettings,
-            onGoogleMoveChanged = onGoogleMoveChanged,
-            onRecordPlanned = onRecordPlanned,
-            onOpenActual = { onSelectBlock(BlockRef(state.sheetDate, it)) },
-            onUndoRecording = onUndoRecording,
-        )
-    }
     state.recordingPreview?.let { (planId, preview) ->
         RecordingPreview(preview, state.sheetDay?.timezone ?: "UTC", state.saving, onRecordPlanned, onCancelRecording, state.recordingError, state.sheetDay?.blocks?.find { it.id == planId && it.lane == Lane.Planned })
     }

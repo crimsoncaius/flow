@@ -33,6 +33,7 @@ internal fun LogTimeForm(
     fromAppActivity: Boolean = false,
     linkedTaskId: Int? = null,
     changed: Boolean = false,
+    onOpenTimeline: (() -> Unit)? = null,
 ) {
     val colors = TimeboxTheme.colors
     val range = runCatching {
@@ -47,7 +48,7 @@ internal fun LogTimeForm(
         kicker = "Actual block · New",
         title = "Log time",
         subtitle = listOfNotNull(date, zone.id).joinToString(" · "),
-        meta = minutes?.let(::elapsedDuration),
+        meta = if (onOpenTimeline == null) minutes?.let(::elapsedDuration) else null,
         onDismiss = onDismiss,
         busy = saving,
         confirmDiscard = changed,
@@ -63,7 +64,11 @@ internal fun LogTimeForm(
             allowSuggestion = !saving && selectedTypeId == null && pendingPath == null && query.isBlank(),
             choose = onChooseType,
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (onOpenTimeline != null) {
+            val clock = DateTimeFormatter.ofPattern("HH:mm")
+            val rangeText = "${LocalDateTime.parse(start.local).format(clock)} – ${LocalDateTime.parse(end.local).format(clock)}"
+            TimelineEditTimeButton(listOfNotNull(rangeText, minutes?.let(::elapsedDuration)).joinToString(" · "), !saving, onOpenTimeline)
+        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f)) { ActivityTimeField("Start", start, zone, compact = true, actual = true, enabled = !saving, onChange = onStart) }
             Box(Modifier.weight(1f)) { ActivityTimeField("End", end, zone, compact = true, actual = true, enabled = !saving, onChange = onEnd) }
         }

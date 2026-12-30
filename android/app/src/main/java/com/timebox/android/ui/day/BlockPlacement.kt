@@ -4,8 +4,13 @@ import com.timebox.android.data.Day
 import com.timebox.android.data.Lane
 import com.timebox.android.data.MIN_ACTUAL_BLOCK_MINUTES
 import com.timebox.android.data.MIN_PLANNED_BLOCK_MINUTES
+import com.timebox.android.data.SLOT_MINUTES
 import com.timebox.android.ui.planning.PlanningDraftPlacement
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 
 internal const val NO_NEARBY_BLOCK_SPACE = "No available space in this day"
 
@@ -30,6 +35,53 @@ internal fun nearestActualStart(day: Day, intendedStart: Int, durationMinutes: I
     day.lane(Lane.Actual).map { it.startMinute to it.endMinute }, intendedStart, durationMinutes,
     day.visibleStart, actualPlacementEnd(day), MIN_ACTUAL_BLOCK_MINUTES,
 )
+
+internal fun timelineTapDraft(
+    day: Day,
+    lane: Lane,
+    tappedMinute: Float,
+    drafts: List<PlanningDraftPlacement> = emptyList(),
+): Draft? {
+    val latest = if (lane == Lane.Actual) actualPlacementEnd(day) else day.visibleEnd
+    if (tappedMinute >= day.visibleStart && tappedMinute < latest) {
+        val actuals = day.actualBlocks.associateBy { it.actualBlock.id }
+        val zone = ZoneId.of(day.timezone)
+        fun position(instant: Instant): Double {
+            val time = instant.atZone(zone)
+            return when {
+                time.toLocalDate() < day.date -> day.visibleStart.toDouble()
+                time.toLocalDate() > day.date -> day.visibleEnd.toDouble()
+                else -> time.toLocalTime().toNanoOfDay() / 60_000_000_000.0
+            }
+        }
+        val occupied = day.lane(lane).map { block ->
+            val actual = if (lane == Lane.Actual) actuals[block.actualBlockId ?: block.id]?.actualBlock else null
+            val start = actual?.startAt?.let(::position) ?: block.startPosition ?: block.startMinute.toDouble()
+            val end = if (actual == null) block.endPosition ?: block.endMinute.toDouble()
+                else actual.endAt?.let(::position) ?: latest.toDouble()
+            start to end
+        } + drafts.filter { lane == Lane.Planned && it.date == day.date }
+            .map { it.startMinute.toDouble() to it.endMinute.toDouble() }
+        if (occupied.none { (start, end) -> tappedMinute >= start && tappedMinute < end }) {
+            val before = occupied.filter { it.second <= tappedMinute }.maxOfOrNull { it.second }
+            val after = occupied.filter { it.first > tappedMinute }.minOfOrNull { it.first }
+            val gapStart = maxOf(day.visibleStart.toDouble(), before ?: day.visibleStart.toDouble())
+            val gapEnd = minOf(latest.toDouble(), after ?: latest.toDouble())
+            val start = ceil(gapStart).toInt()
+            val end = floor(gapEnd).toInt()
+            if (gapEnd - gapStart < SLOT_MINUTES && end - start >= BLOCK_INTERACTION_STEP_MINUTES) {
+                return Draft(day.date, lane, start, end)
+            }
+        }
+    }
+
+    val intendedStart = initialBlockStart(tappedMinute, day.visibleStart, day.visibleEnd)
+    val start = when (lane) {
+        Lane.Planned -> nearestPlanningDragStart(day, drafts, null, intendedStart, SLOT_MINUTES)
+        Lane.Actual -> nearestActualStart(day, intendedStart, SLOT_MINUTES)
+    } ?: return null
+    return Draft(day.date, lane, start, start + SLOT_MINUTES)
+}
 
 /** The start nearest [intendedStart] where [durationMinutes] fit between [occupied] inside the window, later on ties. */
 internal fun nearestAvailableBlockStart(
