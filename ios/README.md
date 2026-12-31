@@ -51,11 +51,17 @@ Sync or resolve outstanding Android edits before switching devices. Local drafts
 
 | Scheme | App ID | Use |
 | --- | --- | --- |
-| TimeboxDev | `com.timebox.ios.dev` | Simulator only, loopback synthetic accounts and optional sample. Never distribute. |
+| TimeboxDev | `com.timebox.ios.dev` | Simulator and signed device builds, loopback synthetic accounts and optional sample. Never distribute. |
 | TimeboxReview | `com.timebox.ios.review` | Isolated HTTPS account testing and signed-phone qualification. |
 | TimeboxBeta | `com.timebox.ios` | Optimized private-beta candidate. Only this scheme enables archiving. |
 
 Each scheme embeds its own Quick Tracking control. Hosted builds without valid deployment settings keep sign-in closed. The [offline staging rehearsal](Testing/Staging.md) checks both Review launch states and generates a callback policy with reserved settings. See [accounts and callbacks](Testing/Accounts.md) for the required build settings, Apple team and domain setup, Google consent and the separate phone-plan gate. The repository supplies no production credentials. The [platform checklist](../docs/ios/platform.md) tracks hardware, provider and release requirements.
+
+## Dev device signing
+
+For signed TimeboxDev builds, put `DEVELOPMENT_TEAM[sdk=iphoneos*] = YOUR_TEAM_ID` in the ignored `ios/Config/DevSigning.local.xcconfig`. To share one team across worktrees, keep that line in `~/.config/timebox/DevSigning.xcconfig` and symlink the ignored file to it. A local Git post-checkout hook can create the link for new worktrees. Hooks are local to each clone.
+
+Timebox and ActivityReport both need Family Controls and `group.com.timebox.ios.dev.activity` in their device profiles. TimeboxControls needs a separate profile on the same team. Review and Beta do not inherit the Dev configuration.
 
 ## Verification
 
@@ -103,6 +109,6 @@ The report uses the account’s Reporting Day. When the day matches the iPhone�
 
 The report extension reads only the hours Screen Time makes available. Timebox never stores or syncs app usage. Screen Time doesn’t provide exact session boundaries here. In **Timeline → Review gaps**, choose an untracked interval to open the normal Log time sheet. The hourly totals can include activity outside the selected interval. Only saving the log creates an Actual Block.
 
-For signed builds, enable Family Controls and [App Groups](https://developer.apple.com/documentation/xcode/configuring-app-groups) on both the host App ID and its matching `.activity` extension. Register `group.com.timebox.ios.review.activity` for Review and `group.com.timebox.ios.activity` for Beta. The simulator-only Dev build uses `group.com.timebox.ios.dev.activity`. The project’s `TIMEBOX_ACTIVITY_GROUP` must match `TimeboxActivityGroup` in both built Info.plists and the App Group in both provisioning profiles. Request Family Controls distribution approval for both targets and refresh the profiles before distribution.
+For signed builds, enable Family Controls and [App Groups](https://developer.apple.com/documentation/xcode/configuring-app-groups) on both the host App ID and its matching `.activity` extension. Register `group.com.timebox.ios.review.activity` for Review and `group.com.timebox.ios.activity` for Beta. The Dev build uses `group.com.timebox.ios.dev.activity`. The project’s `TIMEBOX_ACTIVITY_GROUP` must match `TimeboxActivityGroup` in both built Info.plists and the App Group in both provisioning profiles. Request Family Controls distribution approval for both targets and refresh the profiles before distribution.
 
 Verify on a signed iPhone. Switch between Maps and Photos via Timebox, Settings and the Home Screen. Compare today and yesterday with the other apps’ Screen Time totals. Exclude Photos, cancel once and then save. Verify that only Maps counts across all tabs, Day, and a gap log. Cancel the log and check that Actual hasn’t changed. Relaunch, clear the selection and save. Verify that Photos returns and the built-in exclusions remain. Revoke access in Settings → Screen Time and verify the report and lane disappear. Restore access and check the selection is empty. Simulator tests cover packaging, local selection storage and the permission screen. A signed device is needed to verify the picker and filtered reports with real data.

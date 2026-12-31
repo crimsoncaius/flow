@@ -76,3 +76,4 @@ android/.kotlin/
 # Rebuilt from the pinned encoder and trained Quick owner head
 /backend/quick_owner/owner.onnx
 /backend/quick_owner/tokenizer.json
+/ios/Config/DevSigning.local.xcconfig
