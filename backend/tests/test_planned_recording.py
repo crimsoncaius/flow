@@ -180,3 +180,48 @@ def test_record_and_undo_over_tracked_time_do_not_warn_about_another_device(clie
             'device_id': 'web', 'outcome': 'superseded', 'superseded_by': 'app'}
         if expected_start == '10:30':
             undo(result).raise_for_status()
+
+
+@pytest.mark.parametrize(('start', 'end'), [('09:00', '09:30'), ('09:30', '10:20'), ('10:00', '11:00')])
+def test_delete_recording_then_add_independent_actual(client, recording, start, end, monkeypatch):
+    from app.core.config import Settings, get_settings
+    from tests.test_activity_api import command
+
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: Settings(activity_tracking_dev=True))
+    now, record, _, _, _ = recording
+    now[0] = now[0].replace(hour=12)
+    saved = record()['actual_block']
+    plan_id = saved['planned_block_id']
+    assert client.get('/days/2026-08-30').json()['planned_blocks'][0]['actual_block_ids'] == [saved['id']]
+    snapshot = client.get('/activity').json()
+    row, = snapshot['records']
+    assert row['id'] == saved['id'] and row['planned_block_id'] == plan_id
+    deletion = command(snapshot, 'delete', device='android', target_id=row['id'],
+                       target_start_at=row['start_at'], target_source=snapshot['provenance'].get(str(row['id'])),
+                       effective=dict(mode='range', at=row['start_at'], end=row['end_at']))
+    deleted = client.post('/activity/commands', json=deletion)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()['records'] == client.get('/activity').json()['records'] == []
+    empty = client.get('/days/2026-08-30').json()
+    assert empty['actual_blocks'] == []
+    assert empty['planned_blocks'][0]['actual_block_ids'] == []
+    interval = dict(mode='range', at=f'2026-08-30T{start}:00Z', end=f'2026-08-30T{end}:00Z')
+    add = command(deleted.json(), 'add', device='android', sequence=2, effective=interval, name='Other')
+    result = client.post('/activity/commands', json=add)
+    assert result.status_code == 200, result.text
+    replacement, = result.json()['records']
+    for sequence, name in enumerate(('Food', 'Chapter'), start=3):
+        snapshot = client.get('/activity').json()
+        rename = command(snapshot, 'edit', device='android', sequence=sequence, name=name,
+                         target_id=replacement['id'], target_source=add['operation_id'],
+                         target_start_at=replacement['start_at'], effective=interval)
+        result = client.post('/activity/commands', json=rename)
+        assert result.status_code == 200, result.text
+        refreshed, = client.get('/activity').json()['records']
+        assert refreshed['name'] == name and refreshed['planned_block_id'] is None
+        day = client.get('/days/2026-08-30').json()
+        plan, = day['planned_blocks']
+        projection, = day['actual_blocks']
+        assert plan['id'] == plan_id and plan['actual_block_ids'] == []
+        assert projection['actual_block']['id'] == replacement['id']
+        assert projection['actual_block']['planned_block_id'] is None

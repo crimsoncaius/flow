@@ -51,6 +51,7 @@ internal data class TimelineBlockEdit(
     val title: String,
     val enabled: Boolean,
     val onChange: (ColumnSpan) -> Unit,
+    val showPreview: Boolean = true,
 )
 
 @Composable

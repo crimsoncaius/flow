@@ -41,6 +41,9 @@ import com.timebox.android.data.Day
 import com.timebox.android.data.Lane
 import com.timebox.android.data.TaskType
 import com.timebox.android.ui.components.ErrorState
+import com.timebox.android.ui.components.DialogTone
+import com.timebox.android.ui.components.TimeboxDialog
+import com.timebox.android.ui.components.SheetPrimary
 import com.timebox.android.ui.components.EmptyStateCard
 import com.timebox.android.ui.components.LoadingState
 import com.timebox.android.ui.planning.PlanningDraftPlacement
@@ -127,6 +130,7 @@ fun DayScreen(
             date = state.sheetDate,
             lane = state.sheetLane,
             selectedId = selected?.id,
+            showPreview = editorMode == DayEditorMode.Timeline,
             span = actualEdit?.span() ?: ColumnSpan(base + state.sheetStart, base + state.sheetEnd),
             title = selected?.task?.title ?: actualEdit?.name ?: state.nameInput,
             enabled = !state.saving && actualEdit?.saving != true,
@@ -136,6 +140,20 @@ fun DayScreen(
             },
         )
     } else null
+    var pendingSwitch by remember(state.selected) { mutableStateOf<BlockRef?>(null) }
+    fun select(ref: BlockRef) {
+        if (ref == state.selected || state.saving || actualEdit?.saving == true) return
+        if (selected != null && (actualEdit?.changed(null) ?: state.plannedSheetChanged)) {
+            pendingSwitch = ref
+        } else onSelectBlock(ref)
+    }
+    pendingSwitch?.let { target ->
+        TimeboxDialog(
+            title = "Discard your changes?", body = null, tone = DialogTone.Neutral,
+            onDismiss = { pendingSwitch = null }, dismissLabel = "Keep editing",
+            primary = SheetPrimary.Action("Discard changes", { pendingSwitch = null; onSelectBlock(target) }),
+        )
+    }
     val trackingAttention = when {
         activityState.pending -> "Change not confirmed"
         !activityState.refreshing && activityState.error != null -> "Activity needs attention"
@@ -281,7 +299,7 @@ fun DayScreen(
                             onReadingDateChange = onReadingDateChange,
                             onRetry = onRetry,
                             onTapSlot = onTapSlot,
-                            onSelectBlock = onSelectBlock,
+                            onSelectBlock = ::select,
                             onCommitMove = onCommitMove,
                             timeEdit = timeEdit,
                             draftDismissTarget = dismissDraft,
@@ -296,7 +314,7 @@ fun DayScreen(
                 if (timelineEditing) Spacer(Modifier.height(dockHeight * editingFraction))
             }
 
-            if (state.sheetOpen) {
+            if (state.sheetOpen) key(state.selected) {
                 BlockSheet(
                     state = state,
                     onDismiss = onDismissSheet,
@@ -316,7 +334,7 @@ fun DayScreen(
                     onOpenGoogleSettings = onOpenGoogleSettings,
                     onGoogleMoveChanged = onGoogleMoveChanged,
                     onRecordPlanned = onRecordPlanned,
-                    onOpenActual = { onSelectBlock(BlockRef(state.sheetDate, it)) },
+                    onOpenActual = { select(BlockRef(state.sheetDate, it)) },
                     onUndoRecording = onUndoRecording,
                     actualEdit = actualEdit,
                     onOpenTimeline = if (canEditOnTimeline && editorMode == DayEditorMode.Details) ({ editorMode = DayEditorMode.Timeline }) else null,

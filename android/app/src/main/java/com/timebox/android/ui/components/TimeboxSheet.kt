@@ -381,7 +381,7 @@ fun SheetHelp(text: String, modifier: Modifier = Modifier, color: Color = Timebo
 fun RelatedCard(
     lane: Lane,
     caption: String,
-    title: String,
+    title: String?,
     modifier: Modifier = Modifier,
     trailing: String? = null,
     text: String? = null,
@@ -412,7 +412,7 @@ fun RelatedCard(
             )
             trailing?.let { Text(it, style = TimeboxTheme.type.bodySmall.merge(Tabular), color = colors.onVariant) }
         }
-        Text(title, style = CardTitleStyle, color = colors.on)
+        title?.let { Text(it, style = CardTitleStyle, color = colors.on) }
         text?.let { Text(it, style = TimeboxTheme.type.bodySmall, color = colors.onVariant) }
         if (actions != null) Row(
             Modifier.fillMaxWidth().padding(top = 6.dp),

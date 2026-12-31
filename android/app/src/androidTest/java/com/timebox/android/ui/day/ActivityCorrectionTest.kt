@@ -60,7 +60,7 @@ class ActivityCorrectionTest {
         assertEquals(row.endAt, repository.state.value.snapshot!!.records.single().endAt)
     }
     @Test fun actualTimelineSaveKeepsDetailsAndExactUntouchedEdge() = editActualTimeline(save = true)
-    @Test fun actualTimelineCloseDropsChangesWithoutPrompt() = editActualTimeline(save = false)
+    @Test fun actualTimelineDismissConfirmsDiscard() = editActualTimeline(save = false)
 
     private fun editActualTimeline(save: Boolean) {
         val existing = row.copy(startAt = "2025-11-02T08:30:12Z", endAt = "2025-11-02T09:30:34Z")
@@ -97,8 +97,9 @@ class ActivityCorrectionTest {
         compose.onNodeWithText("08:35").assertIsDisplayed()
         compose.onNodeWithText("09:30").assertIsDisplayed()
         if (!save) {
-            compose.onNodeWithTag("timeline-edit-close").performClick()
-            compose.onNodeWithText("Discard changes").assertDoesNotExist()
+            compose.onNodeWithTag("timeline-edit-close").assertDoesNotExist()
+            compose.onNodeWithText("ACTUAL BLOCK").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
+            compose.onNodeWithText("Discard changes").performClick()
             compose.onNodeWithTag("timeline-edit-panel").assertDoesNotExist()
             assertFalse(repository.state.value.pending)
             return

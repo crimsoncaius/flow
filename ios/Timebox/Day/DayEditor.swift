@@ -115,14 +115,20 @@ struct BlockLinkCard<Actions: View>: View {
     let interval: DateInterval
     let actual: Bool
     let caption: String
+    var showTime = true
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            LabeledContent(caption, value: BlockTimeSummary.duration(interval.duration))
-                .font(.timeboxBody(12)).foregroundStyle(Color.muted)
-            Text(axis.range(interval)).font(.heading(22)).monospacedDigit()
-                .accessibilityLabel(axis.spokenRange(interval, on: interval.start))
+            Group {
+                if showTime { LabeledContent(caption, value: BlockTimeSummary.duration(interval.duration)) }
+                else { Text(caption) }
+            }
+            .font(.timeboxBody(12)).foregroundStyle(Color.muted)
+            if showTime {
+                Text(axis.range(interval)).font(.heading(22)).monospacedDigit()
+                    .accessibilityLabel(axis.spokenRange(interval, on: interval.start))
+            }
             actions().padding(.top, 6)
         }
         .buttonStyle(.plain)
@@ -527,7 +533,8 @@ struct DayEditor: View {
     var body: some View {
         detailsBody
             .disabled(model.saving)
-        .blockDismissal(edited: edit.mode == .editor && edited, busy: model.saving, discard: $confirmDiscard) { dismiss() }
+        .modifier(DayBlockSwitch(edit: edit, dirty: edited, busy: model.saving))
+        .blockDismissal(edited: !edit.creatingOnTimeline && edited, busy: model.saving, discard: $confirmDiscard) { dismiss() }
         .alert("Discard your changes?", isPresented: $confirmDiscard) {
             Button("Discard changes") { dismiss() }
             Button("Keep editing", role: .cancel) {}
@@ -591,7 +598,7 @@ struct DayEditor: View {
             if edit.mode != .editor && !edit.dragging {
                 TimelineEditorActions(edit: edit, title: saveTitle, enabled: changed && end > start,
                                       busy: model.saving,
-                                      close: { dismiss() },
+                                      close: { if !edit.creatingOnTimeline && edited { confirmDiscard = true } else { dismiss() } },
                                       save: { Task { await save() } })
             } else if edit.mode == .editor {
                 BlockEditorActions(title: saveTitle,
@@ -754,7 +761,7 @@ struct DayEditor: View {
         ForEach(records) { actual in
             let exact = !actual.running && actual.interval == item.interval
             BlockLinkCard(axis: axis, interval: actual.interval, actual: true,
-                          caption: exact ? "Already recorded · no update needed" : "Linked Actual") {
+                          caption: exact ? "Already recorded · no update needed" : "Linked Actual", showTime: !exact || start != item.interval.start || end != item.interval.end) {
                 Button {
                     onTrack { model.tracking.showEditor(actual.record) }
                 } label: {

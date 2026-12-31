@@ -50,8 +50,9 @@ struct DaySchedule: View {
 
     // A two-finger release can also deliver a tap to the card or empty lane
     // under the last finger, after MagnifyGesture has already ended.
-    private var acceptsTap: Bool {
-        guard edit == nil, pinch == nil, drag == nil, !holding else { return false }
+    private var acceptsTap: Bool { edit == nil && acceptsBlockTap }
+    private var acceptsBlockTap: Bool {
+        guard (edit == nil || edit?.canSwitch == true), pinch == nil, drag == nil, !holding else { return false }
         guard let lastPinch = anchor.lastPinch else { return true }
         return lastPinch.duration(to: .now) > .milliseconds(180)
     }
@@ -513,7 +514,7 @@ struct DaySchedule: View {
     private func lane(_ actual: Bool) -> some View {
         ZStack(alignment: .topLeading) {
             Color.clear.allowsHitTesting(false)
-            ForEach((items + [draft].compactMap { $0 }).filter { $0.actual == actual && $0.id != edit?.item?.id }) { item in
+            ForEach((items + [draft].compactMap { $0 }).filter { $0.actual == actual && (edit?.showsPreview != true || $0.id != edit?.item?.id) }) { item in
                 let active = item.id == drag?.item.id
                 let span = active ? drag?.interval ?? item.interval : item.interval
                 let top = max(0, y(span.start))
@@ -546,7 +547,7 @@ struct DaySchedule: View {
                     .padding(.horizontal, 3)
                     .answerTarget(item, visit: assistant?.answerVisit)
                     .contentShape(Rectangle())
-                    .onTapGesture { if !readOnly && acceptsTap { open(item) } }
+                    .onTapGesture { if !readOnly && acceptsBlockTap { open(item) } }
                     .simultaneousGesture(hold(item, layout: layout))
                     .offset(y: top).zIndex(active ? 3 : item.kind == .assistant ? 2 : 1)
                     .accessibilityElement(children: .ignore)
@@ -554,7 +555,7 @@ struct DaySchedule: View {
                     .modifier(DayCardAction(action: readOnly ? nil : { open(item) }))
                     .accessibilityIdentifier("day.\(item.id)")
             }
-            if let edit, edit.actual == actual {
+            if let edit, edit.showsPreview, edit.actual == actual {
                 editCard(edit)
             }
         }

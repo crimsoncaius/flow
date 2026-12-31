@@ -1,9 +1,25 @@
 import Foundation
 import Testing
+import TimeboxCore
 import UIKit
 @testable import Timebox
 
 struct DayTests {
+    @MainActor @Test func onlyCompactSavedBlocksCanSwitch() {
+        let range = DateInterval(start: .now, duration: 3600)
+        for actual in [false, true] {
+            let item = DayItem(kind: actual ? .actual : .plan, record: .null, sourceDate: "", interval: range)
+            let edit = DayBlockEdit(item: item, interval: range, actual: actual, mode: .details)
+            #expect(!edit.showsPreview && !edit.canSwitch)
+            edit.showTimeline()
+            #expect(edit.showsPreview && edit.canSwitch)
+            edit.dragging = true
+            #expect(edit.showsPreview && !edit.canSwitch)
+            let draft = DayBlockEdit(interval: range, actual: actual, mode: .timeline)
+            #expect(draft.showsPreview && !draft.canSwitch)
+        }
+    }
+
     @Test func actualOutlinePreservesShortStripsAndResizeTargets() {
         let card = DayCardLayout(height: 40, editable: true)
         #expect(card.faceInset(actual: true) == 1)

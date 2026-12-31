@@ -40,6 +40,19 @@ class PlannedRecordingStateTest {
     }
 
     @Test
+    fun `stale plan id cannot mark an independent replacement recorded`() {
+        val stale = plan(actualIds = listOf(9))
+        val now = Instant.parse("2026-08-30T12:00:00Z")
+        for (current in listOf(day(), day(actual(10, 570, 620, plannedId = null)),
+            day(actual(10, 600, 660, plannedId = null)))) {
+            val state = plannedRecordingState(stale, current, now)
+            assertEquals(PlannedRecordingKind.Record, state.kind)
+            assertNull(state.matching)
+            assertNull(state.override)
+        }
+    }
+
+    @Test
     fun `matching times are already recorded even when the Actual note changed`() {
         val actual = actual(id = 9, start = 600, end = 660, note = "Written after recording")
         val plan = plan(actualIds = listOf(9))

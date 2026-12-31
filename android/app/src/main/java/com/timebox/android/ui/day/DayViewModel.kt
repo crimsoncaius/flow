@@ -84,7 +84,6 @@ data class DayUiState(
     val message: String? = null,
     val recordingPreview: Pair<Int, com.timebox.android.data.remote.PlannedRecordingDto>? = null,
     val recordingError: String? = null,
-    val recordingNotice: Pair<Int, String>? = null,
     val selected: BlockRef? = null,
     val draft: Draft? = null,
     val nameInput: String = "",
@@ -778,7 +777,7 @@ class DayViewModel(
                             nameInput = if (stillOpen) "" else state.nameInput,
                             noteInput = if (stillOpen) "" else state.noteInput,
                             typeQuery = if (stillOpen) "" else state.typeQuery,
-                            message = if (lane == Lane.Actual) null else "Block created",
+                            message = null,
                         ).withPage(date) {
                             DayPageState(day = day, loading = false, materialized = true)
                         }
@@ -1106,7 +1105,7 @@ class DayViewModel(
         val id = preview?.first ?: _state.value.selected?.id ?: return
         val date = input.sheetDate
         if (_state.value.saving) return
-        _state.update { it.copy(saving = true, recordingError = null, recordingNotice = null) }
+        _state.update { it.copy(saving = true, recordingError = null) }
         launchScope.launch {
             try {
                 if (preview == null && input.selectedBlock != null &&
@@ -1135,7 +1134,6 @@ class DayViewModel(
                                     "Sync pending activity before Undo."
                                 }
                                 repository.undoRecordPlanned(id, token).onSuccess {
-                                    _state.update { state -> state.copy(recordingNotice = id to "Recording undone") }
                                     activityRepository?.refresh()
                                     refreshDay(date)
                                 }
@@ -1143,8 +1141,7 @@ class DayViewModel(
                         })
                     }
                     _state.update { it.copy(recordingPreview = null,
-                        recordingNotice = id to if (result.status == "already_recorded") "Already recorded" else "Actual recorded",
-                        message = if (result.status == "already_recorded") "Already recorded" else "Actual recorded") }
+                        message = if (result.status == "already_recorded") "Already recorded" else null) }
                     activityRepository?.refresh()
                     refreshDay(date)
                 }

@@ -102,7 +102,11 @@ final class DayLayoutUITests: XCTestCase {
         guard saved.value as? String == title else { return XCTFail("Expected the saved plan") }
         saved.tap()
         saved.typeText(" changed\n")
-        app.buttons["day.closeBlock"].tap()
+        XCTAssertFalse(app.buttons["day.closeBlock"].exists)
+        let grabber = app.buttons["Sheet Grabber"]
+        grabber.swipeDown()
+        if !app.buttons["Discard changes"].waitForExistence(timeout: 2) { grabber.swipeDown() }
+        app.buttons["Discard changes"].tap()
         XCTAssertTrue(saved.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Discard changes"].exists)
         XCTAssertTrue(block.waitForExistence(timeout: 5))

@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
@@ -31,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -88,11 +87,21 @@ internal fun BlockEditorSheet(
     val peek = headerHeight + bottomInset.asPaddingValues().calculateBottomPadding()
     LaunchedEffect(peek) { dock.onHeight(peek) }
     val saving by rememberUpdatedState(busy)
+    var discarding by remember { mutableStateOf(false) }
+    val dirty by rememberUpdatedState(!dock.creating && confirmDiscard)
+    if (discarding) TimeboxDialog(
+        title = "Discard your changes?", body = null, tone = DialogTone.Neutral,
+        onDismiss = { discarding = false }, dismissLabel = "Keep editing",
+        primary = SheetPrimary.Action("Discard changes", onDismiss), busy = busy,
+    )
     // A draft wraps its header and only has visible and dismissed positions.
     val sheet = remember(density, dock.creating) {
         SheetState(skipPartiallyExpanded = dock.creating, density = density,
             initialValue = if (dock.creating || dock.expand == null) SheetValue.Expanded else SheetValue.PartiallyExpanded,
-            confirmValueChange = { !saving })
+            confirmValueChange = { target ->
+                if (target == SheetValue.Hidden && dirty && !saving) discarding = true
+                !saving && (target != SheetValue.Hidden || !dirty)
+            })
     }
     val expanded = !dock.creating && sheet.currentValue == SheetValue.Expanded
     LaunchedEffect(sheet.currentValue) {
@@ -115,7 +124,7 @@ internal fun BlockEditorSheet(
     fun close() {
         if (busy) return
         focus.clearFocus()
-        onDismiss()
+        if (dirty) discarding = true else onDismiss()
     }
     BackHandler {
         if (!busy) when {
@@ -133,7 +142,10 @@ internal fun BlockEditorSheet(
         sheetContentColor = colors.on, sheetShape = TimeboxShapes.sheet,
         sheetDragHandle = null,
         sheetContent = {
-            Column(Modifier.fillMaxWidth().testTag("timeline-edit-panel")) {
+            // Leave the saved timeline visible above long, scrollable detail forms.
+            val maxHeight = if (dock.creating) Dp.Unspecified else
+                (LocalConfiguration.current.screenHeightDp.dp * 0.65f).coerceAtLeast(peek + 120.dp)
+            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).testTag("timeline-edit-panel")) {
                 Column(Modifier.fillMaxWidth().onSizeChanged {
                     if (!expanded) headerHeight = with(density) { it.height.toDp() }
                 }.padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
@@ -155,16 +167,11 @@ internal fun BlockEditorSheet(
                         Column {
                             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                if (!dock.creating) IconButton(onClick = ::close, enabled = !busy,
-                                    modifier = Modifier.offset(x = (-12).dp).testTag("timeline-edit-close")) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Close")
-                                }
                                 SheetKicker(kicker, lane,
-                                    Modifier.weight(1f).padding(end = if (dock.creating) 0.dp else 12.dp)
-                                        .wrapContentWidth(if (dock.creating) Alignment.Start else Alignment.CenterHorizontally)
+                                    Modifier.weight(1f)
                                         .semantics {
                                             heading()
-                                            if (dock.creating && !busy) dismiss { close(); true }
+                                            if (!busy) dismiss { close(); true }
                                         })
                                 SheetPrimaryButton(primary, lane, Modifier.testTag("timeline-edit-save"), enabled = !busy)
                             }

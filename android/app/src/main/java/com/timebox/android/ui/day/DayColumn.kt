@@ -391,7 +391,10 @@ internal fun DayColumn(
                             isShown = !preview && date == state.date,
                             onRetry = { onRetry(date) },
                             onTapSlot = { lane, minute -> if (interactive) onTapSlot(date, lane, minute) },
-                            onSelectBlock = { id -> if (interactive) onSelectBlock(BlockRef(date, id)) },
+                            onSelectBlock = { id -> if (interactive || (!preview && !settling && timeEdit?.selectedId != null &&
+                                    timeEdit.showPreview && timeEdit.enabled && timeHeld == null)) {
+                                    onSelectBlock(BlockRef(date, id))
+                                } },
                             onBlockDrag = if (timeEdit == null) {
                                 { event -> if (interactive || event !is BlockDragEvent.Start) onBlockDrag(date, event) }
                             } else null,
@@ -419,7 +422,7 @@ internal fun DayColumn(
                 })
             }
         }
-        timeEdit?.let { edit ->
+        timeEdit?.takeIf { it.showPreview }?.let { edit ->
             val span = timeLanding ?: edit.span
             val items = list.columnItems()
             val top = columnEdgeY(items, span.start, grid(), isEnd = false)
@@ -541,9 +544,9 @@ private fun DayColumnItem(
                     day = timelineDay ?: day,
                     continuous = true,
                     labelsAbove = visibleOvernightLabels(list, state.page(date.minusDays(1)).day),
-                    selectedBlockId = timeEdit?.selectedId ?: selectedId,
+                    selectedBlockId = if (timeEdit?.showPreview == false) null else timeEdit?.selectedId ?: selectedId,
                     draft = state.draft?.takeIf { timeEdit == null && it.date == date },
-                    editingLane = timeEdit?.lane,
+                    editingLane = timeEdit?.takeIf { it.showPreview }?.lane,
                     onTapSlot = onTapSlot,
                     onSelectBlock = onSelectBlock,
                     onBlockDrag = onBlockDrag,

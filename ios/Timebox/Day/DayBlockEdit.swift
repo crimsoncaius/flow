@@ -20,6 +20,9 @@ final class DayBlockEdit: Identifiable {
     var taskTouched = false
     var typePath: String?
     var dragging = false
+    var showsPreview: Bool { creatingOnTimeline || (mode == .timeline && !showsDetails) || dragging }
+    var canSwitch: Bool { item != nil && showsPreview && !dragging }
+    var pendingSwitch: DayItem?
     var previousDetent: PresentationDetent?
     var previewFrame = CGRect.zero
     var problem: String?
@@ -74,6 +77,32 @@ final class DayBlockEdit: Identifiable {
     }
 }
 
+
+extension EnvironmentValues {
+    @Entry var switchDayBlock: (DayItem) -> Void = { _ in }
+}
+
+struct DayBlockSwitch: ViewModifier {
+    let edit: DayBlockEdit
+    let dirty: Bool
+    let busy: Bool
+    @Environment(\.switchDayBlock) private var open
+    @State private var target: DayItem?
+
+    func body(content: Content) -> some View {
+        content.onChange(of: edit.pendingSwitch) { _, item in
+            edit.pendingSwitch = nil
+            guard let item, !busy else { return }
+            if dirty { target = item } else { open(item) }
+        }
+        .alert("Discard your changes?", isPresented: Binding(
+            get: { target != nil }, set: { if !$0 { target = nil } }
+        ), presenting: target) { item in
+            Button("Discard changes", role: .destructive) { open(item) }
+            Button("Keep editing", role: .cancel) {}
+        }
+    }
+}
 
 // Keep the same header mounted while the system sheet moves between detents.
 struct DayBlockHeader: View {
@@ -209,23 +238,10 @@ struct TimelineEditorActions: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if !edit.creatingOnTimeline {
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 18, weight: .medium))
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.ink)
-                .accessibilityLabel("Close")
-                .accessibilityIdentifier("day.closeBlock")
-                .disabled(busy)
-                .padding(.leading, 10)
-            }
             BlockLaneHeading(actual: edit.actual, isNew: edit.item == nil)
                 .lineLimit(1).minimumScaleFactor(0.75)
-                .frame(maxWidth: .infinity, alignment: edit.creatingOnTimeline ? .leading : .center)
-                .padding(.leading, edit.creatingOnTimeline ? 22 : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 22)
             primaryAction
         }
         .accessibilityAction(.escape) { if !busy { close() } }

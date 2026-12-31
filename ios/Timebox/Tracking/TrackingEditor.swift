@@ -313,7 +313,8 @@ struct TrackingEditor: View {
     var body: some View {
         detailsBody
             .disabled(saving)
-        .blockDismissal(edited: edit.mode == .editor && unsavedBlock, busy: saving, discard: $discard) { dismiss() }
+        .modifier(DayBlockSwitch(edit: edit, dirty: unsavedBlock, busy: saving))
+        .blockDismissal(edited: !edit.creatingOnTimeline && unsavedBlock, busy: saving, discard: $discard) { dismiss() }
         .confirmationDialog("Discard unsaved changes?", isPresented: $discard, titleVisibility: .visible) {
             Button("Discard changes") { dismiss() }
             Button("Keep editing", role: .cancel) {}
@@ -384,7 +385,7 @@ struct TrackingEditor: View {
                 TimelineEditorActions(edit: edit, title: saveTitle,
                                       enabled: store.ready && blocked == nil && (action != .edit || changedRecording),
                                       busy: saving,
-                                      close: { dismiss() },
+                                      close: { if !edit.creatingOnTimeline && unsavedBlock { discard = true } else { dismiss() } },
                                       save: { if replacingRows.isEmpty { save() } else { replacing = true } })
             } else if edit.mode == .editor {
                 VStack(alignment: .leading, spacing: 0) {
@@ -507,7 +508,7 @@ struct TrackingEditor: View {
             if let range = TrackingTime.interval(plan), range.end != .distantFuture {
                 let matches = !runningEdit && range.start == start && range.end == end
                 BlockLinkCard(axis: axis, interval: range, actual: false,
-                              caption: matches ? "From this plan · already recorded" : "From this plan · times differ") {
+                              caption: matches ? "From this plan · already recorded" : "From this plan · times differ", showTime: !matches) {
                     VStack(alignment: .leading, spacing: 4) {
                         if axis.day(start) != axis.day(range.start) {
                             Text(range.start, format: .dateTime.day().month(.abbreviated).year())

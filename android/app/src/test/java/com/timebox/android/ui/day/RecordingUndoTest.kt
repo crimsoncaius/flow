@@ -52,11 +52,13 @@ class RecordingUndoTest {
             PlanningSession(RepositoryPlanningSessionTransport(repository, readiness)),
             injectedScope = backgroundScope, readinessCoordinator = readiness, injectedUndoLifecycle = lifecycle)
 
-        model.selectBlock(BlockRef(model.state.value.date, 1)); model.recordPlanned(); runCurrent()
+        model.selectBlock(BlockRef(model.state.value.date, 1)); model.recordPlanned(); model.recordPlanned(); runCurrent()
+        assertEquals(listOf(1), calls)
         assertEquals(1, lifecycle.notice.value?.targetId)
+        assertEquals(null, model.state.value.message)
         model.selectBlock(BlockRef(model.state.value.date, 2)); model.recordPlanned(); runCurrent()
         assertEquals(1, lifecycle.notice.value?.targetId)
-        assertEquals(2 to "Already recorded", model.state.value.recordingNotice)
+        assertEquals("Already recorded", model.state.value.message)
         model.selectBlock(BlockRef(model.state.value.date, 3)); model.recordPlanned()
         model.selectBlock(BlockRef(model.state.value.date, 4)); model.recordPlanned()
         runCurrent()

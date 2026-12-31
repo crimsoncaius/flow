@@ -757,7 +757,7 @@ class DayTimelineGestureTest {
     }
 
     @Test
-    fun existingPlanOpensDetailsAndIgnoresOtherBlocksWhileEditingTime() {
+    fun savedPlanShowsPreviewOnlyWhenCompactAndSwitchesBlocksOnTap() {
         val date = LocalDate.of(2026, 8, 20)
         val initial = stateWithBlock(date, startMinute = 540, endMinute = 570, serverNowMinute = 540)
         val page = initial.currentPage
@@ -779,15 +779,17 @@ class DayTimelineGestureTest {
         compose.onNodeWithTag("day-block-7").performTouchInput { click(center) }
         compose.onNodeWithTag("timeline-detail-times").assertIsDisplayed()
         compose.onNodeWithTag("timeline-edit-handle").performClick()
+        compose.onNodeWithTag("timeline-edit-start").assertIsDisplayed()
+        compose.onNodeWithTag("timeline-edit-end").assertIsDisplayed()
         val neighbor = compose.onNodeWithTag("day-block-8")
-        neighbor.performTouchInput { click(center) }
         val y = neighbor.fetchSemanticsNode().boundsInRoot.center.y
         val actual = compose.onNodeWithTag("day-lane-actual").fetchSemanticsNode().boundsInRoot
         compose.onRoot().performTouchInput { click(Offset(actual.center.x, y)) }
-        compose.onNodeWithTag("timeline-edit-start").assertIsDisplayed()
-        compose.onNodeWithTag("timeline-edit-end").assertIsDisplayed()
+        neighbor.performTouchInput { click(center) }
+        compose.onNodeWithTag("timeline-detail-times").assertIsDisplayed()
+        compose.onNodeWithTag("timeline-edit-block").assertDoesNotExist()
         compose.runOnIdle {
-            assertEquals(7, selection)
+            assertEquals(8, selection)
             assertEquals(0, backgroundTaps)
         }
     }

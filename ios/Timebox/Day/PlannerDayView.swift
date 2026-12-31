@@ -207,6 +207,14 @@ struct PlannerDayView: View {
                     }
                 }
             }
+            .environment(\.switchDayBlock, { item in
+                if item.running {
+                    afterDismiss = { presentBlock(item) }
+                    panel = nil
+                } else {
+                    presentBlock(item)
+                }
+            })
             .modifier(DaySheetDetents(edit: blockEdit, fallback: typeSize.isAccessibilitySize ? [.large] : sheet.detents))
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(blockEdit?.dragging == true ? 32 : nil)
@@ -537,6 +545,14 @@ struct PlannerDayView: View {
     }
 
     private func open(_ item: DayItem) {
+        if let edit = blockEdit {
+            if edit.canSwitch && !model.saving { edit.pendingSwitch = item }
+            return
+        }
+        presentBlock(item)
+    }
+
+    private func presentBlock(_ item: DayItem) {
         if item.kind == .assistant { assistant.visit(item.interval.start) }
         else if timelineAvailable && !item.running && !item.imported &&
                     (item.actual || item.interval.end <= axis.clock.dayInterval(containing: item.interval.start).end) {

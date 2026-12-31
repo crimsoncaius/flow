@@ -54,7 +54,6 @@ import com.timebox.android.ui.components.TimeboxSheet
 import com.timebox.android.ui.components.TimeChip
 import com.timebox.android.ui.components.TimeboxTimePicker
 import com.timebox.android.ui.components.shortDuration
-import com.timebox.android.ui.components.TransientFeedback
 import com.timebox.android.ui.calendar.GoogleEventMove
 import com.timebox.android.ui.elapsedDuration
 import com.timebox.android.ui.hhmm
@@ -192,8 +191,8 @@ internal fun BlockSheet(
                 block = block,
                 day = state.sheetDay,
                 now = now,
+                timesEdited = state.sheetStart != block.startMinute || state.sheetEnd != block.endMinute,
                 saving = state.saving,
-                notice = state.recordingNotice?.takeIf { it.first == state.selected?.id }?.second,
                 error = state.recordingError,
                 onRecord = onRecordPlanned,
                 onOpenActual = onOpenActual,
@@ -372,8 +371,8 @@ private fun PlannedRecordingCards(
     block: TimeBlock,
     day: Day?,
     now: Instant,
+    timesEdited: Boolean,
     saving: Boolean,
-    notice: String?,
     error: String?,
     onRecord: () -> Unit,
     onOpenActual: (Int) -> Unit,
@@ -394,12 +393,13 @@ private fun PlannedRecordingCards(
     when (recording.kind) {
         PlannedRecordingKind.AlreadyRecorded -> {
             val linked = recording.matching!!
+            val showRange = recording.underway || timesEdited
             val label = linkedLabel(linked.id)
             RelatedCard(
                 lane = Lane.Actual,
                 caption = "Already recorded · no update needed",
-                trailing = elapsedDuration((label?.minutes ?: (linked.endMinute - linked.startMinute)).toLong()),
-                title = label?.range ?: "${hhmm(linked.startMinute)} – ${hhmm(linked.endMinute)}",
+                trailing = if (showRange) elapsedDuration((label?.minutes ?: (linked.endMinute - linked.startMinute)).toLong()) else null,
+                title = if (showRange) label?.range ?: "${hhmm(linked.startMinute)} – ${hhmm(linked.endMinute)}" else null,
             ) {
                 CardLink("Open actual", Lane.Actual, { onOpenActual(linked.id) })
             }
@@ -419,13 +419,14 @@ private fun PlannedRecordingCards(
             }
         }
         PlannedRecordingKind.Record -> {
-            block.actualBlockIds.forEach { id ->
-                val actual = day?.actualBlocks?.find { it.actualBlock.id == id }?.actualBlock
+            val linkedActuals = day?.actualBlocks.orEmpty().map { it.actualBlock }.filter { it.id in block.actualBlockIds }
+            linkedActuals.forEach { actual ->
+                val id = actual.id
                 RelatedCard(
                     lane = Lane.Actual,
                     caption = "Linked Actual · times may differ from this plan",
-                    trailing = actual?.let { elapsedDuration(Duration.between(it.startAt, it.endAt ?: now).toMinutes().coerceAtLeast(0)) },
-                    title = actual?.let { formatActualRange(it, zone) } ?: "Linked Actual",
+                    trailing = elapsedDuration(Duration.between(actual.startAt, actual.endAt ?: now).toMinutes().coerceAtLeast(0)),
+                    title = formatActualRange(actual, zone),
                 ) { CardLink("Open actual", Lane.Actual, { onOpenActual(id) }) }
             }
             if (block.googleCalendar != null && !recording.available) {
@@ -439,7 +440,7 @@ private fun PlannedRecordingCards(
                 RelatedCard(
                     lane = Lane.Actual,
                     caption = if (!recording.available) "Available after this block starts."
-                        else if (block.actualBlockIds.isNotEmpty()) "Record again from this plan" else "Record from this plan",
+                        else if (linkedActuals.isNotEmpty()) "Record again from this plan" else "Record from this plan",
                     trailing = requestedDuration,
                     title = requestedRange,
                 ) {
@@ -451,7 +452,6 @@ private fun PlannedRecordingCards(
             }
         }
     }
-    notice?.let { TransientFeedback(it) }
     error?.let { Text(it, color = TimeboxTheme.colors.error, style = TimeboxTheme.type.bodySmall) }
 }
 

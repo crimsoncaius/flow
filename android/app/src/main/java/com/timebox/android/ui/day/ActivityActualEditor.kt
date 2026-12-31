@@ -58,6 +58,10 @@ internal class ActualBlockEdit(
     var error by mutableStateOf<String?>(null)
     var typeQuery by mutableStateOf("")
 
+    fun changed(draftType: Int?) = start != initialStart || end != initialEnd ||
+        name != record?.name.orEmpty() || note != record?.note.orEmpty() ||
+        type != (record?.taskTypeId ?: draftType) || pendingPath != null
+
     fun span(): ColumnSpan {
         fun minute(value: ActivityTimeValue): Int {
             val time = LocalDateTime.parse(value.local)
@@ -193,9 +197,7 @@ internal fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
         }
     }
     val interval = runCatching { edit.interval() }
-    val changed = start != edit.initialStart || end != edit.initialEnd ||
-        name != actual?.name.orEmpty() || note != actual?.note.orEmpty() ||
-        type != (actual?.taskTypeId ?: state.draft?.taskTypeId) || pendingPath != null
+    val changed = edit.changed(state.draft?.taskTypeId)
     val readout = timelineReadout(edit.span(), state.sheetDate, interval.getOrNull()?.label(zone, state.sheetDate))
     val exactFields: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -282,12 +284,14 @@ internal fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
         plan?.let {
             val startMinute = localStart.hour * 60 + localStart.minute
             val endMinute = localEnd.hour * 60 + localEnd.minute
-            val timesMatch = startMinute == it.startMinute && endMinute == it.endMinute
+            val timesMatch = if (it.planStartAt != null && it.planEndAt != null)
+                startAt == it.planStartAt && endAt == it.planEndAt
+            else startMinute == it.startMinute && endMinute == it.endMinute
             RelatedCard(
                 lane = Lane.Planned,
                 caption = if (timesMatch) "From this plan · already recorded" else "From this plan · times differ",
-                trailing = elapsedDuration(it.durationMinutes.toLong()),
-                title = "${hhmm(it.startMinute)} – ${hhmm(it.endMinute)}",
+                trailing = if (timesMatch) null else elapsedDuration(it.durationMinutes.toLong()),
+                title = if (timesMatch) null else "${hhmm(it.startMinute)} – ${hhmm(it.endMinute)}",
             ) { CardLink("Open planned block", Lane.Planned, { onOpenPlanned(it.id) }) }
         }
         if (dock == null && actual.taskId == null) SheetTextField(name, { edit.name = it.take(500) }, "Name", placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("actual-name-input"))
