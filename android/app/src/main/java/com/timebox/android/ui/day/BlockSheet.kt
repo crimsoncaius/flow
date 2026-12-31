@@ -1,5 +1,14 @@
 package com.timebox.android.ui.day
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
@@ -37,12 +46,9 @@ import com.timebox.android.data.Day
 import com.timebox.android.data.Lane
 import com.timebox.android.data.TaskType
 import com.timebox.android.data.TimeBlock
-import com.timebox.android.ui.components.CardLink
 import com.timebox.android.ui.components.LinkedTaskRow
-import com.timebox.android.ui.components.RelatedCard
 import com.timebox.android.ui.components.SheetField
 import com.timebox.android.ui.components.SheetHelp
-import com.timebox.android.ui.components.SheetOutlinedButton
 import com.timebox.android.ui.components.SheetSecondary
 import com.timebox.android.ui.components.SheetPrimary
 import com.timebox.android.ui.components.SheetProperty
@@ -187,7 +193,7 @@ internal fun BlockSheet(
             val now = produceState(Instant.now()) {
                 while (true) { kotlinx.coroutines.delay(1000); value = Instant.now() }
             }.value
-            PlannedRecordingCards(
+            PlannedRecordingActions(
                 block = block,
                 day = state.sheetDay,
                 now = now,
@@ -365,9 +371,26 @@ internal fun plannedEndChips(start: Int): List<TimeChip> = listOf(30, 45, 60, 90
     (start + length).takeIf { it <= 1440 }?.let { TimeChip(shortDuration(length.toLong()), LocalTime.of(it / 60 % 24, it % 60)) }
 }
 
-/** Recorded time that belongs to this plan, as related cards, and the action that records it. */
 @Composable
-private fun PlannedRecordingCards(
+private fun RecordingRow(title: String, enabled: Boolean, checked: Boolean = false, onClick: () -> Unit) {
+    val colors = TimeboxTheme.colors
+    val tint = if (enabled) colors.actual else colors.disabledContent
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.actualTint)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (checked) Icons.Outlined.Check else Icons.Outlined.Schedule, null, Modifier.size(20.dp), tint)
+        Text(title, Modifier.weight(1f), color = tint, style = TimeboxTheme.type.label,
+            fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint)
+    }
+}
+
+@Composable
+private fun PlannedRecordingActions(
     block: TimeBlock,
     day: Day?,
     now: Instant,
@@ -379,87 +402,53 @@ private fun PlannedRecordingCards(
 ) {
     val zone = ZoneId.of(day?.timezone ?: "UTC")
     val recording = plannedRecordingState(block, day, now)
-    fun clockLabel(start: Instant?, end: Instant?): DayClockLabel? {
-        if (start == null || end == null || end <= start) return null
-        return ExactInterval(start, end).label(zone, day?.date).takeIf { it.explanation != null }
-    }
-    fun linkedLabel(id: Int): DayClockLabel? {
-        val actual = day?.actualBlocks?.find { it.actualBlock.id == id }?.actualBlock ?: return null
-        return clockLabel(actual.startAt, actual.endAt ?: now)
-    }
-    val requestedRange = clockLabel(block.planStartAt, block.planEndAt?.let { minOf(it, now) })?.range
-        ?: "${hhmm(recording.requestedStartMinute)} – ${hhmm(recording.requestedEndMinute)}"
-    val requestedDuration = elapsedDuration(recording.requestedDurationMinutes ?: (recording.requestedEndMinute - recording.requestedStartMinute).toLong().coerceAtLeast(0))
-    when (recording.kind) {
-        PlannedRecordingKind.AlreadyRecorded -> {
-            val linked = recording.matching!!
-            val showRange = recording.underway || timesEdited
-            val label = linkedLabel(linked.id)
-            RelatedCard(
-                lane = Lane.Actual,
-                caption = "Already recorded · no update needed",
-                trailing = if (showRange) elapsedDuration((label?.minutes ?: (linked.endMinute - linked.startMinute)).toLong()) else null,
-                title = if (showRange) label?.range ?: "${hhmm(linked.startMinute)} – ${hhmm(linked.endMinute)}" else null,
-            ) {
-                CardLink("Open actual", Lane.Actual, { onOpenActual(linked.id) })
+    val enabled = !saving && recording.available
+    val linked = recording.override ?: recording.matching
+    if (linked != null && recording.kind != PlannedRecordingKind.Record) {
+        val exact = recording.kind == PlannedRecordingKind.AlreadyRecorded && !recording.underway && !timesEdited
+        val actual = day?.actualBlocks?.find { it.actualBlock.id == linked.id }?.actualBlock
+        val title = if (exact) "Recorded as planned" else if (actual != null) {
+            actualRowTitle(actual, zone, now)
+        } else {
+            "Actual ${hhmm(linked.startMinute)} – ${hhmm(linked.endMinute)} · ${shortDuration((linked.endMinute - linked.startMinute).toLong())}"
+        }
+        RecordingRow(title, !saving, checked = exact) { onOpenActual(linked.id) }
+        if (recording.kind == PlannedRecordingKind.Override) {
+            OutlinedButton(onClick = onRecord, enabled = enabled,
+                border = BorderStroke(1.dp, TimeboxTheme.colors.actualBorder),
+                modifier = Modifier.heightIn(min = 45.dp)) {
+                Text("Replace with plan times…", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (enabled) TimeboxTheme.colors.actual else TimeboxTheme.colors.disabledContent)
             }
         }
-        PlannedRecordingKind.Override -> {
-            val linked = recording.override!!
-            val label = linkedLabel(linked.id)
-            RelatedCard(
-                lane = Lane.Actual,
-                caption = "Recorded during this plan · times differ",
-                trailing = elapsedDuration((label?.minutes ?: (linked.endMinute - linked.startMinute)).toLong()),
-                title = label?.range ?: "${hhmm(linked.startMinute)} – ${hhmm(linked.endMinute)}",
-                text = if (recording.available) "Plan times: $requestedRange ($requestedDuration)." else "Available after this block starts.",
-            ) {
-                CardLink("Open actual", Lane.Actual, { onOpenActual(linked.id) })
-                SheetOutlinedButton("Replace with plan times…", onRecord, enabled = !saving && recording.available, compact = true)
-            }
+    } else {
+        day?.actualBlocks.orEmpty().map { it.actualBlock }.filter { it.id in block.actualBlockIds }.forEach { actual ->
+            RecordingRow(actualRowTitle(actual, zone, now), !saving) { onOpenActual(actual.id) }
         }
-        PlannedRecordingKind.Record -> {
-            val linkedActuals = day?.actualBlocks.orEmpty().map { it.actualBlock }.filter { it.id in block.actualBlockIds }
-            linkedActuals.forEach { actual ->
-                val id = actual.id
-                RelatedCard(
-                    lane = Lane.Actual,
-                    caption = "Linked Actual · times may differ from this plan",
-                    trailing = elapsedDuration(Duration.between(actual.startAt, actual.endAt ?: now).toMinutes().coerceAtLeast(0)),
-                    title = formatActualRange(actual, zone),
-                ) { CardLink("Open actual", Lane.Actual, { onOpenActual(id) }) }
-            }
-            if (block.googleCalendar != null && !recording.available) {
-                Text(
-                    "Record Actual time after the event starts.",
-                    Modifier.fillMaxWidth().clip(TimeboxShapes.card).background(TimeboxTheme.colors.low)
-                        .padding(horizontal = 8.dp, vertical = 14.dp),
-                    style = TimeboxTheme.type.label, textAlign = TextAlign.Center,
-                )
-            } else {
-                RelatedCard(
-                    lane = Lane.Actual,
-                    caption = if (!recording.available) "Available after this block starts."
-                        else if (linkedActuals.isNotEmpty()) "Record again from this plan" else "Record from this plan",
-                    trailing = requestedDuration,
-                    title = requestedRange,
-                ) {
-                    SheetOutlinedButton(
-                        if (recording.underway) "Record Actual until now" else "Record Actual as planned",
-                        onRecord, enabled = !saving && recording.available, compact = true,
-                    )
-                }
-            }
+        if (block.googleCalendar != null && !recording.available) {
+            Text(
+                "Record Actual time after the event starts.",
+                Modifier.fillMaxWidth().clip(TimeboxShapes.card).background(TimeboxTheme.colors.low)
+                    .padding(horizontal = 8.dp, vertical = 14.dp),
+                style = TimeboxTheme.type.label, textAlign = TextAlign.Center,
+            )
+        } else {
+            if (!recording.available) SheetHelp("Available after this block starts.")
+            RecordingRow(
+                if (recording.underway) "Record Actual until now" else "Record Actual as planned",
+                enabled, onClick = onRecord,
+            )
         }
     }
     error?.let { Text(it, color = TimeboxTheme.colors.error, style = TimeboxTheme.type.bodySmall) }
 }
 
-private fun formatActualRange(actual: ActualBlock, zone: ZoneId): String {
+private fun actualRowTitle(actual: ActualBlock, zone: ZoneId, now: Instant): String {
     val start = actual.startAt.atZone(zone)
     val end = actual.endAt?.atZone(zone)
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val dateTime = DateTimeFormatter.ofPattern("d MMM HH:mm")
     val format = if (end != null && start.toLocalDate() == end.toLocalDate()) clock else dateTime
-    return "${format.format(start)}${start.occurrenceMark()} – ${end?.let { format.format(it) + it.occurrenceMark() } ?: "Now"}"
+    val minutes = Duration.between(actual.startAt, actual.endAt ?: now).toMinutes().coerceAtLeast(0)
+    return "Actual ${format.format(start)}${start.occurrenceMark()} – ${end?.let { format.format(it) + it.occurrenceMark() } ?: "Now"} · ${shortDuration(minutes)}"
 }

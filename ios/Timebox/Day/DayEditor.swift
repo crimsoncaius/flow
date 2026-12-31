@@ -751,6 +751,24 @@ struct DayEditor: View {
         }
     }
 
+    private func recordingRow(_ title: String, checked: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: checked ? "checkmark" : "clock").frame(width: 20)
+                Text(title).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: 13))
+            }
+            .font(.timeboxBody(15, weight: .semibold))
+            .foregroundStyle(Color.actual)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(minHeight: 52)
+            .background(Color.actualTint, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(changed)
+    }
+
     @ViewBuilder private func tracking(_ item: DayItem) -> some View {
         let records = model.tracking.records.filter { $0["planned_block_id"].int == item.record.id }
             .compactMap { DayItem.recording($0, now: axis.clock.now, axis: axis) }
@@ -760,34 +778,33 @@ struct DayEditor: View {
         }
         ForEach(records) { actual in
             let exact = !actual.running && actual.interval == item.interval
-            BlockLinkCard(axis: axis, interval: actual.interval, actual: true,
-                          caption: exact ? "Already recorded · no update needed" : "Linked Actual", showTime: !exact || start != item.interval.start || end != item.interval.end) {
-                Button {
-                    onTrack { model.tracking.showEditor(actual.record) }
-                } label: {
-                    Text(actual.running ? "Running" : "Open Actual")
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                }.foregroundStyle(Color.actual)
+            let checked = exact && start == item.interval.start && end == item.interval.end
+            let prefix = actual.running ? "Running" : "Actual"
+            let title = checked ? "Recorded as planned" : "\(prefix) \(axis.range(actual.interval)) · \(DayAxis.length(actual.interval.duration))"
+            recordingRow(title, checked: checked) {
+                onTrack { model.tracking.showEditor(actual.record) }
             }
-            .disabled(changed)
+            .accessibilityHint("Open Actual")
         }
         if item.record.id > 0 && !recorded && (!imported || item.interval.start < axis.clock.now) {
             let available = item.interval.start < axis.clock.now
-            let interval = available ? DateInterval(start: item.interval.start, end: min(item.interval.end, axis.clock.now)) : item.interval
-            let caption = records.isEmpty ? "Record from this plan" : "Record again from this plan"
-            BlockLinkCard(axis: axis, interval: interval, actual: true,
-                          caption: available ? caption : "Available after this block starts.") {
-                Button {
-                    onTrack { model.tracking.showRecord(plan: item.record) }
-                } label: {
-                    Text(item.interval.end > interval.end ? "Record Actual until now" : TrackingRecording.actionTitle)
-                        .padding(.horizontal, 14).frame(minHeight: 44)
-                        .overlay(Capsule().strokeBorder(Color.muted))
-                        .contentShape(Capsule())
-                }
-                .disabled(!available)
+            let underway = available && item.interval.end > axis.clock.now
+            let replace = records.contains {
+                $0.interval.start < min(item.interval.end, axis.clock.now) && $0.interval.end > item.interval.start
             }
-            .disabled(changed)
+            let record = { onTrack { model.tracking.showRecord(plan: item.record) } }
+            if !available { Text("Available after this block starts.").foregroundStyle(Color.muted) }
+            if available && replace {
+                Button("Replace with plan times…", action: record)
+                    .buttonStyle(.plain)
+                    .font(.timeboxBody(14, weight: .semibold)).foregroundStyle(Color.actual)
+                    .padding(.horizontal, 20).frame(minHeight: 45)
+                    .overlay(Capsule().strokeBorder(Color.actualBorder))
+                    .disabled(changed)
+            } else {
+                recordingRow(underway ? "Record Actual until now" : TrackingRecording.actionTitle, action: record)
+                    .disabled(!available)
+            }
         }
     }
 

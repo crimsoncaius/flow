@@ -289,6 +289,8 @@ final class DayLayoutUITests: XCTestCase {
         XCTAssertTrue(editor.buttons["day.start"].exists)
         XCTAssertTrue(editor.buttons["Record Actual as planned"].exists ||
                       editor.buttons["Record Actual until now"].exists)
+        XCTAssertFalse(editor.staticTexts["Record from this plan"].exists)
+        XCTAssertFalse(editor.staticTexts["Record again from this plan"].exists)
         XCTAssertFalse(editor.buttons["Start tracking"].exists)
         XCTAssertFalse(editor.buttons["Switch to this block"].exists)
         tap("day.start")
