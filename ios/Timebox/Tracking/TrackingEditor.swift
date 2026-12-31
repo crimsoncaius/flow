@@ -311,18 +311,9 @@ struct TrackingEditor: View {
     }
 
     var body: some View {
-        Group {
-            if edit.mode == .timeline {
-                DayTimeDock(edit: edit, axis: axis, saveID: "tracking.save",
-                            enabled: store.ready && end > start && (action != .edit || changedRecording),
-                            cancel: { if unsavedBlock { discard = true } else { dismiss() } },
-                            save: { save() })
-            } else {
-                detailsBody
-            }
-        }
-        .disabled(saving)
-        .blockDismissal(edited: unsavedBlock, busy: saving, discard: $discard) { dismiss() }
+        detailsBody
+            .disabled(saving)
+        .blockDismissal(edited: edit.mode == .editor && unsavedBlock, busy: saving, discard: $discard) { dismiss() }
         .confirmationDialog("Discard unsaved changes?", isPresented: $discard, titleVisibility: .visible) {
             Button("Discard changes") { dismiss() }
             Button("Keep editing", role: .cancel) {}
@@ -332,70 +323,86 @@ struct TrackingEditor: View {
     private var detailsBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if (action == .start || action == .switch) && plannedStart == nil {
-                    HStack(alignment: .top, spacing: 8) {
-                        header
-                        Spacer(minLength: 0)
-                        Button { showExtras.toggle() } label: {
-                            Image(systemName: showExtras ? "chevron.up" : "link")
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(showExtras ? Color.actual : Color.muted)
-                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                if edit.mode != .editor { DayBlockHeader(edit: edit, axis: axis) }
+                if edit.showsDetails {
+                    if (action == .start || action == .switch) && plannedStart == nil {
+                        HStack(alignment: .top, spacing: 8) {
+                            header
+                            Spacer(minLength: 0)
+                            Button { showExtras.toggle() } label: {
+                                Image(systemName: showExtras ? "chevron.up" : "link")
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundStyle(showExtras ? Color.actual : Color.muted)
+                                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(planning ? "Task" : "Task and note")
+                            .accessibilityValue(showExtras ? "Expanded" : "Collapsed")
+                            .accessibilityIdentifier("tracking.extras")
                         }
-                        .accessibilityLabel(planning ? "Task" : "Task and note")
-                        .accessibilityValue(showExtras ? "Expanded" : "Collapsed")
-                        .accessibilityIdentifier("tracking.extras")
+                    } else if edit.mode == .editor { header }
+                    if action == .add, end > start, end.timeIntervalSince(start) <= 25 * 3600 {
+                        AppActivityEvidence(interval: DateInterval(start: start, end: end), axis: axis)
                     }
-                } else { header }
-                if action == .add, end > start, end.timeIntervalSince(start) <= 25 * 3600 {
-                    AppActivityEvidence(interval: DateInterval(start: start, end: end), axis: axis)
-                }
-                if closedBlock {
-                    if edit.mode == .editor {
-                        BlockTimeRow(start: $edit.start, end: $edit.end, axis: axis, prefix: "tracking", lane: .actual)
+                    if closedBlock {
+                        if edit.mode == .editor {
+                            BlockTimeRow(start: $edit.start, end: $edit.end, axis: axis, prefix: "tracking", lane: .actual)
+                        }
+                        if end <= start {
+                            Text("End must be after start.").font(.timeboxBody(12)).foregroundStyle(Color.nowLine)
+                        } else if let change = axis.change(DateInterval(start: start, end: end)) {
+                            Text(change).font(.timeboxBody(12)).foregroundStyle(Color.muted)
+                        }
+                    } else if runningEdit {
+                        BlockTimeField(title: "Start", date: $edit.start, axis: axis, id: "tracking.startTime", lane: .actual)
                     }
-                    if end <= start {
-                        Text("End must be after start.").font(.timeboxBody(12)).foregroundStyle(Color.nowLine)
-                    } else if let change = axis.change(DateInterval(start: start, end: end)) {
-                        Text(change).font(.timeboxBody(12)).foregroundStyle(Color.muted)
+                    if action == .edit, let target { planLink(target) }
+                    if transition { transitionForm }
+                    else { details }
+                    if action == .edit, let target {
+                        taskLinks(target)
+                        if let workout = workouts?.snapshot.linked(target.id) {
+                            Button("Open workout", systemImage: "dumbbell") { openWorkout(workout.id) }
+                        }
                     }
-                } else if runningEdit {
-                    BlockTimeField(title: "Start", date: $edit.start, axis: axis, id: "tracking.startTime", lane: .actual)
-                }
-                if action == .edit, let target { planLink(target) }
-                if transition { transitionForm }
-                else { details }
-                if action == .edit, let target {
-                    taskLinks(target)
-                    if let workout = workouts?.snapshot.linked(target.id) {
-                        Button("Open workout", systemImage: "dumbbell") { openWorkout(workout.id) }
+                    if edit.mode != .editor {
+                        if let problem { Text(problem).font(.timeboxBody(12)).foregroundStyle(Color.nowLine) }
+                        if action == .edit && !runningEdit { TimelineDeleteButton { deleting = true } }
                     }
                 }
             }
             .font(.timeboxBody(13.5)).foregroundStyle(Color.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 22).padding(.top, 26).padding(.bottom, 12)
+            .padding(.horizontal, 22).padding(.top, edit.mode != .editor && !edit.dragging ? 4 : 26).padding(.bottom, 12)
             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: {
-                if allowsCompactSheet { contentHeight = $0 }
+                if edit.mode == .details { edit.detailHeight = $0 }
+                else if allowsCompactSheet { contentHeight = $0 }
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                if let problem {
-                    Text(problem).font(.timeboxBody(12)).foregroundStyle(Color.nowLine)
-                        .padding(.horizontal, 22).padding(.vertical, 6)
+        .safeAreaInset(edge: edit.mode == .editor ? .bottom : .top, spacing: 0) {
+            if edit.mode != .editor && !edit.dragging {
+                TimelineEditorActions(edit: edit, title: saveTitle,
+                                      enabled: store.ready && blocked == nil && (action != .edit || changedRecording),
+                                      busy: saving,
+                                      close: { dismiss() },
+                                      save: { if replacingRows.isEmpty { save() } else { replacing = true } })
+            } else if edit.mode == .editor {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let problem {
+                        Text(problem).font(.timeboxBody(12)).foregroundStyle(Color.nowLine)
+                            .padding(.horizontal, 22).padding(.vertical, 6)
+                    }
+                    BlockEditorActions(actual: true, title: saveTitle,
+                                       enabled: store.ready && blocked == nil && (action != .edit || changedRecording), busy: saving,
+                                       cancel: closedBlock ? nil : { if changedRecording { discard = true } else { dismiss() } },
+                                       delete: action == .edit && !runningEdit ? { deleting = true } : nil,
+                                       save: { if replacingRows.isEmpty { save() } else { replacing = true } },
+                                       saveID: "tracking.save")
                 }
-                BlockEditorActions(actual: true, title: saveTitle,
-                                   enabled: store.ready && blocked == nil && (action != .edit || changedRecording), busy: saving,
-                                   cancel: closedBlock ? nil : { if changedRecording { discard = true } else { dismiss() } },
-                                   delete: action == .edit && !runningEdit ? { deleting = true } : nil,
-                                   save: { if replacingRows.isEmpty { save() } else { replacing = true } },
-                                   saveID: "tracking.save")
-            }
-            .background(Color.field)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: {
-                if allowsCompactSheet { footerHeight = $0 }
+                .background(Color.field)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: {
+                    if allowsCompactSheet { footerHeight = $0 }
+                }
             }
         }
         .background(Color.field)
@@ -451,15 +458,7 @@ struct TrackingEditor: View {
     }
 
     @ViewBuilder private var header: some View {
-        if edit.mode == .details {
-            DayTimelineTimeButton(edit: edit) {
-                if let interval = edit.interval {
-                    BlockTimeSummary(axis: axis, interval: interval, actual: true)
-                } else {
-                    Text("Edit time on timeline")
-                }
-            }
-        } else if action == .edit && !runningEdit && end > start {
+        if action == .edit && !runningEdit && end > start {
             BlockTimeSummary(axis: axis, interval: DateInterval(start: start, end: end), actual: true)
         } else {
             VStack(alignment: .leading, spacing: 4) {
@@ -554,7 +553,7 @@ struct TrackingEditor: View {
 
     @ViewBuilder private var details: some View {
         if closedBlock {
-            if linkedTask == nil { BlockTextField("Name", text: $edit.name, id: "tracking.name") }
+            if edit.mode == .editor && linkedTask == nil { BlockTextField("Name", text: $edit.name, id: "tracking.name") }
             typeField.blockChoice()
         } else { activityFields }
         extras
@@ -855,7 +854,7 @@ struct TrackingEditor: View {
     private func save(confirmed: TrackingPlan? = nil) {
         guard !saving else { return }
         if action != .stop, typeID == nil, pendingPath == nil, selected["name"].isNull, linkedTask == nil {
-            problem = "Enter an activity name or choose a Task Type."
+            problem = edit.creatingOnTimeline ? "Enter an activity name." : "Enter an activity name or choose a Task Type."
             return
         }
         if let task = linkedTask, planner.pending(task.id) {

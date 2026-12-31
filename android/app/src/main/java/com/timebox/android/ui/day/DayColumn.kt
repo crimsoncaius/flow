@@ -150,6 +150,7 @@ internal fun DayColumn(
     onCommitMove: (BlockRef, ColumnSpan) -> Unit,
     appLane: DayUsage? = null,
     timeEdit: TimelineBlockEdit? = null,
+    draftDismissTarget: Modifier = Modifier,
     onTimeEditDrag: (ColumnSpan?) -> Unit = {},
 ) {
     val density = LocalDensity.current
@@ -295,10 +296,10 @@ internal fun DayColumn(
         laneRoom(latestState.loadedDays(), edit.date, edit.lane, edit.selectedId, sameDay = edit.lane == Lane.Planned)
             .copy(minimumMinutes = edit.span.minutes.coerceIn(1, BLOCK_INTERACTION_STEP_MINUTES))
 
-    LaunchedEffect(held != null, timeHeld != null) {
-        while (held != null || timeHeld != null) {
-            val time = timeHeld
-            val bounds = (if (time != null) time.room.reach(time.original) else room?.bounds) ?: break
+    // The timeline editor never scrolls the day on the user's behalf.
+    LaunchedEffect(held != null) {
+        while (held != null) {
+            val bounds = room?.bounds ?: break
             val items = list.columnItems()
             val step = edgeScrollStep(
                 pointerY - viewportBounds.top, viewportBounds.height, edgeZonePx, SAVED_BLOCK_DRAG_SCROLL_STEP_PX,
@@ -308,21 +309,6 @@ internal fun DayColumn(
             if (step != 0f) list.scrollBy(step)
             delay(SAVED_BLOCK_DRAG_SCROLL_FRAME_MILLIS)
         }
-    }
-    val viewportHeight = list.layoutInfo.viewportSize.height
-    LaunchedEffect(timeEdit?.span, timeEdit?.date, viewportHeight, timeHeld != null) {
-        val edit = latestTimeEdit ?: return@LaunchedEffect
-        if (timeHeld != null || viewportHeight <= 0) return@LaunchedEffect
-        val items = list.columnItems()
-        val top = columnEdgeY(items, edit.span.start, grid(), isEnd = false) ?: return@LaunchedEffect
-        val bottom = columnEdgeY(items, edit.span.end, grid(), isEnd = true) ?: return@LaunchedEffect
-        val room = viewportHeight - headroomPx * 2
-        val delta = when {
-            top < headroomPx || bottom - top > room -> top - headroomPx
-            bottom > viewportHeight - headroomPx -> bottom - viewportHeight + headroomPx
-            else -> 0f
-        }
-        if (kotlin.math.abs(delta) >= 1f) list.scrollBy(delta)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().testTag("day-column")) {
@@ -390,23 +376,27 @@ internal fun DayColumn(
                 items(DAY_COLUMN_COUNT, key = { it }) { index ->
                     val date = dayColumnDate(index)
                     val interactive = !preview && !settling && timeEdit == null
-                    DayColumnItem(
-                        list = pageList,
-                        date = date,
-                        state = state,
-                        appLane = appLane,
-                        isShown = !preview && date == state.date,
-                        onRetry = { onRetry(date) },
-                        onTapSlot = { lane, minute -> if (interactive) onTapSlot(date, lane, minute) },
-                        onSelectBlock = { id -> if (interactive) onSelectBlock(BlockRef(date, id)) },
-                        onBlockDrag = if (timeEdit == null) {
-                            { event -> if (interactive || event !is BlockDragEvent.Start) onBlockDrag(date, event) }
-                        } else null,
-                        heldBlockId = held?.block?.id,
-                        holdsDrag = held?.ref?.date == date,
-                        onPlacementError = { placementFailure = it },
-                        timeEdit = timeEdit,
-                    )
+                    Box {
+                        DayColumnItem(
+                            list = pageList,
+                            date = date,
+                            state = state,
+                            appLane = appLane,
+                            isShown = !preview && date == state.date,
+                            onRetry = { onRetry(date) },
+                            onTapSlot = { lane, minute -> if (interactive) onTapSlot(date, lane, minute) },
+                            onSelectBlock = { id -> if (interactive) onSelectBlock(BlockRef(date, id)) },
+                            onBlockDrag = if (timeEdit == null) {
+                                { event -> if (interactive || event !is BlockDragEvent.Start) onBlockDrag(date, event) }
+                            } else null,
+                            heldBlockId = held?.block?.id,
+                            holdsDrag = held?.ref?.date == date,
+                            onPlacementError = { placementFailure = it },
+                            timeEdit = timeEdit,
+                        )
+                        // Keep grid taps below the draggable preview and inside the scrolling list.
+                        if (draftDismissTarget != Modifier) Box(Modifier.matchParentSize().then(draftDismissTarget))
+                    }
                 }
             }
         }

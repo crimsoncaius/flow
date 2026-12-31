@@ -21,35 +21,97 @@ final class DayLayoutUITests: XCTestCase {
         left.press(forDuration: 0.05, thenDragTo: right)
 
         for (x, prefix, nameID) in [(0.35, "day", "day.name"), (0.75, "tracking", "tracking.name")] {
+            let originalTop = timeline.frame.minY
             timeline.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.4)).tap()
-            let range = app.buttons["day.exactTimes"]
+            let range = app.buttons["day.compact.start"]
             XCTAssertTrue(range.waitForExistence(timeout: 5))
-            let original = range.label
+            XCTAssertLessThan(timeline.frame.minY, originalTop)
+            let heading = app.staticTexts["day.blockLane"]
+            XCTAssertEqual(heading.label, prefix == "day" ? "PLANNED BLOCK · NEW" : "ACTUAL BLOCK · NEW")
+            XCTAssertTrue(heading.isHittable)
+            let original = range.value as? String
+            XCTAssertTrue(app.buttons["day.compact.end"].isHittable)
             range.tap()
-            XCTAssertTrue(app.buttons[prefix + ".start"].waitForExistence(timeout: 5))
-            XCTAssertTrue(app.buttons[prefix + ".end"].exists)
-            range.tap()
+            let cancel = app.buttons["timePicker.cancel"]
+            XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["timePicker.confirm"].exists)
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(range.value as? String, original)
 
             let name = app.textFields[nameID]
             XCTAssertTrue(name.isHittable)
             name.tap()
             name.typeText("Timeline draft\n")
-            app.buttons["day.blockDetails"].tap()
-            let editTime = app.buttons["day.editTimeOnTimeline"]
-            XCTAssertTrue(editTime.waitForExistence(timeout: 5))
-            let timeInputs = app.buttons.matching(NSPredicate(format: "label != %@", "Start tracking"))
-            XCTAssertFalse(timeInputs[prefix + ".start"].exists)
-            XCTAssertFalse(app.buttons[prefix + ".end"].exists)
-            editTime.tap()
-            XCTAssertTrue(range.waitForExistence(timeout: 5))
-            XCTAssertEqual(range.label, original)
-            XCTAssertEqual(app.textFields[nameID].value as? String, "Timeline draft")
-            app.buttons["Cancel"].tap()
-            let discard = app.buttons["Discard changes"]
-            XCTAssertTrue(discard.waitForExistence(timeout: 5))
-            discard.tap()
+            XCTAssertFalse(app.buttons["day.blockDetails"].exists)
+            let close = app.buttons["day.closeBlock"]
+            let create = app.buttons[prefix == "day" ? "day.saveBlock" : "tracking.save"]
+            XCTAssertFalse(close.exists)
+            XCTAssertEqual(create.label, "Create")
+            XCTAssertEqual(heading.frame.minX, name.frame.minX, accuracy: 15)
+            XCTAssertEqual(create.frame.midY, heading.frame.midY, accuracy: 3)
+            XCTAssertTrue(create.isHittable)
+            XCTAssertTrue(app.buttons["Sheet Grabber"].exists)
+            heading.swipeUp()
+            XCTAssertTrue(range.isHittable)
+            XCTAssertFalse(app.buttons["day.detail.end"].exists)
+            XCTAssertFalse(app.staticTexts["Task Type"].exists)
+            XCTAssertEqual(name.value as? String, "Timeline draft")
+            app.buttons["day.compact.end"].tap()
+            XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+            let preview = app.descendants(matching: .any)["day.timeDraft"].firstMatch
+            XCTAssertTrue(preview.waitForExistence(timeout: 3))
+            XCTAssertTrue(preview.label.hasPrefix("Timeline draft,"))
+            XCTAssertFalse(preview.staticTexts["Timeline draft"].exists)
+            preview.tap()
+            XCTAssertTrue(range.isHittable)
+            let center = preview.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            center.press(forDuration: 0.1, thenDragTo: center.withOffset(CGVector(dx: 0, dy: -30)),
+                         withVelocity: .slow, thenHoldForDuration: 0.3)
+            XCTAssertTrue(name.waitForExistence(timeout: 3))
+            XCTAssertEqual(name.value as? String, "Timeline draft")
+            XCTAssertTrue(range.isHittable)
+            timeline.coordinate(withNormalizedOffset: CGVector(dx: x < 0.5 ? 0.8 : 0.3, dy: 0.3)).tap()
+            XCTAssertFalse(app.buttons["Discard changes"].exists)
             XCTAssertTrue(range.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["day.display"].waitForExistence(timeout: 3))
+            XCTAssertEqual(timeline.frame.minY, originalTop, accuracy: 2)
         }
+
+        timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.4)).tap()
+        let compact = app.buttons["day.compact.start"]
+        XCTAssertTrue(compact.waitForExistence(timeout: 5))
+        app.textFields["day.name"].tap()
+        let title = "Quick plan " + UUID().uuidString.prefix(6)
+        app.textFields["day.name"].typeText(title + "\n")
+        XCTAssertTrue(compact.isHittable)
+        app.buttons["day.saveBlock"].tap()
+        XCTAssertTrue(compact.waitForNonExistence(timeout: 5))
+
+        // A snapped start can lie just below the original tap. Reopen the saved block by name.
+        let block = timeline.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title + ",")).firstMatch
+        XCTAssertTrue(block.waitForExistence(timeout: 5))
+        block.tap()
+        let saved = app.textFields["day.name"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["day.blockLane"].label, "PLANNED BLOCK")
+        XCTAssertTrue(app.buttons["day.detail.end"].isHittable)
+        XCTAssertTrue(app.buttons["Sheet Grabber"].exists)
+        guard saved.value as? String == title else { return XCTFail("Expected the saved plan") }
+        saved.tap()
+        saved.typeText(" changed\n")
+        app.buttons["day.closeBlock"].tap()
+        XCTAssertTrue(saved.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Discard changes"].exists)
+        XCTAssertTrue(block.waitForExistence(timeout: 5))
+        block.tap()
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        guard saved.value as? String == title else { return XCTFail("Closing changed the saved plan") }
+        app.buttons["Delete block"].tap()
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(saved.waitForNonExistence(timeout: 5))
     }
 
     @MainActor func testPlacementEndUsesTimeboxTimePicker() throws {

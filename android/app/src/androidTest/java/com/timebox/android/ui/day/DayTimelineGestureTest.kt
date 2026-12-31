@@ -9,6 +9,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +30,7 @@ import com.timebox.android.data.TimeBlock
 import com.timebox.android.ui.theme.TimeboxTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDate
@@ -664,7 +668,7 @@ class DayTimelineGestureTest {
     }
 
     @Test
-    fun newPlannedBlockKeepsDraftWhileSwitchingModesAndMovingTime() {
+    fun newPlannedBlockStaysCompactWhileMovingTime() {
         val date = LocalDate.of(2026, 8, 20)
         val initial = stateWithBlock(date, startMinute = 600, endMinute = 660, serverNowMinute = 540)
         val edit = mutableStateOf(initial)
@@ -674,28 +678,81 @@ class DayTimelineGestureTest {
             onTapSlot = { lane, minute -> edit.value = edit.value.copy(draft = timelineTapDraft(initial.day!!, lane, minute)) },
             onNameChange = { edit.value = edit.value.copy(nameInput = it) },
             onTimesChange = { a, b -> edit.value = edit.value.copy(startInput = a, endInput = b) },
+            onDismissSheet = { edit.value = initial },
             onCreateDraft = {
                 saved = Triple(edit.value.sheetStart, edit.value.sheetEnd, edit.value.nameInput)
                 edit.value = initial
             },
         )
+        compose.onNodeWithTag("day-header").assertIsDisplayed()
         val now = compose.onNodeWithTag("day-now-line").fetchSemanticsNode().boundsInRoot.top
         val planned = compose.onNodeWithTag("day-lane-planned").fetchSemanticsNode().boundsInRoot
         compose.onRoot().performTouchInput { click(Offset(planned.center.x, now + 6f)) }
         compose.onNodeWithTag("timeline-edit-panel").assertIsDisplayed()
+        compose.onNodeWithTag("day-header").assertDoesNotExist()
+        assertTrue(compose.onNodeWithTag("day-now-line").fetchSemanticsNode().boundsInRoot.top < now)
+        val inPreview = hasAnyAncestor(hasTestTag("timeline-edit-block"))
+        compose.onNode(hasText("Planned") and inPreview).assertDoesNotExist()
+        val heading = compose.onNode(hasText("PLANNED BLOCK · NEW") and hasAnyAncestor(hasTestTag("timeline-edit-panel")))
+        heading.assertIsDisplayed()
+        compose.onNodeWithText("Name").assertDoesNotExist()
+        compose.onNodeWithText("Add a name").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithTag("timeline-edit-close").assertDoesNotExist()
+        compose.onNodeWithText("Create").assertIsDisplayed()
         compose.onNodeWithTag("timeline-edit-name").performTextInput("Write outline")
-        compose.onNodeWithText("Details").performClick()
-        compose.onNodeWithTag("block-name-input").assertTextContains("Write outline")
-        compose.onNodeWithTag("edit-time-on-timeline").performClick()
+        compose.onNode(hasText("Write outline") and inPreview).assertDoesNotExist()
         compose.onNodeWithTag("timeline-edit-name").assertTextContains("Write outline")
-        compose.onNodeWithTag("timeline-edit-block").performTouchInput {
-            swipe(center, center + Offset(0f, height / 2f), durationMillis = 250)
+        compose.onNodeWithText("Details").assertDoesNotExist()
+        compose.onNodeWithTag("timeline-edit-block").performTouchInput { click(center) }
+        heading.assertIsDisplayed()
+        compose.onNodeWithTag("day-lane-actual").performTouchInput { click(center) }
+        compose.onNodeWithText("Discard changes").assertDoesNotExist()
+        compose.onNodeWithTag("timeline-edit-panel").assertDoesNotExist()
+        compose.onNodeWithTag("day-header").assertIsDisplayed()
+        val restored = compose.onNodeWithTag("day-now-line").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(kotlin.math.abs(restored - now) < 2f)
+        compose.runOnIdle { assertNull(saved) }
+        compose.onRoot().performTouchInput { click(Offset(planned.center.x, now + 6f)) }
+        compose.onNodeWithText("Add a name").assertIsDisplayed()
+        compose.onNodeWithTag("timeline-edit-name").performTextInput("Write outline")
+        val grabber = compose.onNodeWithTag("timeline-edit-handle").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        heading.performTouchInput {
+            swipe(center, center - Offset(0f, height * 16f), durationMillis = 300)
         }
-        compose.onNodeWithTag("timeline-edit-exact").performClick()
-        compose.onNodeWithContentDescription("Start time").assertExists()
-        compose.onNodeWithContentDescription("End time").assertExists()
-        assertNull(saved)
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Task Type").assertDoesNotExist()
+        compose.onNodeWithText("Add a note").assertDoesNotExist()
+        compose.onNodeWithTag("timeline-edit-name").assertTextContains("Write outline")
+        heading.assertIsDisplayed()
+        val panel = compose.onNodeWithTag("timeline-edit-panel").fetchSemanticsNode().boundsInRoot
+        val create = compose.onNodeWithTag("timeline-edit-save").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val label = heading.fetchSemanticsNode().boundsInRoot
+        assertTrue(label.right < create.left)
+        assertTrue(label.center.y in create.top..create.bottom)
+        assertTrue(kotlin.math.abs(grabber.center.x - panel.center.x) < 2f)
+        val name = compose.onNodeWithTag("timeline-edit-name").fetchSemanticsNode().boundsInRoot
+        assertTrue(label.left >= name.left - 1f && label.left <= name.left + 15 * compose.density.density)
+        compose.onNodeWithContentDescription("End time").performClick()
+        compose.onNodeWithTag("timePicker.minute").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag("timePicker.minute").assertDoesNotExist()
+        heading.assertIsDisplayed()
+        compose.onNodeWithTag("timeline-edit-name").assertTextContains("Write outline")
+        val preview = compose.onNodeWithTag("timeline-edit-block")
+        preview.performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, height / 2f), 250L)
+        }
+        compose.onNodeWithTag("timeline-drag-time").assertIsDisplayed()
+        compose.onNodeWithTag("timeline-edit-name").assertDoesNotExist()
+        preview.performTouchInput { up() }
+        compose.onNodeWithTag("timeline-edit-name").assertTextContains("Write outline")
+        compose.onNodeWithTag("timeline-drag-time").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Start time").performClick()
+        compose.onNodeWithTag("timePicker.minute").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag("timePicker.minute").assertDoesNotExist()
+        compose.onNodeWithText("Create").performClick()
         compose.runOnIdle { assertEquals(Triple(555, 585, "Write outline"), saved) }
     }
 
@@ -720,7 +777,8 @@ class DayTimelineGestureTest {
             onTimesChange = { a, b -> state.value = state.value.copy(startInput = a, endInput = b) },
         )
         compose.onNodeWithTag("day-block-7").performTouchInput { click(center) }
-        compose.onNodeWithTag("edit-time-on-timeline").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("timeline-detail-times").assertIsDisplayed()
+        compose.onNodeWithTag("timeline-edit-handle").performClick()
         val neighbor = compose.onNodeWithTag("day-block-8")
         neighbor.performTouchInput { click(center) }
         val y = neighbor.fetchSemanticsNode().boundsInRoot.center.y
@@ -744,6 +802,7 @@ class DayTimelineGestureTest {
         stateProvider: () -> DayUiState = { state },
         onNameChange: (String) -> Unit = {},
         onTimesChange: (Int, Int) -> Unit = { _, _ -> },
+        onDismissSheet: () -> Unit = {},
         onCreateDraft: () -> Unit = {},
     ) {
         compose.setContent {
@@ -760,7 +819,7 @@ class DayTimelineGestureTest {
                             val midnight = columnMinute(ref.date, 0)
                             onCommitMove(ref.id, span.start - midnight, span.end - midnight)
                         },
-                        onDismissSheet = {}, onChooseType = {}, onTypeQueryChange = {},
+                        onDismissSheet = onDismissSheet, onChooseType = {}, onTypeQueryChange = {},
                         onCreateType = {}, onNoteChange = {}, onDeleteSelected = {},
                         onNameChange = onNameChange, onPlannedTimesInput = onTimesChange,
                         onCreateDraft = onCreateDraft,

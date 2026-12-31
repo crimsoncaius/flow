@@ -12,7 +12,6 @@ import com.timebox.android.ui.components.SheetHelp
 import com.timebox.android.ui.components.SheetSecondary
 import com.timebox.android.ui.components.SheetPrimary
 import com.timebox.android.ui.components.SheetTextField
-import com.timebox.android.ui.components.TimeboxSheet
 import com.timebox.android.ui.elapsedDuration
 import com.timebox.android.ui.theme.TimeboxTheme
 import java.time.Duration
@@ -33,7 +32,7 @@ internal fun LogTimeForm(
     fromAppActivity: Boolean = false,
     linkedTaskId: Int? = null,
     changed: Boolean = false,
-    onOpenTimeline: (() -> Unit)? = null,
+    dock: TimelineDock? = null,
 ) {
     val colors = TimeboxTheme.colors
     val range = runCatching {
@@ -43,12 +42,13 @@ internal fun LogTimeForm(
     }
     val minutes = range.getOrNull()
     val date = runCatching { LocalDateTime.parse(start.local).format(DateTimeFormatter.ofPattern("EEE d MMM")) }.getOrNull()
-    TimeboxSheet(
+    BlockEditorSheet(
+        dock = dock,
         lane = Lane.Actual,
         kicker = "Actual block · New",
         title = "Log time",
         subtitle = listOfNotNull(date, zone.id).joinToString(" · "),
-        meta = if (onOpenTimeline == null) minutes?.let(::elapsedDuration) else null,
+        meta = if (dock == null) minutes?.let(::elapsedDuration) else null,
         onDismiss = onDismiss,
         busy = saving,
         confirmDiscard = changed,
@@ -64,16 +64,12 @@ internal fun LogTimeForm(
             allowSuggestion = !saving && selectedTypeId == null && pendingPath == null && query.isBlank(),
             choose = onChooseType,
         )
-        if (onOpenTimeline != null) {
-            val clock = DateTimeFormatter.ofPattern("HH:mm")
-            val rangeText = "${LocalDateTime.parse(start.local).format(clock)} – ${LocalDateTime.parse(end.local).format(clock)}"
-            TimelineEditTimeButton(listOfNotNull(rangeText, minutes?.let(::elapsedDuration)).joinToString(" · "), !saving, onOpenTimeline)
-        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (dock == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f)) { ActivityTimeField("Start", start, zone, compact = true, actual = true, enabled = !saving, onChange = onStart) }
             Box(Modifier.weight(1f)) { ActivityTimeField("End", end, zone, compact = true, actual = true, enabled = !saving, onChange = onEnd) }
         }
         range.exceptionOrNull()?.let { SheetHelp(it.message ?: "Choose a valid time range.", color = colors.error) }
-        if (linkedTaskId == null) SheetTextField(name, onName, "Name", placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("log-name-input"))
+        if (dock == null && linkedTaskId == null) SheetTextField(name, onName, "Name", placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("log-name-input"))
         TaskTypePicker(
             taskTypes, query, onQuery, selectedTypeId, onChooseType, onCreateType,
             rowLabel = "Task Type", pendingPath = pendingPath, automatic = true,

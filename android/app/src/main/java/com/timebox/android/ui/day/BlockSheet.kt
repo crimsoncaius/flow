@@ -100,13 +100,14 @@ internal fun BlockSheet(
     actualEdit: ActualBlockEdit? = null,
     onOpenTimeline: (() -> Unit)? = null,
     onOpenDetails: (() -> Unit)? = null,
+    onDockHeight: (androidx.compose.ui.unit.Dp) -> Unit = {},
     timelinePreview: ColumnSpan? = null,
 ) {
     if (state.sheetLane == Lane.Actual) {
         ActivityActualEditor(
             state, onDismiss, onOpenLinkedTask = onOpenLinkedTask, onOpenPlanned = onOpenActual,
             draft = actualEdit, onOpenTimeline = onOpenTimeline, onOpenDetails = onOpenDetails,
-            timelinePreview = timelinePreview,
+            timelinePreview = timelinePreview, onDockHeight = onDockHeight,
         )
         return
     }
@@ -128,26 +129,28 @@ internal fun BlockSheet(
     val exactFields: @Composable () -> Unit = {
         PlannedTimeFields(state.sheetStart, state.sheetEnd, label, state.sheetDate, zone, !state.saving, onChangeTimes)
     }
-    if (onOpenDetails != null) {
+    val dock = if (onOpenDetails != null || onOpenTimeline != null) {
         val linkedId = block?.taskId ?: state.draft?.taskId
         val linked = block?.task?.title ?: linkedId?.let { id -> state.readyTasks.find { it.id == id }?.title ?: "Task" }
-        TimelineEditPanel(
-            Lane.Planned, state.nameInput.takeIf { linked == null }, onNameChange,
+        TimelineDock(
+            state.nameInput.takeIf { linked == null }, onNameChange,
             readout = timelinePreview?.let { span ->
                 val label = state.sheetDay?.let { plannedLabel(it, block, span.start - base, span.end - base) }
                 timelineReadout(span, state.sheetDate, label)
             } ?: readout,
-            dragging = timelinePreview != null, saving = state.saving,
-            canSave = timesError == null && (isDraft || changed), changed = changed,
-            onCancel = onDismiss, onSave = if (isDraft) onCreateDraft else onSave, onDetails = onOpenDetails,
-            problem = timesError, exactFields = exactFields, linkedTask = linked,
+            creating = isDraft, dragging = timelinePreview != null,
+            expand = onOpenDetails, collapse = onOpenTimeline,
+            onHeight = onDockHeight,
+            problem = timesError, linkedTask = linked,
+            editTime = { start, dismiss ->
+                PlannedTimePicker(start, state.sheetStart, state.sheetEnd, state.sheetDate, zone, onChangeTimes, dismiss)
+            },
         )
-        return
-    }
+    } else null
     var deleting by remember(state.selected) { mutableStateOf(false) }
 
-    TimeboxSheet(
-        lane = Lane.Planned,
+    BlockEditorSheet(
+        dock = dock, lane = Lane.Planned,
         kicker = sheetKicker(if (isDraft) "Planned block · New" else "Planned block", state.sheetDate, state.date),
         title = range.takeIf { !isDraft && onOpenTimeline == null },
         compactHeader = block?.googleCalendar != null,
@@ -174,8 +177,7 @@ internal fun BlockSheet(
         }
         label?.explanation?.let { SheetHelp(it) }
         if (block?.googleCalendar == null) {
-            if (onOpenTimeline != null) TimelineEditTimeButton(readout, !state.saving, onOpenTimeline)
-            else exactFields()
+            if (dock == null) exactFields()
         }
         timesError?.let { SheetHelp(it, color = colors.error) }
         if (block != null) {
@@ -211,7 +213,7 @@ internal fun BlockSheet(
             state.readyTasks.find { it.id == state.draft.taskId }?.let { task ->
                 LinkedTaskRow(task.title, "Linked to this block", onOpen = { onOpenLinkedTask(task.id) })
             }
-        } else if (block?.taskId == null) SheetTextField(
+        } else if (dock == null && block?.taskId == null) SheetTextField(
             state.nameInput, onNameChange, "Name", placeholder = "Add a name",
             fieldModifier = Modifier.testTag("block-name-input"),
         )
@@ -328,27 +330,35 @@ private fun PlannedTimeFields(
         SheetValueField("End", hhmm(end) + label?.endMark.orEmpty(), { pickingStart = false }, Modifier.weight(1f), enabled, contentDescription = "End time")
     }
     pickingStart?.let { isStart ->
-        // The end of day is stored as 1440 and chosen as 00:00.
-        fun endMinute(time: LocalTime) = (time.hour * 60 + time.minute).let { if (it == 0) 1440 else it }
-        val at = if (isStart) start.coerceIn(0, 1439) else end % 1440
-        TimeboxTimePicker(
-            kicker = if (isStart) "Planned · Start" else "Planned · End",
-            initial = LocalTime.of(at / 60, at % 60),
-            lane = Lane.Planned,
-            subtitle = if (isStart) "Ends ${hhmm(end)}" else "Starts ${hhmm(start)}",
-            meta = { time ->
-                val length = if (isStart) end - (time.hour * 60 + time.minute) else endMinute(time) - start
-                if (length > 0) elapsedDuration(length.toLong()) else null
-            },
-            problem = { plannedTimeProblem(day, zone, if (isStart) it.hour * 60 + it.minute else endMinute(it)) },
-            chips = if (isStart) emptyList() else plannedEndChips(start),
-            onConfirm = { time ->
-                pickingStart = null
-                if (isStart) onChange(time.hour * 60 + time.minute, end) else onChange(start, endMinute(time))
-            },
-            onDismiss = { pickingStart = null },
-        )
+        PlannedTimePicker(isStart, start, end, day, zone, onChange) { pickingStart = null }
     }
+}
+
+@Composable
+private fun PlannedTimePicker(
+    isStart: Boolean, start: Int, end: Int, day: LocalDate, zone: ZoneId,
+    onChange: (Int, Int) -> Unit, dismiss: () -> Unit,
+) {
+    // The end of day is stored as 1440 and chosen as 00:00.
+    fun endMinute(time: LocalTime) = (time.hour * 60 + time.minute).let { if (it == 0) 1440 else it }
+    val at = if (isStart) start.coerceIn(0, 1439) else end % 1440
+    TimeboxTimePicker(
+        kicker = if (isStart) "Planned · Start" else "Planned · End",
+        initial = LocalTime.of(at / 60, at % 60),
+        lane = Lane.Planned,
+        subtitle = if (isStart) "Ends ${hhmm(end)}" else "Starts ${hhmm(start)}",
+        meta = { time ->
+            val length = if (isStart) end - (time.hour * 60 + time.minute) else endMinute(time) - start
+            if (length > 0) elapsedDuration(length.toLong()) else null
+        },
+        problem = { plannedTimeProblem(day, zone, if (isStart) it.hour * 60 + it.minute else endMinute(it)) },
+        chips = if (isStart) emptyList() else plannedEndChips(start),
+        onConfirm = { time ->
+            dismiss()
+            if (isStart) onChange(time.hour * 60 + time.minute, end) else onChange(start, endMinute(time))
+        },
+        onDismiss = dismiss,
+    )
 }
 
 /** Common lengths after [start], as end times that still fall within the day. */

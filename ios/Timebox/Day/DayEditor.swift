@@ -46,6 +46,24 @@ struct DayTaskList: View {
     }
 }
 
+struct BlockLaneHeading: View {
+    let actual: Bool
+    var isNew = false
+
+    var body: some View {
+        let accent: Color = actual ? .actual : .planned
+        HStack(spacing: 7) {
+            Circle().fill(accent).frame(width: 7, height: 7)
+            let lane = actual ? "ACTUAL BLOCK" : "PLANNED BLOCK"
+            Text(isNew ? lane + " · NEW" : lane)
+                .tracking(1.6)
+                .accessibilityIdentifier("day.blockLane")
+        }
+        .foregroundStyle(accent).font(.timeboxBody(11.5, weight: .semibold))
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// A live interval summary shared by the two time editors. Keep the elapsed
 /// duration separate from the wall-clock labels across a clock change.
 struct BlockTimeSummary: View {
@@ -68,11 +86,7 @@ struct BlockTimeSummary: View {
         let duration = Self.duration(interval.duration, actual: actual)
         let accent: Color = actual ? .actual : .planned
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 7) {
-                Circle().fill(accent).frame(width: 7, height: 7)
-                Text(actual ? "ACTUAL BLOCK" : "PLANNED BLOCK").tracking(1.6)
-            }
-            .foregroundStyle(accent).font(.timeboxBody(11.5, weight: .semibold))
+            BlockLaneHeading(actual: actual)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(axis.range(interval)).font(.heading(29)).tracking(-0.87).fixedSize()
@@ -132,26 +146,34 @@ struct BlockTimeField: View {
     var startsAt: Date? = nil
     /// On a Start field: the block's end, for the duration.
     var endsAt: Date? = nil
+    var rangeLabel: String? = nil
+    var beforeOpening: (() -> Void)? = nil
     @State private var picking = false
 
     var body: some View {
         Button {
+            beforeOpening?()
             picking = true
         } label: {
-            VStack(alignment: .leading, spacing: showDate ? 8 : 2) {
-                HStack(spacing: 4) {
-                    Text(title)
-                    if showDate {
-                        Text("·")
-                        Text(date, format: .dateTime.day().month(.abbreviated))
-                    }
-                }.font(.timeboxBody(12)).foregroundStyle(Color.outline)
-                Text(axis.label(date)).font(.heading(23)).monospacedDigit().foregroundStyle(Color.ink)
+            if let rangeLabel {
+                Text(rangeLabel)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            } else {
+                VStack(alignment: .leading, spacing: showDate ? 8 : 2) {
+                    HStack(spacing: 4) {
+                        Text(title)
+                        if showDate {
+                            Text("·")
+                            Text(date, format: .dateTime.day().month(.abbreviated))
+                        }
+                    }.font(.timeboxBody(12)).foregroundStyle(Color.outline)
+                    Text(axis.label(date)).font(.heading(23)).monospacedDigit().foregroundStyle(Color.ink)
+                }
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: showDate ? 72 : 64, alignment: .leading)
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outlineVariant))
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 13).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: showDate ? 72 : 64, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.outlineVariant))
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -335,7 +357,7 @@ struct BlockEditorActions: View {
 private struct BlockDismissAttempt: UIViewControllerRepresentable {
     let attempt: () -> Void
 
-    final class Observer: UIViewController, UIAdaptivePresentationControllerDelegate {
+    final class Observer: UIViewController, UISheetPresentationControllerDelegate {
         var attempt: (() -> Void)?
         weak var sheet: UIPresentationController?
         weak var previous: UIAdaptivePresentationControllerDelegate?
@@ -352,6 +374,12 @@ private struct BlockDismissAttempt: UIViewControllerRepresentable {
             sheet = controller
             previous = controller.delegate
             controller.delegate = self
+        }
+
+        // SwiftUI still owns the selected detent while we guard an unsaved draft.
+        func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheet: UISheetPresentationController) {
+            (previous as? UISheetPresentationControllerDelegate)?
+                .sheetPresentationControllerDidChangeSelectedDetentIdentifier?(sheet)
         }
 
         func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool { false }
@@ -497,18 +525,9 @@ struct DayEditor: View {
     }
 
     var body: some View {
-        Group {
-            if edit.mode == .timeline {
-                DayTimeDock(edit: edit, axis: axis, saveID: "day.saveBlock",
-                            enabled: changed && end > start,
-                            cancel: { if edited { confirmDiscard = true } else { dismiss() } },
-                            save: { Task { await save() } })
-            } else {
-                detailsBody
-            }
-        }
-        .disabled(model.saving)
-        .blockDismissal(edited: edited, busy: model.saving, discard: $confirmDiscard) { dismiss() }
+        detailsBody
+            .disabled(model.saving)
+        .blockDismissal(edited: edit.mode == .editor && edited, busy: model.saving, discard: $confirmDiscard) { dismiss() }
         .alert("Discard your changes?", isPresented: $confirmDiscard) {
             Button("Discard changes") { dismiss() }
             Button("Keep editing", role: .cancel) {}
@@ -518,54 +537,70 @@ struct DayEditor: View {
     private var detailsBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if let problem { Text(problem).foregroundStyle(Color.nowLine) }
-                if imported, let item {
-                    Text(item.title).font(.heading(20)).foregroundStyle(Color.ink)
-                }
-                timeSection
-                if imported, let item {
-                    if let raw = item.record["google_calendar"]["url"].string,
-                       let url = URL(string: raw), url.scheme == "https",
-                       ["calendar.google.com", "www.google.com"].contains(url.host),
-                       url.user == nil, url.password == nil {
-                        Link("Open in Google Calendar", destination: url)
+                if edit.mode != .editor { DayBlockHeader(edit: edit, axis: axis) }
+                if edit.showsDetails {
+                    if let problem { Text(problem).foregroundStyle(Color.nowLine) }
+                    if imported, let item {
+                        Text(item.title).font(.heading(20)).foregroundStyle(Color.ink)
                     }
-                }
-                if let item, !draft { tracking(item) }
-                if draft {
-                    Text(item?.title ?? "").font(.timeboxBody(16, weight: .medium))
-                } else {
-                    details
-                    if let item, !taskChanged, let linked = model.linkedTask(item) {
-                        linkedTask(linked, item: item)
+                    timeSection
+                    if imported, let item {
+                        if let raw = item.record["google_calendar"]["url"].string,
+                           let url = URL(string: raw), url.scheme == "https",
+                           ["calendar.google.com", "www.google.com"].contains(url.host),
+                           url.user == nil, url.password == nil {
+                            Link("Open in Google Calendar", destination: url)
+                        }
                     }
-                    BlockTextField("Note", text: $edit.note, lines: 3, id: "day.note")
-                }
-                if let item, !draft || model.drafts.contains(where: { $0.id == item.id }) {
-                    if imported {
-                        GooglePlanMoveButton(planner: model.planner, block: googleBlock(item))
-                    }
+                    if let item, !draft { tracking(item) }
                     if draft {
-                        Button("Return Task to list") { model.remove(item); dismiss() }
-                            .foregroundStyle(Color.muted).frame(minHeight: 44)
+                        Text(item?.title ?? "").font(.timeboxBody(16, weight: .medium))
+                    } else {
+                        details
+                        if let item, !taskChanged, let linked = model.linkedTask(item) {
+                            linkedTask(linked, item: item)
+                        }
+                        BlockTextField("Note", text: $edit.note, lines: 3, id: "day.note")
+                    }
+                    if let item, !draft || model.drafts.contains(where: { $0.id == item.id }) {
+                        if imported {
+                            GooglePlanMoveButton(planner: model.planner, block: googleBlock(item))
+                        }
+                        if draft {
+                            Button("Return Task to list") { model.remove(item); dismiss() }
+                                .foregroundStyle(Color.muted).frame(minHeight: 44)
+                        }
+                    }
+                    if edit.mode != .editor && item != nil && !draft {
+                        TimelineDeleteButton { confirmDelete = true }
                     }
                 }
             }
             .font(.timeboxBody(13.5))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 22).padding(.top, 26).padding(.bottom, 10)
+            .padding(.horizontal, 22).padding(.top, edit.mode != .editor && !edit.dragging ? 4 : 26).padding(.bottom, 10)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: {
+                if edit.mode == .details { edit.detailHeight = $0 }
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.field)
         .navigationTitle(draft ? "Placement" : item == nil ? "New Planned Block" : "Planned Block")
         .toolbar(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            BlockEditorActions(title: saveTitle,
-                               enabled: changed && end > start, busy: model.saving,
-                               cancel: draft ? { if edited { confirmDiscard = true } else { dismiss() } } : nil,
-                               delete: item != nil && !draft ? { confirmDelete = true } : nil,
-                               excludeMeeting: excludeMeeting,
-                               save: { Task { await save() } })
+        .safeAreaInset(edge: edit.mode == .editor ? .bottom : .top, spacing: 0) {
+            if edit.mode != .editor && !edit.dragging {
+                TimelineEditorActions(edit: edit, title: saveTitle, enabled: changed && end > start,
+                                      busy: model.saving,
+                                      close: { dismiss() },
+                                      save: { Task { await save() } })
+            } else if edit.mode == .editor {
+                BlockEditorActions(title: saveTitle,
+                                   enabled: changed && end > start, busy: model.saving,
+                                   cancel: draft ? { if edited { confirmDiscard = true } else { dismiss() } } : nil,
+                                   delete: item != nil && !draft ? { confirmDelete = true } : nil,
+                                   excludeMeeting: excludeMeeting,
+                                   save: { Task { await save() } })
+            }
         }
         .navigationDestination(isPresented: $choosingTask) {
             DayTaskList(model: model, date: start, allowClear: true) { chosen in
@@ -604,17 +639,7 @@ struct DayEditor: View {
     }
 
     @ViewBuilder private var timeSection: some View {
-        if edit.mode == .details {
-            DayTimelineTimeButton(edit: edit) {
-                if edit.interval == nil {
-                    Text("Edit time on timeline")
-                } else {
-                    timeSummary
-                }
-            }
-        } else {
-            timeSummary
-        }
+        if edit.mode == .editor { timeSummary }
         let showDates = axis.day(start) != axis.day(end) || axis.day(start) != axis.day(initialInterval.start)
             || axis.day(start) != axis.day(axis.clock.now)
         if !imported && edit.mode == .editor {
@@ -691,7 +716,7 @@ struct DayEditor: View {
     }
 
     @ViewBuilder private var details: some View {
-        if !imported && task == nil { BlockTextField("Name", text: $edit.name, id: "day.blockName") }
+        if edit.mode == .editor && !imported && task == nil { BlockTextField("Name", text: $edit.name, id: "day.blockName") }
         if let task {
             // The sheet can stay open during a Task edit. Read the refreshed block
             // so a future plan updates while a started plan keeps its snapshot.

@@ -20,9 +20,20 @@ final class DayBlockEdit: Identifiable {
     var taskTouched = false
     var typePath: String?
     var dragging = false
-    var exactTimes = false
+    var previousDetent: PresentationDetent?
+    var previewFrame = CGRect.zero
     var problem: String?
-    var measuredDockHeight: CGFloat = 158
+    var measuredDockHeight: CGFloat = 114
+    // UIKit can lift the sheet for the keyboard without selecting a new detent.
+    var lifted = false
+    var creatingOnTimeline: Bool { item == nil && mode != .editor }
+    var showsDetails: Bool { !creatingOnTimeline && (mode != .timeline || (lifted && !dragging)) }
+    var detailHeight: CGFloat = 356
+    var actionHeight: CGFloat = 68
+
+    var expandedDetent: PresentationDetent {
+        .height(max(dockHeight + 48, detailHeight + actionHeight))
+    }
 
     init(item: DayItem? = nil, interval: DateInterval, actual: Bool, mode: Mode = .editor,
          row: JSON? = nil, task: JSON? = nil, typeID: Int? = nil) {
@@ -46,149 +57,194 @@ final class DayBlockEdit: Identifiable {
     var caption: String {
         if let task { return DayPlanning.taskLabel(task) }
         if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return name }
-        return item?.record["task_type"]["name"].string ?? "\(lane) Block"
+        return item?.record["task_type"]["name"].string ?? ""
     }
 
     var dockHeight: CGFloat {
-        if dragging { return 52 }
-        return measuredDockHeight
+        if dragging { return 100 }
+        return measuredDockHeight + actionHeight
     }
 
     var detent: PresentationDetent {
-        mode == .timeline ? .height(dockHeight) : .large
+        mode == .timeline ? .height(dockHeight) : expandedDetent
     }
 
     func showTimeline() {
-        exactTimes = false
         mode = .timeline
     }
 }
 
-struct DayTimeDock: View {
+
+// Keep the same header mounted while the system sheet moves between detents.
+struct DayBlockHeader: View {
     @Bindable var edit: DayBlockEdit
     let axis: DayAxis
-    let saveID: String
-    let enabled: Bool
-    let cancel: () -> Void
-    let save: () -> Void
     @FocusState private var naming: Bool
+    @Environment(\.horizontalSizeClass) private var widthClass
+
+    // The short floating sheet scales its contents to 90%. Compensate in
+    // the fonts so the time and duration still respect the layout margins.
+    private var typeScale: CGFloat {
+        if #available(iOS 26, *), widthClass == .compact, edit.dragging { return 1 / 0.9 }
+        return 1
+    }
 
     var body: some View {
-        Group {
-            if edit.dragging {
-                range
-                    .padding(.horizontal, 20)
-                    .accessibilityIdentifier("day.dragTime")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            } else {
-                ScrollView {
-                    form
-                        .padding(.horizontal, 20).padding(.vertical, 8)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: {
-                            if !naming { edit.measuredDockHeight = max(52, $0) }
-                        }
+        VStack(alignment: .leading, spacing: 8) {
+            if !edit.dragging {
+                Group {
+                    if edit.task == nil {
+                        TextField("Add a name", text: $edit.name)
+                            .focused($naming)
+                            .submitLabel(.done).onSubmit { naming = false }
+                            .textFieldStyle(.plain)
+                            .accessibilityIdentifier(edit.actual ? "tracking.name" : "day.name")
+                    } else {
+                        Text(edit.caption).lineLimit(2)
+                    }
                 }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
+                .font(.heading(24, weight: .medium))
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            }
+            HStack(spacing: 0) {
+                timeButton(start: true)
+                Text(" – ")
+                timeButton(start: false)
+                Spacer(minLength: 8)
+                if let interval = edit.interval {
+                    Text(BlockTimeSummary.duration(interval.duration, actual: edit.actual))
+                        .font(.timeboxBody(13.5 * typeScale)).foregroundStyle(Color.muted)
+                }
+            }
+            .contentTransition(.identity)
+            .allowsHitTesting(!edit.dragging)
+            .font(.heading(29 * typeScale)).tracking(-0.87 * typeScale).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .frame(minHeight: 44)
+            .padding(.top, edit.dragging ? 4 : 0)
+            if !edit.showsDetails && !edit.dragging, let problem = edit.problem {
+                Text(problem).font(.timeboxBody(13.5)).foregroundStyle(Color.nowLine)
             }
         }
-        .font(.timeboxBody(14))
-        .tint(edit.accent)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .toolbar(.hidden, for: .navigationBar)
-        .background(Color.field)
+        .foregroundStyle(Color.ink)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: {
+            if !edit.showsDetails && !edit.dragging { edit.measuredDockHeight = $0 + 16 }
+        }
         .onChange(of: edit.dragging) { _, dragging in if dragging { naming = false } }
     }
 
-    private var form: some View {
-        VStack(spacing: 4) {
-            HStack {
-                Button("Cancel") {
-                    naming = false
-                    cancel()
-                }
-                .frame(minHeight: 44)
-                .layoutPriority(1)
-                Spacer(minLength: 8)
-                Text(edit.lane).foregroundStyle(edit.accent).fontWeight(.semibold)
-                Spacer(minLength: 8)
-                Button("Save") {
-                    naming = false
-                    save()
-                }
-                .fontWeight(.semibold)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(!enabled)
-                .accessibilityIdentifier(saveID)
-            }
-            if edit.task == nil {
-                TextField("Add a name", text: $edit.name)
-                    .focused($naming)
-                    .submitLabel(.done)
-                    .onSubmit { naming = false }
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier(edit.actual ? "tracking.name" : "day.name")
-            } else {
-                Text(edit.caption).lineLimit(1)
-                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-            }
-            HStack(spacing: 10) {
-                Button {
-                    naming = false
-                    edit.exactTimes.toggle()
-                } label: {
-                    range.frame(minHeight: 44, alignment: .leading)
-                }
-                .accessibilityHint("Set exact times")
-                .accessibilityIdentifier("day.exactTimes")
-                Spacer(minLength: 0)
-                Button("Details") {
-                    naming = false
-                    edit.exactTimes = false
-                    edit.mode = .details
-                }
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("day.blockDetails")
-            }
-            if edit.exactTimes {
-                BlockTimeRow(start: $edit.start, end: $edit.end, axis: axis,
-                             prefix: edit.actual ? "tracking" : "day", showDates: false,
-                             lane: edit.actual ? .actual : .planned)
-            }
-            if let problem = edit.problem {
-                Text(problem).foregroundStyle(Color.nowLine).font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private var range: some View {
-        let interval = edit.interval
-        let label = interval.map(axis.range) ?? "Choose an end after the start"
-        let duration = interval.map { BlockTimeSummary.duration($0.duration, actual: edit.actual) }
-        return Text([label, duration].compactMap { $0 }.joined(separator: " · "))
-            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.74)
+    private func timeButton(start: Bool) -> some View {
+        let prefix = edit.mode == .timeline ? "day.compact" : "day.detail"
+        return BlockTimeField(
+            title: start ? "Start" : "End", date: start ? $edit.start : $edit.end, axis: axis,
+            id: prefix + (start ? ".start" : ".end"), lane: edit.actual ? .actual : .planned,
+            startsAt: start ? nil : edit.start, endsAt: start ? edit.end : nil,
+            rangeLabel: start ? axis.label(edit.start) : axis.label(edit.end, relativeTo: edit.start),
+            beforeOpening: { naming = false }
+        )
     }
 }
 
-struct DayTimelineTimeButton<Label: View>: View {
+struct DaySheetDetents: ViewModifier {
+    let edit: DayBlockEdit?
+    let fallback: Set<PresentationDetent>
+
+    func body(content: Content) -> some View {
+        sheet(content).task(id: edit?.dragging) {
+            guard let edit, edit.previousDetent != nil else { return }
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            edit.previousDetent = nil
+        }
+    }
+
+    @ViewBuilder private func sheet(_ content: Content) -> some View {
+        let retained: Set<PresentationDetent> = edit?.previousDetent.map { [$0] } ?? []
+        if let edit, edit.creatingOnTimeline {
+            content.presentationDetents(retained.union([edit.detent]), selection: .constant(edit.detent))
+                .presentationBackgroundInteraction(.enabled)
+                .presentationContentInteraction(.resizes)
+        } else if let edit {
+            let small = PresentationDetent.height(edit.dockHeight)
+            let expanded = edit.expandedDetent
+            content.presentationDetents(retained.union([small, expanded]), selection: Binding(
+                get: { edit.detent },
+                set: { value in
+                    if value == expanded && edit.mode == .timeline {
+                        edit.mode = .details
+                    } else if value == small && edit.mode == .details {
+                        edit.showTimeline()
+                    }
+                }))
+                .presentationBackgroundInteraction(.enabled(upThrough: small))
+                .presentationContentInteraction(.resizes)
+                .onGeometryChange(for: Bool.self) { geometry in
+                    geometry.size.height > edit.dockHeight + 100
+                } action: { edit.lifted = $0 }
+        } else {
+            content.presentationDetents(fallback)
+                .presentationBackgroundInteraction(.disabled)
+        }
+    }
+}
+
+struct TimelineEditorActions: View {
     let edit: DayBlockEdit
-    @ViewBuilder var label: () -> Label
+    let title: String
+    let enabled: Bool
+    let busy: Bool
+    let close: () -> Void
+    let save: () -> Void
+
+    private var primaryAction: some View {
+        Button(action: save) {
+            if busy { ProgressView() }
+            else { Text(title).multilineTextAlignment(.center) }
+        }
+        .buttonStyle(TimeboxPrimaryButton(height: 44, accent: edit.accent,
+                                          onAccent: edit.actual ? .onActual : .onAccent))
+        .disabled(!enabled || busy)
+        .accessibilityIdentifier(edit.actual ? "tracking.save" : "day.saveBlock")
+        .padding(.trailing, 20)
+    }
 
     var body: some View {
-        Button(action: edit.showTimeline) {
-            HStack(alignment: .center, spacing: 10) {
-                label()
-                Image(systemName: "calendar.badge.clock")
-                    .font(.body)
-                    .foregroundStyle(edit.accent)
-                    .accessibilityHidden(true)
+        HStack(spacing: 4) {
+            if !edit.creatingOnTimeline {
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 18, weight: .medium))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.ink)
+                .accessibilityLabel("Close")
+                .accessibilityIdentifier("day.closeBlock")
+                .disabled(busy)
+                .padding(.leading, 10)
             }
-            .contentShape(Rectangle())
+            BlockLaneHeading(actual: edit.actual, isNew: edit.item == nil)
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, alignment: edit.creatingOnTimeline ? .leading : .center)
+                .padding(.leading, edit.creatingOnTimeline ? 22 : 0)
+            primaryAction
+        }
+        .accessibilityAction(.escape) { if !busy { close() } }
+        .padding(.top, 16).padding(.bottom, 8)
+        .background(Color.field)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: {
+            edit.actionHeight = $0
+        }
+    }
+}
+
+struct TimelineDeleteButton: View {
+    let delete: () -> Void
+
+    var body: some View {
+        Button(action: delete) {
+            Label("Delete block", systemImage: "trash").frame(minHeight: 44)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Edit time on timeline")
-        .accessibilityIdentifier("day.editTimeOnTimeline")
+        .foregroundStyle(Color.error)
     }
 }

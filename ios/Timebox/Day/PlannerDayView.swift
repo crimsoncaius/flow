@@ -66,9 +66,6 @@ struct PlannerDayView: View {
         if case .block(let edit) = panel { return edit }
         return nil
     }
-    private var timelineEdit: DayBlockEdit? {
-        blockEdit?.mode == .timeline ? blockEdit : nil
-    }
     private var assistantSelection: [String] {
         var selected: [String] = []
         if let id = model.armed?.id, id > 0 { selected.append(String(id)) }
@@ -86,19 +83,27 @@ struct PlannerDayView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if timelineEdit == nil {
-                header
-                if showWeek {
-                    if typeSize.isAccessibilitySize { dateNavigation }
-                    else { week }
+            // Move the controls as one unit, clipped above the lane labels and below the status bar.
+            VStack(spacing: 0) {
+                if blockEdit == nil {
+                    VStack(spacing: 0) {
+                        header
+                        if showWeek {
+                            if typeSize.isAccessibilitySize { dateNavigation }
+                            else { week }
+                        }
+                        if showTracking && (!model.planning || planningGrid) && assistant.range == nil {
+                            TrackingBar(store: model.tracking)
+                        }
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
+            .frame(maxWidth: .infinity)
+            .clipped()
             if !model.loaded(date) && model.loadProblem == nil {
                 ProgressView().progressViewStyle(.linear).tint(Color.planned)
                     .accessibilityLabel("Loading Day")
-            }
-            if timelineEdit == nil && showTracking && (!model.planning || planningGrid) && assistant.range == nil {
-                TrackingBar(store: model.tracking)
             }
             if let error = model.loadProblem {
                 HStack {
@@ -127,13 +132,19 @@ struct PlannerDayView: View {
                             scale: $model.scale,
                             showApps: (showAppActivity || previewApps) && authorization.authorizationStatus.allowsAppActivity,
                             showAppHour: { panel = .appHour($0) },
-                            listMode: listMode, todayRequest: todayRequest, edit: timelineEdit,
+                            listMode: listMode, todayRequest: todayRequest, edit: blockEdit,
                             open: open, add: add, chooseTask: { panel = .tasks }, setTime: setTime)
             }
             if assistant.range != nil { DayRangeControls(model: assistant) }
             else if assistant.result != nil { DayResultControls(model: assistant) }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: blockEdit != nil)
         .background(Color.paper.ignoresSafeArea())
+        .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
+            guard let edit = blockEdit, edit.creatingOnTimeline, !model.saving,
+                  !edit.dragging, !edit.previewFrame.contains(tap.location) else { return }
+            panel = nil
+        })
         .onChange(of: dayKey) { previewApps = false }
         .task(id: dayKey + axis.zone.identifier + String(model.planner.revision)) {
             if model.reconcileZone() {
@@ -183,6 +194,7 @@ struct PlannerDayView: View {
                 case .block(let edit) where edit.actual:
                     TrackingEditor(store: model.tracking, planner: model.planner,
                                    panel: .editor(edit.item?.record, edit.original.start, edit.original.end), edit: edit)
+                        .id(edit.id)
                         .tint(Color.actual)
                         .environment(\.timeZone, model.tracking.timeZone)
                 case .block(let edit):
@@ -190,6 +202,7 @@ struct PlannerDayView: View {
                         afterDismiss = action
                         panel = nil
                     }
+                    .id(edit.id)
                 case .editor(let item, let interval):
                     DayEditor(model: model, item: item, interval: interval) { action in
                         afterDismiss = action
@@ -197,9 +210,9 @@ struct PlannerDayView: View {
                     }
                 }
             }
-            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : sheet.detents)
-            .presentationDragIndicator(timelineEdit == nil ? .visible : .hidden)
-            .presentationBackgroundInteraction(timelineEdit == nil ? .disabled : .enabled)
+            .modifier(DaySheetDetents(edit: blockEdit, fallback: typeSize.isAccessibilitySize ? [.large] : sheet.detents))
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(blockEdit?.dragging == true ? 32 : nil)
         }
         .alert("Day", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
             Button("OK") { model.notice = nil }

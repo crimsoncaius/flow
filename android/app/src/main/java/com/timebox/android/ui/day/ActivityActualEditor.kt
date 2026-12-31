@@ -121,6 +121,7 @@ internal fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
                          draft: ActualBlockEdit? = null,
                          onOpenTimeline: (() -> Unit)? = null,
                          onOpenDetails: (() -> Unit)? = null,
+                         onDockHeight: (androidx.compose.ui.unit.Dp) -> Unit = {},
                          timelinePreview: ColumnSpan? = null) {
     val snapshot by repository.state.collectAsState()
     val edit = draft ?: rememberActualBlockEdit(state, snapshot)
@@ -202,22 +203,29 @@ internal fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
             Box(Modifier.weight(1f)) { ActivityTimeField("End", end, zone, compact = true, actual = true, enabled = !saving, onChange = { edit.end = it }) }
         }
     }
-    if (onOpenDetails != null) {
+    val dock = if (onOpenDetails != null || onOpenTimeline != null) {
         val linkedId = actual?.taskId ?: state.draft?.taskId
         val linked = actual?.task?.title ?: actual?.pendingTaskTitle
             ?: linkedId?.let { id -> state.readyTasks.find { it.id == id }?.title ?: "Task" }
-        TimelineEditPanel(
-            Lane.Actual, name.takeIf { linked == null }, { edit.name = it.take(500) },
+        TimelineDock(
+            name.takeIf { linked == null }, { edit.name = it.take(500) },
             readout = timelinePreview?.let { span ->
                 val label = runCatching { edit.interval(span) }.getOrNull()?.label(zone, state.sheetDate)
                 timelineReadout(span, state.sheetDate, label)
             } ?: readout,
-            dragging = timelinePreview != null, saving = saving, canSave = interval.isSuccess && (actual == null || changed),
-            changed = changed, onCancel = onDismiss, onSave = save, onDetails = onOpenDetails,
-            problem = error ?: interval.exceptionOrNull()?.message, exactFields = exactFields, linkedTask = linked,
+            creating = actual == null, dragging = timelinePreview != null,
+            expand = onOpenDetails, collapse = onOpenTimeline,
+            onHeight = onDockHeight,
+            problem = error ?: interval.exceptionOrNull()?.message, linkedTask = linked,
+            editTime = { from, dismiss ->
+                ActivityTimeField(if (from) "Start" else "End", if (from) start else end, zone,
+                    actual = true, enabled = !saving, onPickerDismiss = dismiss) {
+                    edit.error = null
+                    if (from) edit.start = it else edit.end = it
+                }
+            },
         )
-        return
-    }
+    } else null
     if (actual == null) {
         LogTimeForm(
             start = start, end = end, zone = zone, taskTypes = taskTypes, selectedTypeId = type,
@@ -227,7 +235,7 @@ internal fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
             onChooseType = { if (!saving) { edit.pendingPath = null; edit.type = it.id; edit.typeQuery = it.name } },
             pendingPath = pendingPath, onCreateType = { edit.pendingPath = it; edit.type = null; edit.typeQuery = it }, onName = { edit.name = it.take(500) }, onNote = { edit.note = it },
             onSave = save, onDismiss = onDismiss,
-            changed = changed, onOpenTimeline = onOpenTimeline,
+            changed = changed, dock = dock,
             linkedTaskId = state.draft?.taskId,
             fromAppActivity = state.draft?.fromAppActivity == true,
         )
@@ -249,8 +257,8 @@ internal fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
     val dateTime = DateTimeFormatter.ofPattern("d MMM HH:mm")
     val format = if (localStart.toLocalDate() == localEnd.toLocalDate()) clock else dateTime
     val range = "${format.format(localStart)}${localStart.occurrenceMark()} – ${format.format(localEnd)}${localEnd.occurrenceMark()}"
-    TimeboxSheet(
-        lane = Lane.Actual,
+    BlockEditorSheet(
+        dock = dock, lane = Lane.Actual,
         kicker = sheetKicker("Actual block", state.sheetDate, state.date),
         title = range.takeIf { onOpenTimeline == null },
         meta = if (onOpenTimeline == null) elapsedDuration(Duration.between(startAt, endAt).toMinutes()) else null,
@@ -264,10 +272,9 @@ internal fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
             else -> SheetPrimary.Action("Save", save)
         },
     ) {
-        if (onOpenTimeline != null) TimelineEditTimeButton(readout, !saving, onOpenTimeline)
         com.timebox.android.ui.workouts.WorkoutLink(actual.id, onDismiss)
         ExactInterval(startAt, endAt).label(zone).explanation?.let { HelperText(it) }
-        if (onOpenTimeline == null) exactFields()
+        if (dock == null) exactFields()
         if (onOpenTimeline != null) interval.exceptionOrNull()?.let { HelperText(it.message ?: "Choose a valid time range.") }
         val plan = actual.plannedBlockId?.let { planId ->
             state.sheetDay?.blocks?.firstOrNull { it.lane == Lane.Planned && it.id == planId }
@@ -283,7 +290,7 @@ internal fun ActivityActualEditor(state: DayUiState, onDismiss: () -> Unit,
                 title = "${hhmm(it.startMinute)} – ${hhmm(it.endMinute)}",
             ) { CardLink("Open planned block", Lane.Planned, { onOpenPlanned(it.id) }) }
         }
-        if (actual.taskId == null) SheetTextField(name, { edit.name = it.take(500) }, "Name", placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("actual-name-input"))
+        if (dock == null && actual.taskId == null) SheetTextField(name, { edit.name = it.take(500) }, "Name", placeholder = "Add a name", enabled = !saving, fieldModifier = Modifier.testTag("actual-name-input"))
         TaskTypePicker(
             rowLabel = "Task Type",
             recommendationName = name, recommendationLinkedTaskName = actual.task?.title, recommendationEnabled = !saving && actual.plannedBlockId == null,

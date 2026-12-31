@@ -66,8 +66,6 @@ struct DaySchedule: View {
         let original: DateInterval
         let origin: Date
         let edge: DayItem.Drag
-        var finger: CGFloat
-        var direction = 0
     }
 
     private struct Cue: Equatable {
@@ -324,13 +322,10 @@ struct DaySchedule: View {
         .onChange(of: holding) { _, pressed in
             if !pressed { drag = nil }
         }
-        .onChange(of: edit?.id, initial: true) { _, _ in revealEdit() }
-        .onChange(of: edit?.dockHeight) { _, _ in if editDrag == nil { revealEdit() } }
-        .onChange(of: edit?.interval) { _, _ in if editDrag == nil { revealEdit() } }
         .onChange(of: adjustingTime) { _, pressed in
             if !pressed, editDrag != nil { finishEditDrag() }
         }
-        .task(id: editDrag?.direction ?? drag?.direction) { await autoScroll() }
+        .task(id: drag?.direction) { await autoScroll() }
         .overlay(alignment: .top) { readout }
         .overlay(alignment: .bottom) { offscreenCue }
         .task(id: hint) {
@@ -571,14 +566,6 @@ struct DaySchedule: View {
             ZStack {
                 outline.fill(edit.actual ? Color.actualTint : Color.planTint)
                 outline.strokeBorder(edit.accent, lineWidth: 2)
-                if height >= 26 {
-                    Text(edit.caption)
-                        .font(.timeboxBody(12, weight: .semibold))
-                        .foregroundStyle(edit.accent)
-                        .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
             }
             .frame(height: height)
             .frame(height: max(22, height))
@@ -596,9 +583,13 @@ struct DaySchedule: View {
                 }
             }
             .padding(.horizontal, 4)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                edit.previewFrame = $0
+            }
             .offset(y: top - 22)
             .zIndex(4)
-            .accessibilityLabel("\(edit.caption), \(axis.spokenRange(interval, on: selected))")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(edit.caption.isEmpty ? edit.lane : edit.caption), \(axis.spokenRange(interval, on: selected))")
             .accessibilityIdentifier("day.timeDraft")
         }
     }
@@ -621,9 +612,8 @@ struct DaySchedule: View {
                 guard let edit, let interval = edit.interval, !model.saving, pinch == nil else { return }
                 if editDrag == nil {
                     editDrag = EditDrag(original: interval, origin: instant(anchor.y + gesture.startLocation.y),
-                                        edge: edge, finger: gesture.location.y)
-                    edit.exactTimes = false
-                    edit.dragging = true
+                                        edge: edge)
+                    setDraggingTime(true)
                 }
                 updateEditDrag(gesture.location.y)
             }
@@ -631,7 +621,7 @@ struct DaySchedule: View {
     }
 
     private func updateEditDrag(_ finger: CGFloat) {
-        guard var current = editDrag, let edit else { return }
+        guard let current = editDrag, let edit else { return }
         let originalDay = axis.clock.dayInterval(containing: current.original.start)
         let sameDayPlan = !edit.actual && current.original.end <= originalDay.end
         let windowStart = sameDayPlan ? originalDay.start : first
@@ -644,32 +634,19 @@ struct DaySchedule: View {
                                                  occupied: occupied)
         edit.start = interval.start
         edit.end = interval.end
-        current.finger = finger
-        current.direction = finger < 35 ? -1 : finger > editVisibleHeight - 35 ? 1 : 0
-        editDrag = current
     }
 
     private func finishEditDrag() {
         editDrag = nil
-        edit?.dragging = false
-        revealEdit()
+        setDraggingTime(false)
     }
 
-    private var editVisibleHeight: CGFloat {
-        max(100, anchor.height - (edit?.dockHeight ?? 0))
-    }
-
-    private func revealEdit() {
-        guard anchor.height > 0, let interval = edit?.interval else { return }
-        if interval.start >= last || interval.end <= first {
-            visit(interval.start)
-            return
-        }
-        let top = y(interval.start)
-        let bottom = y(interval.end)
-        if top < anchor.y + 20 || bottom > anchor.y + editVisibleHeight - 20 {
-            let padding = max(20, (editVisibleHeight - (bottom - top)) / 2)
-            scroll.scrollTo(y: max(0, top - padding))
+    private func setDraggingTime(_ dragging: Bool) {
+        guard let edit, edit.dragging != dragging else { return }
+        // Keep the starting height available until the sheet has reached the new one.
+        edit.previousDetent = reduceMotion ? nil : edit.detent
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            edit.dragging = dragging
         }
     }
 
@@ -712,11 +689,10 @@ struct DaySchedule: View {
     }
 
     private func autoScroll() async {
-        while let direction = editDrag?.direction ?? drag?.direction, direction != 0, !Task.isCancelled {
+        while let direction = drag?.direction, direction != 0, !Task.isCancelled {
             let next = max(0, min(anchor.y + CGFloat(direction) * 7, y(last) - anchor.height))
             scroll.scrollTo(y: next)
-            if let editDrag { updateEditDrag(editDrag.finger) }
-            else if let drag { updateDrag(drag.finger) }
+            if let drag { updateDrag(drag.finger) }
             do { try await Task.sleep(for: .milliseconds(32)) } catch { return }
         }
     }

@@ -59,7 +59,10 @@ class ActivityCorrectionTest {
         assertEquals("2025-11-02T05:40:00Z", repository.state.value.snapshot!!.records.single().startAt)
         assertEquals(row.endAt, repository.state.value.snapshot!!.records.single().endAt)
     }
-    @Test fun actualTimelineSaveKeepsDetailsAndExactUntouchedEdge() {
+    @Test fun actualTimelineSaveKeepsDetailsAndExactUntouchedEdge() = editActualTimeline(save = true)
+    @Test fun actualTimelineCloseDropsChangesWithoutPrompt() = editActualTimeline(save = false)
+
+    private fun editActualTimeline(save: Boolean) {
         val existing = row.copy(startAt = "2025-11-02T08:30:12Z", endAt = "2025-11-02T09:30:34Z")
         val snapshot = ActivitySnapshotDto(
             offlineReady = true, cursor = 1, serverAt = "2026-09-11T12:15:00Z",
@@ -86,10 +89,21 @@ class ActivityCorrectionTest {
                 )
             }
         }
-        compose.onNodeWithTag("actual-name-input").performScrollTo().performTextReplacement("Edited interval")
-        compose.onNodeWithTag("edit-time-on-timeline").performScrollTo().performClick()
+        compose.onNodeWithTag("timeline-edit-name").performTextReplacement("Edited interval")
+        compose.onNodeWithText("ACTUAL BLOCK").assertIsDisplayed()
+        compose.onNodeWithTag("timeline-edit-handle").performClick()
+        compose.onNodeWithText("ACTUAL BLOCK").assertIsDisplayed()
         compose.onNodeWithTag("timeline-edit-name").assertTextContains("Edited interval")
-        compose.onNodeWithText("08:35 – 09:30 · 55m").assertIsDisplayed()
+        compose.onNodeWithText("08:35").assertIsDisplayed()
+        compose.onNodeWithText("09:30").assertIsDisplayed()
+        if (!save) {
+            compose.onNodeWithTag("timeline-edit-close").performClick()
+            compose.onNodeWithText("Discard changes").assertDoesNotExist()
+            compose.onNodeWithTag("timeline-edit-panel").assertDoesNotExist()
+            assertFalse(repository.state.value.pending)
+            return
+        }
+        compose.onNodeWithText("55m").assertIsDisplayed()
         assertFalse(repository.state.value.pending)
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(5000) { repository.state.value.pending }
