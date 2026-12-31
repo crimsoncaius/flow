@@ -190,6 +190,43 @@ live review. For a stopped review, request a fresh guest for new work. This pres
 reservations from the earlier Windows pool without blocking all new boots.
 The configured 20 GiB disk floor applies to both T3 and managed grants.
 
+## Mac mobile builds and iOS simulators
+
+The [mobile queue](../../scripts/mobile_queue.py) uses the same per-user SQLite
+registry as Android admission. Across worktrees the Mac admits **one build or
+verification command** at a time, in order among eligible tickets. It allows
+two iOS simulators in addition to the Android limit. An idle review device
+occupies a device slot without holding the build slot. A build waiting for
+simulator capacity does not block eligible Android work.
+
+Run `android/gradlew`, the emulator helper, `ios/verify.sh`, the account,
+staging, USB and archive runners directly. They queue automatically. The
+full iOS suite holds one grant through staging. For standalone commands
+from the repository root use these forms.
+
+```sh
+python3 scripts/mobile_queue.py status
+python3 scripts/mobile_queue.py run swift test --package-path ios/TimeboxCore
+python3 scripts/mobile_queue.py sim "$SIMULATOR_ID" xcodebuild -project ios/Timebox.xcodeproj \
+  -scheme TimeboxDev -destination "platform=iOS Simulator,id=$SIMULATOR_ID" build
+```
+
+Use `run` for builds without a simulator. Use `sim` with the same isolated
+UUID as the destination for simulator jobs. Do not wrap an already queued
+entry point. Standalone Gradle needs 25 GiB free, other jobs need 20 GiB.
+Cancel a wait with Ctrl-C. The next poll or status check removes exited
+processes using PID and start time. Android's read-only summary shows the
+last recorded tickets before cleanup.
+
+Before opening a new iOS simulator in T3, select a shut-down UUID from
+`device_list` and run `python3 scripts/mobile_queue.py reserve "$SIMULATOR_ID"`.
+Open that UUID within five minutes of the grant. An unused hold expires
+automatically. Booting and booted devices count even after the hold expires.
+Shut down your own isolated simulator after testing and confirm shutdown
+through T3. Never stop another thread's simulator to free a slot.
+Direct IDE builds, raw commands, unreserved T3 boots and older worktrees can
+bypass the queue. It never interrupts running work.
+
 ## Mac admission
 
 Follow the [host queue rules](#host-queues) and [T3 reservation steps](t3-devices.md#mac-emulator-admission).

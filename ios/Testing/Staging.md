@@ -20,7 +20,7 @@ To inspect the generated files and build without launching a simulator, run the 
 stage=$(mktemp -d)
 settings=ios/Config/Staging.json.example
 python3 ios/Testing/staging.py "$settings" --output "$stage/Review" --app-prefix A1B2C3D4E5
-xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxReview \
+python3 scripts/mobile_queue.py run xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxReview \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath "$stage/Build" \
   -xcconfig "$stage/Review/Review.xcconfig" -quiet build
 python3 ios/Testing/staging.py "$settings" --app-prefix A1B2C3D4E5 \

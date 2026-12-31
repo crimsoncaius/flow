@@ -2,13 +2,17 @@
 # Run on macOS. Pick an isolated simulator through T3, or let the CI job choose its own.
 set -euo pipefail
 cd "$(dirname "$0")"
-python3 ../scripts/prepare_phone_router.py --ios
 project=Timebox.xcodeproj
 if [[ -z "${SIMULATOR_ID:-}" && "${GITHUB_ACTIONS:-}" == true ]]; then
     SIMULATOR_ID=$(xcodebuild -project "$project" -scheme TimeboxDev -showdestinations |
         sed -nE '/platform:iOS Simulator,.*name:iPhone /s/.* id:([A-Fa-f0-9-]{36}),.*/\1/p' | sed -n '1p')
 fi
 : "${SIMULATOR_ID:?Set SIMULATOR_ID to an available iPhone simulator UUID.}"
+if [[ "${TIMEBOX_BUILD_PID:-}" != "$$" ]]; then
+    export SIMULATOR_ID
+    exec python3 ../scripts/mobile_queue.py sim "$SIMULATOR_ID" "$PWD/verify.sh"
+fi
+python3 ../scripts/prepare_phone_router.py --ios
 results="${RESULT_DIR:-$PWD/../artifacts/ios}"
 mkdir -p "$results"
 results="$(cd "$results" && pwd)"
@@ -46,4 +50,4 @@ done
 
 # Review uses a separate simulator build folder so the synthetic settings
 # never become the output of a normal Review or Beta build.
-SIMULATOR_ID="$SIMULATOR_ID" RESULT_DIR="$results" Testing/verify_staging.sh
+SIMULATOR_ID="$SIMULATOR_ID" RESULT_DIR="$results" exec Testing/verify_staging.sh

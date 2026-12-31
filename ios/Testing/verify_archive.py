@@ -84,7 +84,7 @@ def inspect_archive(archive):
 
 if __name__ == "__main__":
     subprocess.run([
-        "xcodebuild", "-project", "ios/Timebox.xcodeproj", "-scheme", "TimeboxBeta",
+        "python3", "scripts/mobile_queue.py", "run", "xcodebuild", "-project", "ios/Timebox.xcodeproj", "-scheme", "TimeboxBeta",
         "-destination", "generic/platform=iOS", "-derivedDataPath", str(RESULTS / "PhoneBuild"),
         "-archivePath", str(ARCHIVE), "-quiet", "CODE_SIGNING_ALLOWED=NO",
         *(f"TIMEBOX_{key}={value}" for key, (_, value) in SETTINGS.items()), "archive",

@@ -190,6 +190,9 @@ def main():
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535 or len(args.step or []) > 20:
         parser.error("Choose a port from 1024 to 65535 and at most 20 steps.")
+    if os.environ.get("TIMEBOX_BUILD_PID") != str(os.getpid()):
+        os.execv(sys.executable, [sys.executable, str(ROOT / "scripts/mobile_queue.py"), "run",
+                                  sys.executable, *sys.argv])
     run(args.token, args.port, args.step or DEFAULT)
 
 

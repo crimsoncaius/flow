@@ -241,6 +241,9 @@ class Pool:
             if database.exists():
                 self.db = sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
                 self.db.row_factory = sqlite3.Row
+                # The Mac build queue may have initialized the registry first.
+                if not self.has_table("settings"):
+                    return
                 existing = self.db.execute("SELECT config FROM settings WHERE id=1").fetchone()
                 if existing:
                     self.config = json.loads(existing[0])
@@ -284,8 +287,12 @@ class Pool:
             self.db.close()
             raise RuntimeError("Pool configuration differs from active reservations. Use the configuration that created them.")
 
+    def has_table(self, name):
+        return self.db and self.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+
     def rows(self):
-        return [dict(r) for r in self.db.execute("SELECT * FROM slots ORDER BY id")] if self.db else []
+        return [dict(r) for r in self.db.execute("SELECT * FROM slots ORDER BY id")] if self.has_table("slots") else []
 
     def summary(self):
         rows = self.rows()
@@ -299,6 +306,8 @@ class Pool:
             "cleanup_errors": [{"token": r["token"], "owner": r["owner"],
                                 "error": r["cleanup_error"]} for r in rows if r.get("cleanup_error")],
         }
+        if MAC and self.has_table("mobile_jobs"):
+            summary["mobile_jobs"] = [dict(r) for r in self.db.execute("SELECT * FROM mobile_jobs ORDER BY id")]
         if MAC or WINDOWS:
             summary["windows_limit" if WINDOWS else "mac_limit"] = self.config["capacity"]
             summary["running_avds"] = running_avds()
@@ -311,8 +320,7 @@ class Pool:
         return summary
 
     def queue(self):
-        if not self.db or not self.db.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admission'").fetchone():
+        if not self.has_table("admission"):
             return []
         return [dict(row) for row in self.db.execute("SELECT * FROM admission ORDER BY id")]
 
@@ -883,6 +891,7 @@ class Pool:
             elif os.name == "nt":
                 command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "scripts/android-gradle.ps1"), *args]
             else:
+                env["TIMEBOX_MANAGED_GRADLE"] = "1"
                 command = [str(ROOT / "android/gradlew"), "-p", str(ROOT / "android"), *args]
             marker = self.home / f"operation-{row['id']}.json"
             if marker.exists():

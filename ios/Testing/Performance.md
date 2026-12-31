@@ -16,7 +16,7 @@ mkdir "$run"
 git rev-parse HEAD > "$run/revision.txt"
 git status --short >> "$run/revision.txt"
 xcodebuild -version > "$run/xcode.txt"
-xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxDev \
+python3 scripts/mobile_queue.py sim "$SIMULATOR_ID" xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxDev \
   -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
   -derivedDataPath "$results/DerivedData" -resultBundlePath "$run/Planner.xcresult" \
   -parallel-testing-enabled NO -only-testing:TimeboxTests/PlannerPerformanceTests \

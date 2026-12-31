@@ -4,6 +4,13 @@ Use T3's Device panel for interactive Android work. For instrumentation tests,
 use the [isolated emulator helper](android-emulators.md). Its disposable devices
 are separate from the emulators used for review.
 
+## iOS simulators
+
+Use `device_list` to choose an available UUID. Before booting a new simulator, follow
+[Mac simulator admission](android-emulators.md#mac-mobile-builds-and-ios-simulators).
+Keep a single request alive, then use `device_open` for the granted UUID. Confirm
+shutdown with `device_list` when finished. Only stop devices opened by this chat.
+
 ## Emulators
 
 Honor an explicit host or device assignment. Otherwise check `device_list`

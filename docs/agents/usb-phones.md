@@ -81,7 +81,7 @@ Set `PHONE` to the reserved wired UDID and `PORT` to the fixture port.
 ```sh
 python3 scripts/prepare_phone_router.py --ios
 BUILD="$PWD/artifacts/usb-iphone"
-xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxDev -destination "id=$PHONE" \
+python3 scripts/mobile_queue.py run xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxDev -destination "id=$PHONE" \
   -derivedDataPath "$BUILD" build &&
 xcrun devicectl device install app --device "$PHONE" "$BUILD/Build/Products/Dev-iphoneos/Timebox.app" &&
 backend/.venv/bin/python ios/Testing/usb_fixture.py "$PHONE" --port "$PORT" --launch --alice
