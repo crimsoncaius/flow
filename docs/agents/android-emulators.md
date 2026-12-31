@@ -41,11 +41,24 @@ without starting a second agent or booting a device.
 
 ```sh
 python3 scripts/android-emulator.py --windows status --summary
-ssh timebox-desktop 'powershell -NoProfile -NonInteractive -Command -' <<'PS'
+ssh -o BatchMode=yes -o ConnectTimeout=5 timebox-desktop 'powershell -NoProfile -NonInteractive -Command -' <<'PS'
 Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory | Format-List AvailableMBytes,PercentCommittedBytesInUse
 Get-CimInstance Win32_Processor | Format-List LoadPercentage
 PS
 ```
+
+The T3 link and SSH use separate connections. If port 22 times out, check
+`tailscale status | grep -i desktop-b30l0u7` on the Mac. The Windows SSH
+server listens on the desktop's Tailscale address. Keep **Run unattended**
+enabled in Windows Tailscale so a desktop session disconnect doesn't take SSH
+offline. Once the peer is online, repeat both probes before reserving.
+
+If native SSH works but the WSL bridge reports `Invalid argument`,
+run `ssh timebox-wsl '~/.local/share/timebox-t3-bridge/adb version'`.
+This does not target a device. The bridge wrappers must preserve the
+`WSL_INTEROP` socket supplied by the SSH session. Forcing
+`/run/WSL/1_interop` can break Windows executable launches even when the
+socket exists. Check this before attributing an install failure to the APK.
 
 For [Windows T3 reservations](t3-devices.md#windows-device-panel) from the Mac,
 `--windows` sends this worktree's helper and configuration over SSH to
@@ -67,6 +80,23 @@ Dev session. For Windows-only work omit `--no-wait` and
 wait on Windows. Never race hosts. After a disconnect check the original
 queue for a wait or grant before retrying or switching hosts.
 
+### Windows Dev backend
+
+For Dev, use a Windows loopback backend. The SSH client and server disable
+forwarding. With PostgreSQL 17 installed, run this in PowerShell from the
+isolated checkout's `backend` directory when Docker is unavailable.
+
+```powershell
+uv run --locked --extra dev python -m scripts.windows_dev_accounts --port 18054
+```
+
+Set `PG_BIN` for a nonstandard PostgreSQL bin directory. Use a free port
+matching the APK's `10.0.2.2` origin. Check `curl.exe -fsS http://127.0.0.1:18054/health`
+on Windows and verify Alice in the guest. This creates a separate synthetic
+dataset, so don't use it when the test requires the same database as a Mac
+client. Keep the terminal open and stop with Ctrl+C to discard the cluster.
+Never restart someone else's fixture or expose it on the LAN.
+
 ### Windows instrumentation
 
 Use an isolated Windows checkout matching the exact revision and local
@@ -79,6 +109,9 @@ Set `ANDROID_SDK_ROOT` for that process if
 needed. Keep the SSH session alive and collect the exit code and test reports.
 Afterward check pool status, including after a disconnect. Release or recover
 only your own reservation. Report the host, revision and results.
+
+In PowerShell quote the entire Gradle filter, for example
+`'-Pandroid.testInstrumentationRunnerArguments.class=com.timebox.android.ActivityInstantPlatformTest'`.
 
 ## Host queues
 
