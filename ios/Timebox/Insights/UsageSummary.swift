@@ -114,7 +114,80 @@ struct UsageSummary<App: Hashable> {
     }
 }
 
+struct UsageTimelineLayout<App: Hashable> {
+    struct Hour: Identifiable {
+        enum Density {
+            case marker, compact, standard, detailed
+        }
+
+        let interval: DateInterval
+        let entries: [(key: App, value: TimeInterval)]
+        let offset: Double
+        let height: Double
+        let isGapStart: Bool
+
+        var id: Date { interval.start }
+        var total: TimeInterval { entries.reduce(0) { $0 + $1.value } }
+        var usageHeight: Double { height * min(1, total / interval.duration) }
+        var density: Density {
+            if total < 60 && usageHeight < 10 { return .marker }
+            if usageHeight < 28 { return .compact }
+            if usageHeight < 64 { return .standard }
+            return .detailed
+        }
+    }
+
+    static var zoomRange: ClosedRange<Double> { 0.5...12 }
+    static var defaultZoom: Double { 1 }
+
+    let interval: DateInterval
+    let hours: [Hour]
+    private let zoom: Double
+
+    var height: Double { interval.duration * Self.pointsPerSecond(zoom) }
+
+    init?(summary: UsageSummary<App>, zoom: Double) {
+        let reported = summary.buckets.keys.sorted()
+        guard let first = reported.first, let last = reported.last else { return nil }
+        self.zoom = Self.clamp(zoom)
+        let end = UsageWindow.hour(at: last, in: summary.interval).end
+        interval = DateInterval(start: first, end: end)
+        let scale = Self.pointsPerSecond(zoom)
+        hours = summary.hourStarts.lazy.filter { first <= $0 && $0 <= last }.reversed().map { start in
+            let hour = UsageWindow.hour(at: start, in: summary.interval)
+            let entries = summary.buckets[start, default: [:]].sorted { $0.value > $1.value }
+            return Hour(interval: hour, entries: entries, offset: end.timeIntervalSince(hour.end) * scale,
+                        height: hour.duration * scale,
+                        isGapStart: entries.isEmpty && summary.buckets[hour.end] != nil)
+        }
+    }
+
+    static func clamp(_ zoom: Double) -> Double {
+        min(zoomRange.upperBound, max(zoomRange.lowerBound, zoom))
+    }
+
+    func elapsedTime(at offset: Double) -> TimeInterval {
+        min(interval.duration, max(0, offset / Self.pointsPerSecond(zoom)))
+    }
+
+    func scrollOffset(keeping elapsed: TimeInterval, at point: Double, viewportHeight: Double) -> Double {
+        let target = elapsed * Self.pointsPerSecond(zoom) - point
+        return min(max(0, height - viewportHeight), max(0, target))
+    }
+
+    private static func pointsPerSecond(_ zoom: Double) -> Double { 4 * clamp(zoom) / 60 }
+}
+
 enum UsageWindow {
+    static func hourLabel(_ start: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: start)
+        let hour = parts.hour ?? 0
+        let minute = parts.minute ?? 0
+        let first = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: start)
+        let repeated = first.map { start.timeIntervalSince($0) > 60 } ?? false
+        return String(format: "%02d:%02d", hour, minute) + (repeated ? "²" : "")
+    }
+
     static func hour(at date: Date, in interval: DateInterval) -> DateInterval {
         let index = floor(date.timeIntervalSince(interval.start) / 3600)
         let start = interval.start.addingTimeInterval(index * 3600)

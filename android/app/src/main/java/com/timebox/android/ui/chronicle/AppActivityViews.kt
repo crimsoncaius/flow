@@ -22,13 +22,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.timebox.android.data.TaskType
 import com.timebox.android.ui.components.*
 import com.timebox.android.ui.day.TaskTypePicker
 import com.timebox.android.ui.day.UntrackedGap
-import com.timebox.android.ui.durationShort
 import com.timebox.android.ui.hhmm
 import com.timebox.android.ui.rememberPlannerPreferences
 import com.timebox.android.ui.rememberRepository
@@ -41,14 +41,14 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 @Composable
-internal fun AppMark(identity: AppIdentity) {
-    val size = Modifier.size(34.dp)
-    if (identity.icon == null) Icon(Icons.Outlined.Apps, null, size, tint = TimeboxTheme.colors.onVariant)
-    else Image(identity.icon, null, size)
+internal fun AppMark(identity: AppIdentity, size: Dp = 34.dp) {
+    val modifier = Modifier.size(size)
+    if (identity.icon == null) Icon(Icons.Outlined.Apps, null, modifier, tint = TimeboxTheme.colors.onVariant)
+    else Image(identity.icon, null, modifier)
 }
 
 @Composable
-private fun UsageHeading(title: String, caption: String? = null, action: (() -> Unit)? = null) {
+internal fun UsageHeading(title: String, caption: String? = null, action: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = TimeboxTheme.type.sectionTitle, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         if (caption != null && action != null) TextButton(onClick = action) {
@@ -158,7 +158,6 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
     onCompareOverview: () -> Unit) {
     var sort by rememberSaveable { mutableStateOf(AppSort.Time) }
     var selectedHour by remember(data.date) { mutableStateOf<Int?>(null) }
-    var selectedSession by remember(data.date) { mutableStateOf<AppSession?>(null) }
     val colors = TimeboxTheme.colors
     val type = TimeboxTheme.type
     val order = if (tab == UsageTab.Apps) sort else AppSort.Time
@@ -166,7 +165,9 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
     val sessions = data.usage.sessions
     val insets = PaddingValues(start = 19.dp, end = 19.dp, bottom = LocalNavigationDockInset.current + 30.dp)
     key(tab, data.date) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = insets) {
+        if (tab == UsageTab.Timeline) {
+            AppActivityTimeline(data, gaps, onApp, onOpenDay)
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = insets) {
             when (tab) {
                 UsageTab.Overview -> {
                     item {
@@ -227,38 +228,7 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
                         AppRow(data.identities.getValue(name), data.usage.apps.getValue(name), note, sparkline = week) { onApp(name) }
                     }
                 }
-                UsageTab.Timeline -> {
-                    if (sessions.isEmpty()) item { SheetHelp("No individual sessions available on this day.") }
-                    val periods = sessions.asReversed().groupBy { sessionMinute(it.startMillis, data.zone) / 360 }
-                    periods.forEach { (period, rows) ->
-                        item {
-                            UsageHeading(listOf("Night", "Morning", "Afternoon", "Evening")[period],
-                                usageDuration(rows.sumOf { it.durationMillis }))
-                        }
-                        items(rows) { session ->
-                            for (gap in gaps[session].orEmpty()) {
-                                Row(Modifier.fillMaxWidth().clip(TimeboxShapes.card).background(colors.low)
-                                    .clickable(role = Role.Button) {
-                                        val start = sessionMinute(session.startMillis, data.zone)
-                                        onOpenDay(maxOf(gap.startMinute, start), true)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("${durationShort(gap.minutes)} untracked", style = type.label)
-                                        Text(gap.rangeLabel, style = type.bodySmall, color = colors.onVariant)
-                                    }
-                                    Text("Review", style = type.label, color = colors.accent)
-                                    Icon(Icons.Outlined.ChevronRight, null, tint = colors.accent)
-                                }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(hhmm(sessionMinute(session.startMillis, data.zone)), style = type.bodySmall,
-                                    modifier = Modifier.width(45.dp), color = colors.onVariant)
-                                AppRow(data.identities.getValue(session.packageName), session.durationMillis) { selectedSession = session }
-                            }
-                        }
-                    }
-                }
+                UsageTab.Timeline -> Unit
             }
         }
     }
@@ -274,23 +244,14 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
             SheetRowLink("Compare with Actual", { selectedHour = null; onOpenDay(h * 60, false) })
         }
     }
-    selectedSession?.let { session ->
-        val name = session.packageName
-        UsageSheet(data.identities[name]?.label ?: name, { selectedSession = null }) {
-            Text(sessionRange(session, data), style = type.sectionTitle)
-            Text(usageDuration(session.durationMillis), style = type.body)
-            SheetRowLink("App history", { selectedSession = null; onApp(name) })
-            SheetRowLink("Compare with Actual", { selectedSession = null; onOpenDay(sessionMinute(session.startMillis, data.zone), false) })
-        }
-    }
 }
 
-private fun sessionRange(session: AppSession, data: UsageReport) =
+internal fun sessionRange(session: AppSession, data: UsageReport) =
     "${sessionTime(session.startMillis, data.zone)}–${sessionTime(session.endMillis, data.zone)}"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UsageSheet(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun UsageSheet(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     HideNavigate()
     ModalBottomSheet(onDismissRequest = dismiss, containerColor = TimeboxTheme.colors.sheet, contentColor = TimeboxTheme.colors.on,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
