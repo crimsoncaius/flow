@@ -107,6 +107,8 @@ fun DayScreen(
     var viewOpen by remember { mutableStateOf(false) }
     val activityRepository = com.timebox.android.ui.plannerActivityRepository()
     val activityState by activityRepository.state.collectAsState()
+    val trackingFlags = activityState.statusFlags().takeIf { trackingVisible }
+    val syncMark = daySyncMark(state.day != null, state.loading, trackingFlags)
     val actualEdit = if (state.sheetOpen && state.sheetLane == Lane.Actual) rememberActualBlockEdit(state, activityState) else null
     val selected = state.selectedBlock
     val overnightPlan = selected?.takeIf { it.lane == Lane.Planned }?.let { block ->
@@ -245,6 +247,13 @@ fun DayScreen(
                     Column {
                         DayCalendarHeader(
                             showCalendar = calendarVisible,
+                            syncAction = {
+                                DaySyncIndicator(syncMark, activityState.error) {
+                                    preferenceScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                        if (activityState.pending) activityRepository.retry() else activityRepository.refresh()
+                                    }
+                                }
+                            },
                             viewAction = {
                                 com.timebox.android.ui.LocalDayPlanningAssistant.current?.invoke()
                                 androidx.compose.material3.IconButton(onClick = { viewOpen = true }) {
@@ -269,11 +278,11 @@ fun DayScreen(
 
                         com.timebox.android.ui.calendar.GoogleCalendarPanel(
                             date = state.date.toString(),
-                            dayLoading = state.loading || (trackingVisible && statusConnecting(activityState.statusFlags())),
+                            dayLoading = state.day == null && (state.loading || trackingFlags?.let(::statusConnecting) == true),
                             onChanged = { onRetry(state.date) },
                         )
                         if (trackingVisible) Spacer(Modifier.height(8.dp))
-                        ActivityTracking(controlsVisible = trackingVisible, taskTypes = state.taskTypes, onChanged = { onRetry(state.date) }, onEnterFocus = onEnterFocus, planning = state.focusPlanningBlocked)
+                        ActivityTracking(retryInHeader = syncMark == DaySyncMark.Retry, controlsVisible = trackingVisible, taskTypes = state.taskTypes, onChanged = { onRetry(state.date) }, onEnterFocus = onEnterFocus, planning = state.focusPlanningBlocked)
                         if (trackingVisible) Spacer(Modifier.height(9.dp))
                     }
                 }

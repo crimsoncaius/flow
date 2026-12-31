@@ -20,6 +20,16 @@ class ActivityStatusTest {
         assertFalse(statusShowsRetry(pending))
     }
 
+    @Test fun loadedDayMovesRefreshAndActionableRetryOnly() {
+        assertNull(daySyncMark(false, true, flags(hasSnapshot = false)))
+        assertNull(daySyncMark(true, false, flags()))
+        assertEquals(DaySyncMark.Refreshing, daySyncMark(true, true, null))
+        assertEquals(DaySyncMark.Refreshing, daySyncMark(true, false, flags().copy(refreshing = true)))
+        assertEquals(DaySyncMark.Retry, daySyncMark(true, true, flags(error = "Offline")))
+        assertNull(daySyncMark(true, false, flags(pending = true, busy = true)))
+        assertNull(daySyncMark(true, false, flags(pending = true).copy(refreshing = true)))
+    }
+
     private fun flags(
         offline: Boolean = false,
         pending: Boolean = false,

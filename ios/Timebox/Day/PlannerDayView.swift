@@ -2,6 +2,16 @@ import FamilyControls
 import SwiftUI
 import TimeboxCore
 
+enum DaySyncMark: Equatable {
+    case refreshing, retry(String)
+
+    static func resolve(loaded: Bool, refreshing: Bool, issue: String?, retrying: Bool) -> Self? {
+        guard loaded else { return nil }
+        if let issue, !retrying { return .retry(issue) }
+        return refreshing || retrying ? .refreshing : nil
+    }
+}
+
 struct PlannerDayView: View {
     @State private var model: DayModel
     @Environment(DayAssistant.self) private var assistant
@@ -91,7 +101,7 @@ struct PlannerDayView: View {
                             else { week }
                         }
                         if showTracking && (!model.planning || planningGrid) && assistant.range == nil {
-                            TrackingBar(store: model.tracking)
+                            TrackingBar(store: model.tracking, syncInHeader: syncMark != nil)
                         }
                     }
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -232,12 +242,52 @@ struct PlannerDayView: View {
         .tint(.planned)
     }
 
+    private var syncMark: DaySyncMark? {
+        let visible = showTracking && (!model.planning || planningGrid) && assistant.range == nil
+        let tracking = model.tracking
+        return DaySyncMark.resolve(
+            loaded: model.loaded(date), refreshing: model.planner.syncing,
+            issue: visible ? tracking.issue : nil, retrying: visible && tracking.syncing
+        )
+    }
+
+    @ViewBuilder private var syncIndicator: some View {
+        switch syncMark {
+        case nil: EmptyView()
+        case .refreshing:
+            ProgressView().controlSize(.small).tint(Color.planned)
+                .frame(width: 17, height: 17).accessibilityLabel("Refreshing Day")
+        case .retry(let issue):
+            Button { Task { await model.tracking.refresh() } } label: {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        Text("Unsynced").foregroundStyle(Color.ink)
+                        Color.hairline.frame(width: 1, height: 13)
+                        Text("Retry").bold()
+                    }
+                    .padding(.horizontal, 12).fixedSize()
+                    Text("Retry").bold().padding(.horizontal, 8).fixedSize()
+                    Image(systemName: "arrow.clockwise").frame(width: 44)
+                }
+                .font(.timeboxBody(12, weight: .medium)).foregroundStyle(Color.planned)
+                .frame(minHeight: 33).background(Color.paper, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.hairline))
+                .frame(minWidth: 44, minHeight: 48).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel("Unsynced. Retry")
+            .accessibilityValue(issue)
+        }
+    }
+
     private var header: some View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
                 Text("Day").font(.heading(27, weight: .ultraLight)).tracking(-1.2)
                     .accessibilityAddTraits(.isHeader).accessibilityIdentifier("timebox.title")
-                Spacer(minLength: 4)
+                ZStack(alignment: .leading) { syncIndicator }
+                    .padding(.leading, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(-1)
                 if !showTracking && !model.planning { revealTracking }
                 if planningGrid && !model.drafts.isEmpty {
                     Button("Cancel") { confirmCancel = true }
