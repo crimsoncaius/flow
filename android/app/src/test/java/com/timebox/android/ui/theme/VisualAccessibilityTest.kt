@@ -36,6 +36,11 @@ class VisualAccessibilityTest {
         listOf(LightTimeboxColors, DarkTimeboxColors).forEach { colors ->
             listOf(Lane.Planned, Lane.Actual).forEach { lane ->
                 val edge = if (lane == Lane.Planned) colors.planned else colors.actual
+                val active = if (lane == Lane.Planned) colors.planResizeFill else colors.actualResizeFill
+                val ink = if (lane == Lane.Planned) colors.planResizeInk else colors.actualResizeInk
+                assertContrastAtLeast(ink, active, 4.5)
+                assertContrastAtLeast(ink, colors.raised, 4.5)
+                assertContrastAtLeast(edge, active, 3.0)
                 listOf(false, true).forEach { raised ->
                     val fill = blockFill(colors, lane, raised = raised, sliver = false)
                     assertContrastAtLeast(colors.on, fill, 4.5)

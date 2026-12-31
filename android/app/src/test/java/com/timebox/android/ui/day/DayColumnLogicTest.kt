@@ -14,6 +14,12 @@ import java.time.Instant
 import java.time.LocalDate
 
 class DayColumnLogicTest {
+    @Test fun resizeLabelFollowsTheCardAndFlipsAtTheViewportEdge() {
+        assertEquals(146, resizeBubbleTop(200, 225, 34, 600, 20))
+        assertEquals(55, resizeBubbleTop(10, 35, 34, 600, 20))
+        assertEquals(500, resizeBubbleTop(-10, 590, 100, 600, 20))
+    }
+
     // 100 px per hour: a 100 px header above a 2400 px grid.
     private val grid = 2400f
     private val friday = LocalDate.parse("2026-12-18")

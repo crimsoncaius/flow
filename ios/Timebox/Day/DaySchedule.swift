@@ -521,8 +521,12 @@ struct DaySchedule: View {
                 let height = max(1, min(y(last), y(span.end)) - top)
                 let layout = DayCardLayout(height: height, editable: !readOnly && !item.running && !item.imported,
                                            resizing: active && drag?.edge != .move)
-                Group {
-                    if item.kind == .assistant {
+                ZStack {
+                    if let drag, active, drag.edge != .move, item.kind != .assistant {
+                        ResizeFace(item: item, range: resizeRange(span), interval: span,
+                                   change: axis.change(span))
+                            .frame(height: height)
+                    } else if item.kind == .assistant {
                         AssistantDraftCard(item: item, axis: axis, interval: span, layout: layout,
                                            conflict: assistant?.conflict != nil)
                     } else {
@@ -700,15 +704,19 @@ struct DaySchedule: View {
         }
     }
 
+    private func resizeRange(_ interval: DateInterval) -> String {
+        axis.label(interval.start, relativeTo: date) + " – " + axis.label(interval.end, relativeTo: date)
+    }
+
     @ViewBuilder private var readout: some View {
-        if let drag {
+        if let drag, drag.edge == .move || drag.item.kind == .assistant {
             let interval = drag.interval
-            let range = axis.label(interval.start, relativeTo: date) + " – " + axis.label(interval.end, relativeTo: date)
+            let range = resizeRange(interval)
             let parts = [range, DayAxis.length(interval.duration), axis.change(interval)].compactMap { $0 }
             Text(parts.joined(separator: " · "))
                 .font(.timeboxBody(14, weight: .semibold)).monospacedDigit()
                 .padding(10).background(.regularMaterial, in: Capsule()).padding(6)
-        } else if let hint {
+        } else if drag == nil, let hint {
             Text(hint).font(.footnote).padding(10).background(.regularMaterial, in: Capsule()).padding(6)
         }
     }
@@ -1062,6 +1070,83 @@ private struct AssistantDraftCard: View {
     }
 }
 
+/// Keep the readout in the visible part of the card during edge scrolling.
+struct ResizePlacement {
+    let card: CGRect
+    let viewport: CGRect
+    var visible: CGRect { card.intersection(viewport) }
+
+    func bubble(_ size: CGSize) -> CGPoint {
+        let above = card.minY - 20 - size.height
+        let y = above >= viewport.minY ? above : card.maxY + 20
+        return CGPoint(x: max(viewport.minX, min(card.midX - size.width / 2, viewport.maxX - size.width)),
+                       y: max(viewport.minY, min(y, viewport.maxY - size.height)))
+    }
+}
+
+private struct ResizeFace: View {
+    let item: DayItem
+    let range: String
+    let interval: DateInterval
+    let change: String?
+
+    private var accent: Color { item.actual ? .actual : .planned }
+    private var ink: Color { item.actual ? .actualResizeInk : .planResizeInk }
+    private var duration: String { [DayAxis.length(interval.duration), change].compactMap { $0 }.joined(separator: " · ") }
+    private var title: some View {
+        Text(item.title).font(.timeboxBody(13, weight: .bold)).lineLimit(1)
+    }
+    private var handle: some View {
+        Capsule().fill(accent).frame(width: 38, height: 7)
+            .overlay(Capsule().strokeBorder(Color.raised, lineWidth: 1))
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6)
+        shape.fill(item.actual ? Color.actualResizeFill : Color.planResizeFill)
+            .overlay(shape.strokeBorder(accent))
+            .overlay {
+                GeometryReader { proxy in
+                    let placement = ResizePlacement(card: CGRect(origin: .zero, size: proxy.size),
+                        viewport: proxy.bounds(of: .named("day.scroll")) ?? CGRect(origin: .zero, size: proxy.size))
+                    let visible = placement.visible
+                    if !visible.isNull {
+                        ViewThatFits {
+                            VStack(alignment: .leading, spacing: 7) {
+                                title
+                                Text(range).font(.timeboxBody(13, weight: .semibold))
+                                Text(duration).font(.timeboxBody(12, weight: .medium))
+                            }
+                            .fixedSize().padding(9)
+                            Color.clear
+                                .overlay(alignment: .leading) { title.padding(.horizontal, 9).clipped() }
+                                .clipped()
+                                .overlay(alignment: .topLeading) {
+                                    Text(range + " · " + duration)
+                                        .font(.timeboxBody(13, weight: .bold)).multilineTextAlignment(.center)
+                                        .padding(.horizontal, 12).padding(.vertical, 8)
+                                        .frame(width: min(change == nil && range.count <= 13 ? 180 : 280,
+                                                          placement.viewport.width))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .background(Color.raised, in: RoundedRectangle(cornerRadius: 10))
+                                        .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                                        .visualEffect { content, label in
+                                            let point = placement.bubble(label.size)
+                                            return content.offset(x: point.x, y: point.y - visible.minY)
+                                        }
+                                }
+                        }
+                        .frame(width: visible.width, height: visible.height, alignment: .topLeading)
+                        .offset(y: visible.minY)
+                    }
+                }
+            }
+            .foregroundStyle(ink)
+            .overlay(alignment: .top) { handle.offset(y: -3.5) }
+            .overlay(alignment: .bottom) { handle.offset(y: 3.5) }
+    }
+}
+
 struct DayCard: View {
     let item: DayItem
     let axis: DayAxis
@@ -1074,7 +1159,7 @@ struct DayCard: View {
     private var accent: Color { item.actual ? .actual : .planned }
     private var fill: Color {
         if dragging { return item.actual ? .actualRaised : .planRaised }
-        return item.actual ? .actualTint : .planTint
+        return item.actual ? .actualDayFill : .planDayFill
     }
     private var draft: Bool { item.kind == .draft }
 

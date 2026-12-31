@@ -937,8 +937,8 @@ private fun blockShape(continuation: MidnightContinuation, corners: RoundedCorne
 /** A block's fill: its lane's tint, stronger while selected or dragged, and solid when too short for text. */
 internal fun blockFill(colors: com.timebox.android.ui.theme.TimeboxColors, lane: Lane, raised: Boolean, sliver: Boolean): androidx.compose.ui.graphics.Color = when {
     sliver -> (if (lane == Lane.Planned) colors.planned else colors.actual).copy(alpha = 0.65f)
-    lane == Lane.Planned -> if (raised) colors.plannedBlockRaised else colors.plannedBlock
-    else -> if (raised) colors.actualBlockRaised else colors.actualBlock
+    lane == Lane.Planned -> if (raised) colors.plannedBlockRaised else colors.planDayFill
+    else -> if (raised) colors.actualBlockRaised else colors.actualDayFill
 }
 
 /** How many lines a block title may wrap to before the block runs out of height. */

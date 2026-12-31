@@ -612,6 +612,30 @@ class DayTimelineGestureTest {
     }
 
     @Test
+    fun resizeReadoutMovesOutsideAndBackDuringOneDrag() {
+        val date = LocalDate.of(2026, 8, 20)
+        setDayContent(stateWithBlock(date, Lane.Planned, serverNowMinute = 540), RecordingHaptics())
+        val block = compose.onNodeWithTag("day-block-7")
+        val clock = compose.onNodeWithTag("block-drag-clock")
+        val card = compose.onNodeWithTag("held-block-7")
+        block.performTouchInput {
+            down(Offset(center.x, height - 2f))
+            moveTo(Offset(center.x, height * 0.25f - 2f))
+        }
+        clock.assertIsDisplayed()
+        val shortCard = card.fetchSemanticsNode().boundsInRoot
+        val outside = clock.fetchSemanticsNode().boundsInRoot
+        assertTrue("Short card $shortCard, label $outside", outside.bottom <= shortCard.top)
+        block.performTouchInput { moveTo(Offset(center.x, height - 2f)) }
+        clock.assertIsDisplayed()
+        val tallCard = card.fetchSemanticsNode().boundsInRoot
+        val inside = clock.fetchSemanticsNode().boundsInRoot
+        assertTrue("Tall card $tallCard, label $inside", inside.top >= tallCard.top && inside.bottom <= tallCard.bottom)
+        block.performTouchInput { cancel() }
+        clock.assertDoesNotExist()
+    }
+
+    @Test
     fun actualBlockResizeCanRemainShorterThanThirtyMinutes() {
         val date = LocalDate.of(2026, 8, 20)
         var committedMove: Triple<Int, Int, Int>? = null

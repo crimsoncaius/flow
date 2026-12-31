@@ -90,14 +90,14 @@ internal fun actualLanding(block: TimeBlock, day: Day, days: Collection<Day>, or
     return ExactInterval(start ?: return null, end ?: return null)
 }
 
-internal fun landingLabel(block: TimeBlock, day: Day, days: Collection<Day>, original: ColumnSpan, span: ColumnSpan): DayClockLabel? {
+internal fun landingLabel(block: TimeBlock, day: Day, days: Collection<Day>, original: ColumnSpan, span: ColumnSpan, relativeTo: LocalDate? = null): DayClockLabel? {
     val zone = ZoneId.of(day.timezone)
     val interval = when {
         block.lane == Lane.Actual -> actualLanding(block, day, days, original, span)
         span == original && block.planStartAt != null && block.planEndAt != null -> ExactInterval(block.planStartAt, block.planEndAt)
         else -> exactSave(block, day, span) ?: span.gridInterval(zone)
     } ?: return null
-    return interval.takeIf { it.endAt > it.startAt }?.label(zone)
+    return interval.takeIf { it.endAt > it.startAt }?.label(zone, relativeTo)
 }
 
 internal data class SwipeClock(val shift: Int, val hint: String)

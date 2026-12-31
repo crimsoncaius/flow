@@ -20,6 +20,16 @@ struct DayTests {
         }
     }
 
+    @Test func resizeLabelFollowsTheCardAndStaysInTheViewport() {
+        let viewport = CGRect(x: 0, y: 0, width: 390, height: 600)
+        let size = CGSize(width: 180, height: 34)
+        let card = CGRect(x: 89, y: 200, width: 155, height: 25)
+        #expect(ResizePlacement(card: card, viewport: viewport).bubble(size) == CGPoint(x: 76.5, y: 146))
+        let edge = ResizePlacement(card: card.offsetBy(dx: 145, dy: -210), viewport: viewport)
+        #expect(edge.visible.height == 15)
+        #expect(edge.bubble(size) == CGPoint(x: 210, y: 35))
+    }
+
     @Test func actualOutlinePreservesShortStripsAndResizeTargets() {
         let card = DayCardLayout(height: 40, editable: true)
         #expect(card.faceInset(actual: true) == 1)

@@ -47,6 +47,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.timebox.android.data.primaryIdentity
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -463,10 +471,11 @@ internal fun DayColumn(
         held?.let { hold ->
             val carried = drag ?: return@let
             val day = state.page(hold.ref.date).day ?: return@let
-            val label = remember(hold, carried.landing, state.pages) {
-                carried.landing?.let { landingLabel(hold.block, day, state.loadedDays().values, hold.original, it) }
+            val label = remember(hold, carried.landing, state.pages, state.date) {
+                carried.landing?.let { landingLabel(hold.block, day, state.loadedDays().values, hold.original, it, state.date.takeIf { hold.mode != DragMode.Move }) }
             }
-            HeldBlockGhost(hold, carried, list, grid(), label, appLane != null)
+            HeldBlockGhost(hold, carried, list, grid(), label, appLane != null, constraints)
+            if (hold.mode != DragMode.Move && label != null) return@let
             val finger = with(density) { (pointerY - viewportBounds.top).toDp() }
             val readout = when {
                 carried.landing == null -> NO_NEARBY_BLOCK_SPACE
@@ -588,7 +597,7 @@ private class HeldBlock(val ref: BlockRef, val block: TimeBlock, val mode: DragM
  * across a divider. An outline marks where a drop saves it when that differs from under the finger.
  */
 @Composable
-private fun HeldBlockGhost(hold: HeldBlock, drag: ColumnDrag, list: LazyListState, gridPx: Float, label: DayClockLabel?, apps: Boolean) {
+private fun HeldBlockGhost(hold: HeldBlock, drag: ColumnDrag, list: LazyListState, gridPx: Float, label: DayClockLabel?, apps: Boolean, viewport: Constraints) {
     val colors = TimeboxTheme.colors
     val density = LocalDensity.current
     val items = list.columnItems()
@@ -599,7 +608,7 @@ private fun HeldBlockGhost(hold: HeldBlock, drag: ColumnDrag, list: LazyListStat
         return with(density) { top.toDp() to maxOf(bottom - top, 1f).toDp() }
     }
     @Composable
-    fun inLane(span: ColumnSpan, content: @Composable (Dp) -> Unit) {
+    fun inLane(span: ColumnSpan, content: @Composable (Dp, Dp) -> Unit) {
         val (top, height) = place(span) ?: return
         Row(
             Modifier.fillMaxWidth().padding(horizontal = TimeboxDimens.screenPadding).offset(y = top),
@@ -608,14 +617,14 @@ private fun HeldBlockGhost(hold: HeldBlock, drag: ColumnDrag, list: LazyListStat
             Spacer(Modifier.width(TimeboxDimens.gutterWidth))
             for (each in listOf(Lane.Planned, Lane.Actual)) {
                 Box(Modifier.weight(1f).height(height).padding(horizontal = 3.dp)) {
-                    if (each == lane) content(height)
+                    if (each == lane) content(top, height)
                 }
             }
             if (apps) Spacer(Modifier.weight(APP_LANE_WEIGHT))
         }
     }
-    drag.landing?.let { landing ->
-        inLane(landing) {
+    drag.landing?.takeIf { hold.mode == DragMode.Move }?.let { landing ->
+        inLane(landing) { _, _ ->
             Box(
                 Modifier.fillMaxSize()
                     .border(1.dp, (if (lane == Lane.Planned) colors.planned else colors.actual).copy(alpha = 0.65f), TimeboxShapes.block)
@@ -623,7 +632,11 @@ private fun HeldBlockGhost(hold: HeldBlock, drag: ColumnDrag, list: LazyListStat
             )
         }
     }
-    inLane(drag.card) { height ->
+    inLane(drag.card) { top, height ->
+        if (hold.mode != DragMode.Move && label != null) {
+            ResizeFace(hold.block, label, top, viewport)
+            return@inLane
+        }
         val grooves = height >= TimeboxDimens.resizeHandleMinHeight
         Box(
             Modifier.fillMaxSize()
@@ -643,6 +656,79 @@ private fun HeldBlockGhost(hold: HeldBlock, drag: ColumnDrag, list: LazyListStat
                 clockChange = label?.change,
                 secondary = label?.range,
             )
+        }
+    }
+}
+
+
+internal fun resizeBubbleTop(top: Int, bottom: Int, height: Int, viewport: Int, gap: Int): Int {
+    val above = top - gap - height
+    return (if (above >= 0) above else bottom + gap).coerceIn(0, (viewport - height).coerceAtLeast(0))
+}
+
+@Composable
+private fun ResizeFace(block: TimeBlock, label: DayClockLabel, top: Dp, viewport: Constraints) {
+    val colors = TimeboxTheme.colors
+    val planned = block.lane == Lane.Planned
+    val accent = if (planned) colors.planned else colors.actual
+    val ink = if (planned) colors.planResizeInk else colors.actualResizeInk
+    val duration = listOfNotNull(durationShort(label.minutes), label.change).joinToString(" · ")
+    val style = TimeboxTheme.type.bodySmall.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+    val rangeStyle = style.copy(fontWeight = FontWeight.SemiBold)
+    val durationStyle = style.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    val measurer = rememberTextMeasurer()
+    val titleText = block.primaryIdentity()
+    val lines = listOf(
+        measurer.measure(titleText, style, maxLines = 1).size,
+        measurer.measure(label.range, rangeStyle).size,
+        measurer.measure(duration, durationStyle).size,
+    )
+    val shape = RoundedCornerShape(6.dp)
+    Box(Modifier.fillMaxSize().background(if (planned) colors.planResizeFill else colors.actualResizeFill, shape)
+        .border(1.dp, accent, shape).testTag("held-block-${block.id}")) {
+        SubcomposeLayout(Modifier.fillMaxSize()) { bounds ->
+            val width = bounds.maxWidth
+            val height = bounds.maxHeight
+            val y = top.roundToPx()
+            val visibleTop = maxOf(0, -y)
+            val visibleHeight = minOf(height, viewport.maxHeight - y) - visibleTop
+            val pad = 9.dp.roundToPx()
+            val gap = 7.dp
+            val needed = lines.sumOf { it.height } + 2 * (gap.roundToPx() + pad)
+            if (lines.all { it.width + 2 * pad <= width } && needed <= visibleHeight) {
+                val inside = subcompose("inside") {
+                    Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.testTag("block-drag-clock")) {
+                        Text(titleText, style = style, color = ink, maxLines = 1)
+                        Text(label.range, style = rangeStyle, color = ink)
+                        Text(duration, style = durationStyle, color = ink)
+                    }
+                }.single().measure(Constraints())
+                layout(width, height) { inside.placeRelative(pad, visibleTop + pad) }
+            } else {
+                val title = subcompose("title") {
+                    Text(titleText, style = style, color = ink, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }.single().measure(Constraints(maxWidth = (width - 2 * pad).coerceAtLeast(0)))
+                val bubble = subcompose("bubble") {
+                    val rounded = RoundedCornerShape(10.dp)
+                    Text("${label.range} · $duration", style = style, color = ink, textAlign = TextAlign.Center,
+                        modifier = Modifier.shadow(6.dp, rounded).background(colors.raised, rounded)
+                            .padding(horizontal = 12.dp, vertical = 8.dp).testTag("block-drag-clock"))
+                }.single().measure(Constraints(minWidth = minOf(180.dp.roundToPx(), viewport.maxWidth), maxWidth = viewport.maxWidth))
+                val left = (TimeboxDimens.screenPadding + TimeboxDimens.gutterWidth + TimeboxDimens.laneGap + 3.dp).roundToPx() +
+                    if (planned) 0 else width + (6.dp + TimeboxDimens.laneGap).roundToPx()
+                val x = ((width - bubble.width) / 2).coerceIn(-left, viewport.maxWidth - left - bubble.width)
+                val bubbleY = resizeBubbleTop(y, y + height, bubble.height, viewport.maxHeight, 20.dp.roundToPx())
+                layout(width, height) {
+                    if (title.height <= visibleHeight) title.placeRelative(pad, visibleTop + (visibleHeight - title.height) / 2)
+                    bubble.placeRelative(x, bubbleY - y)
+                }
+            }
+        }
+        for (edge in listOf(Alignment.TopCenter, Alignment.BottomCenter)) {
+            val pill = RoundedCornerShape(50)
+            Box(Modifier.align(edge).offset(y = if (edge == Alignment.TopCenter) (-3.5).dp else 3.5.dp)
+                .width(38.dp).height(7.dp).background(accent, pill).border(1.dp, colors.raised, pill))
         }
     }
 }
