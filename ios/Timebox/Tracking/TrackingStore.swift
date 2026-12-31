@@ -409,7 +409,7 @@ final class TrackingStore {
         } else { feedback = "Plan and activity saved" }
     }
 
-    func record(planID: Int, preview: JSON?) async throws -> JSON {
+    func record(planID: Int, preview: JSON?, adjustment: DateInterval? = nil) async throws -> JSON {
         guard planID > 0 else { throw TrackingError("Sync this Planned Block first.") }
         try await flush()
         try await planner?.flush()
@@ -420,8 +420,13 @@ final class TrackingStore {
         if let preview {
             body["until"] = preview["end_at"]
             body["fingerprint"] = preview["fingerprint"]
+            if let adjustment {
+                body["adjusted_start"] = TrackingTime.stamp(adjustment.start)
+                body["adjusted_end"] = TrackingTime.stamp(adjustment.end)
+            }
         }
-        let path = "planned-blocks/\(planID)/record-actual-as-planned"
+        let action = adjustment == nil ? "record-actual-as-planned" : "record-adjusted-actual"
+        let path = "planned-blocks/\(planID)/\(action)"
         let response: JSON
         do {
             response = try await call(TimeboxRequest(.post, path, body: JSONEncoder().encode(body)))
@@ -434,7 +439,7 @@ final class TrackingStore {
             var next = journal
             next.onlineUndo = .recording(planID, response["undo_token"])
             try save(next)
-            feedback = "Recorded as planned"
+            feedback = adjustment == nil ? "Recorded as planned" : "Recorded Actual"
             await refresh()
         case "already_recorded":
             feedback = "Already recorded"

@@ -16,6 +16,11 @@ private final class TrackingLinkFixture: AuthenticatedAccountFixture, @unchecked
             respond(["protocol": "activity-online-v1", "cursor": 2, "server_at": "2026-12-20T00:20:00Z",
                      "full_snapshot": true, "offline_ready": true, "reporting_timezone": "UTC",
                      "current": actual, "records": [actual], "plans": [plan]])
+        case "/planned-blocks/19/record-adjusted-actual":
+            guard body == ["fingerprint": "original", "until": "2026-12-20T00:20:00Z",
+                           "adjusted_start": "2026-12-20T00:05:00.000000Z",
+                           "adjusted_end": "2026-12-20T00:15:00.000000Z"] else { return respond([:], 422) }
+            respond(["status": "confirmation_required", "stale": true])
         case "/tasks/15":
             respond(["id": 15, "title": "Archived", "description": "Preserve", "archived_at": "2026-12-10T00:00:00Z"])
         case "/tasks/12/current-description":
@@ -99,6 +104,24 @@ private final class RejectedCorrectionFixture: AuthenticatedAccountFixture, @unc
 
 @MainActor
 struct TrackingStoreTests {
+    @Test func adjustmentSendsFrozenPreviewAndBothEdgesAndReturnsStaleReview() async throws {
+        let session = await syntheticAccountSession(protocolClass: TrackingLinkFixture.self)
+        let account = try #require(session.active)
+        let storage = try AccountStorage(origin: account.origin, id: account.id)
+        let store = TrackingStore(account: account, storage: storage)
+        defer {
+            store.close()
+            storage.close()
+            try? AccountStorage.erase(origin: account.origin, id: account.id)
+            withExtendedLifetime(session) {}
+        }
+        await store.refresh()
+        let preview: JSON = ["fingerprint": "original", "end_at": "2026-12-20T00:20:00Z"]
+        let start = try #require(TrackingTime.parse("2026-12-20T00:05:00Z"))
+        let result = try await store.record(planID: 19, preview: preview, adjustment: DateInterval(start: start, duration: 600))
+        #expect(result["stale"] == true)
+    }
+
     @Test func rejectedCorrectionSendsTheIndependentStopInTheSameSync() async throws {
         RejectedCorrectionFixture.commands.withLock { $0 = [] }
         let session = await syntheticAccountSession(protocolClass: RejectedCorrectionFixture.self)
@@ -442,4 +465,23 @@ extension TrackingStoreTests {
             #expect(queue.operations.compactMap(\.rejection).isEmpty)
         }
     }
+}
+
+@Test func recordingTrimPreservesRowsAndBounds() throws {
+    let row: JSON = ["start_at": "2026-08-30T11:30:00Z", "end_at": "2026-08-30T12:30:00Z"]
+    let bounds = try #require(TrackingTime.interval(["start_at": "2026-08-30T12:00:00Z", "end_at": "2026-08-30T13:00:00Z"]))
+    let full = RecordingDraft(bounds: bounds, rows: [row], selection: nil)
+    let partial = RecordingDraft(bounds: bounds, rows: [row], selection: full.resize(bounds, top: true, seconds: 895))
+    #expect(partial.replaced == 900)
+    #expect(partial.retained(row).first?.duration == 2700)
+    let clear = RecordingDraft(bounds: bounds, rows: [row], selection: partial.suggestion)
+    #expect(clear.axis == full.axis)
+    #expect(clear.range.duration == 1800)
+    #expect(clear.affected.isEmpty)
+    #expect(clear.retained(row).first == TrackingTime.interval(row))
+    #expect(full.resize(bounds, top: false, seconds: -4000).duration == 300)
+    let late: JSON = ["start_at": "2026-08-30T12:45:00Z", "end_at": "2026-08-30T13:30:00Z"]
+    #expect(RecordingDraft(bounds: bounds, rows: [late], selection: nil).suggestion?.duration == 2700)
+    #expect(RecordingDraft(bounds: bounds, rows: [row, late], selection: nil).suggestion == nil)
+    #expect(RecordingDraft(bounds: bounds, rows: [late.merging(["end_at": .null])], selection: nil).suggestion == nil)
 }

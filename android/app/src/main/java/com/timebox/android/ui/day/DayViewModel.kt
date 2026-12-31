@@ -1099,7 +1099,7 @@ class DayViewModel(
 
     fun cancelRecordingPreview() { _state.update { it.copy(recordingPreview = null, recordingError = null) } }
 
-    fun recordPlanned() {
+    fun recordPlanned(adjustment: ClosedRange<java.time.Instant>? = null) {
         val input = _state.value
         val preview = _state.value.recordingPreview
         val id = preview?.first ?: _state.value.selected?.id ?: return
@@ -1117,7 +1117,7 @@ class DayViewModel(
                 check(activityRepository?.state?.value?.pending != true && activityRepository?.state?.value?.error == null) {
                     "Sync pending activity before recording this plan."
                 }
-                val result = repository.recordPlanned(id, preview?.second).getOrThrow()
+                val result = repository.recordPlanned(id, preview?.second, adjustment).getOrThrow()
                 if (result.status == "confirmation_required") {
                     _state.update { it.copy(recordingPreview = id to result) }
                 } else {

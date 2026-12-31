@@ -4,7 +4,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class PlannedRecordingRequest(val until: String? = null, val fingerprint: String? = null)
+data class PlannedRecordingRequest(
+    val until: String? = null,
+    val fingerprint: String? = null,
+    @SerialName("adjusted_start") val adjustedStart: String? = null,
+    @SerialName("adjusted_end") val adjustedEnd: String? = null,
+)
 
 @Serializable
 data class RecordingReplacement(val name: String? = null, val note: String? = null)

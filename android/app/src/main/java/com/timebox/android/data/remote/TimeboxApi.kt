@@ -130,6 +130,9 @@ interface TimeboxApi {
     @POST("planned-blocks/{id}/record-actual-as-planned")
     suspend fun recordPlanned(@Path("id") id: Int, @Body body: PlannedRecordingRequest): PlannedRecordingDto
 
+    @POST("planned-blocks/{id}/record-adjusted-actual")
+    suspend fun recordAdjusted(@Path("id") id: Int, @Body body: PlannedRecordingRequest): PlannedRecordingDto
+
     @POST("planned-blocks/{id}/undo-record-actual-as-planned")
     suspend fun undoRecordPlanned(@Path("id") id: Int, @Body body: RecordingUndoRequest)
 

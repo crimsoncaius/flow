@@ -1,6 +1,12 @@
 package com.timebox.android.ui.day
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -23,7 +29,9 @@ internal data class RecordingPiece(val title: String, val start: Instant, val en
 
 @Composable
 internal fun RecordingTimeline(before: List<RecordingPiece>, after: List<RecordingPiece>, first: Instant, last: Instant,
-                          replaceStart: Instant, replaceEnd: Instant, recorded: Boolean, zone: ZoneId) {
+                          replaceStart: Instant, replaceEnd: Instant, recorded: Boolean, zone: ZoneId,
+                          bounds: ClosedRange<Instant>? = null, enabled: Boolean = true,
+                          onResize: (ClosedRange<Instant>) -> Unit = {}, onDrag: (Boolean?) -> Unit = {}) {
     val colors = TimeboxTheme.colors
     val type = TimeboxTheme.type
     val formatter = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
@@ -33,11 +41,11 @@ internal fun RecordingTimeline(before: List<RecordingPiece>, after: List<Recordi
         if (!recorded) Text("BEFORE", Modifier.weight(1f), style = type.laneLabel, color = colors.onVariant)
         Text(if (recorded) "ACTUAL" else "AFTER", Modifier.weight(1f), style = type.laneLabel, color = colors.actual)
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(242.dp).testTag("recording-timeline")) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(264.dp).padding(vertical = 22.dp).testTag("recording-timeline")) {
         val height = 220.dp
         val width = maxWidth
         val lane = if (recorded) width - 47.dp else (width - 55.dp) / 2
-        val boundaries = (listOf(first, last, replaceStart, replaceEnd) + before.flatMap { listOf(it.start, it.end) }).distinct().sorted()
+        val boundaries = (listOf(first, last, bounds?.start ?: replaceStart, bounds?.endInclusive ?: replaceEnd) + before.flatMap { listOf(it.start, it.end) }).distinct().sorted()
         var previousLabel = -30f
         boundaries.forEach { at ->
             val labelY = 220f * fraction(at)
@@ -56,16 +64,61 @@ internal fun RecordingTimeline(before: List<RecordingPiece>, after: List<Recordi
                 .semantics { contentDescription = "${p.title}, ${formatter.format(p.start)} to ${if (p.running) "continuing" else formatter.format(p.end)}${if (p.fresh) ", new Actual" else ""}" }
                 .padding(horizontal = 7.dp, vertical = 4.dp)) {
                 if (h > 24.dp) Text(p.title, style = type.blockTitle, maxLines = if (h > 80.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
-                if (h > 50.dp) Text(if (p.fresh) "From plan" else if (p.running) "Tracking →" else "Recorded", style = type.monoSmall, color = colors.onVariant)
-                if (p.fresh && h > 90.dp) Text("${formatter.format(p.start)}–${formatter.format(p.end)}", style = type.monoSmall, color = colors.actual)
+                if (h > 47.dp) Text(if (p.running) "Tracking →" else recordingDuration(Duration.between(p.start, p.end).seconds), style = type.monoSmall, color = colors.onVariant)
+                if (p.fresh && h > 68.dp) Text("${formatter.format(p.start)}–${formatter.format(p.end)}", style = type.monoSmall, color = colors.actual)
             }
             if (isBefore) {
                 val a = maxOf(replaceStart, p.start)
                 val b = minOf(replaceEnd, p.end)
-                if (b > a) Box(Modifier.offset(x = x + lane - 5.dp, y = height * fraction(a)).width(4.dp).height(height * (fraction(b) - fraction(a))).background(colors.error.copy(alpha = .65f)))
+                if (b > a) {
+                    val overlapHeight = height * (fraction(b) - fraction(a))
+                    Box(Modifier.offset(x = x, y = height * fraction(a)).width(lane).height(overlapHeight)
+                        .clip(TimeboxShapes.block).background(colors.warnSurface).padding(5.dp)) {
+                        if (overlapHeight > 26.dp) Text("${recordingDuration(Duration.between(a, b).seconds)} overlap",
+                            style = type.bodySmall, color = colors.warn, maxLines = 1)
+                    }
+                }
             }
         }
         if (!recorded) before.forEach { piece(it, 47.dp, true) }
         after.forEach { piece(it, if (recorded) 47.dp else 55.dp + lane, false) }
+        if (bounds != null) {
+            val current by rememberUpdatedState(replaceStart..replaceEnd)
+            val close = height * (fraction(replaceEnd) - fraction(replaceStart)) < 44.dp
+            listOf(true, false).forEach { top ->
+                val edge = if (top) replaceStart else replaceEnd
+                val label = if (top) "Start" else "End"
+                val x = if (!close) lane / 2 else if (top) lane / 4 else lane * .75f
+                var active by remember { mutableStateOf(false) }
+                Box(Modifier.offset(x = 55.dp + lane + x - 22.dp, y = height * fraction(edge) - 22.dp)
+                    .size(44.dp).testTag("recording-$label")
+                    .semantics {
+                        contentDescription = "$label ${formatter.format(edge)}"
+                        if (enabled) customActions = listOf(-5, 5).map { delta ->
+                            CustomAccessibilityAction("$label 5 minutes " + if (delta < 0) "earlier" else "later") {
+                                onResize(resizeRecording(bounds, current, top, delta.toFloat()))
+                                true
+                            }
+                        }
+                    }
+                    .pointerInput(bounds, enabled, top) {
+                        if (!enabled) return@pointerInput
+                        var origin = current
+                        var distance = 0f
+                        fun finish() { active = false; onDrag(null) }
+                        detectVerticalDragGestures(
+                            onDragStart = { origin = current; distance = 0f; active = true; onDrag(top) },
+                            onDragEnd = ::finish, onDragCancel = ::finish,
+                        ) { change, dy ->
+                            change.consume()
+                            distance += dy
+                            onResize(resizeRecording(bounds, origin, top, distance / height.toPx() * seconds / 60000f))
+                        }
+                    }.background(if (active) colors.actual.copy(alpha = .16f) else androidx.compose.ui.graphics.Color.Transparent, CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(42.dp, 8.dp).background(colors.sheet, CircleShape).padding(2.dp).background(colors.actual, CircleShape))
+                }
+            }
+        }
     }
 }

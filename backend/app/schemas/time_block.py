@@ -151,6 +151,13 @@ class RecordPlannedRequest(BaseModel):
     fingerprint: str | None = None
 
 
+class AdjustedRecordingRequest(BaseModel):
+    until: AwareDatetime
+    fingerprint: str = Field(min_length=1)
+    adjusted_start: AwareDatetime
+    adjusted_end: AwareDatetime
+
+
 class RecordActualAsPlannedUndo(BaseModel):
     undo_token: str = Field(..., min_length=1)
 

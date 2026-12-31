@@ -18,6 +18,7 @@ from app.schemas.time_block import (
     ActualBlockStart,
     RecordActualAsPlannedUndo,
     RecordPlannedRequest,
+    AdjustedRecordingRequest,
 )
 from app.services import actual_block_service, planned_recording
 
@@ -126,6 +127,23 @@ def record_actual_as_planned(
     settings: Settings = Depends(get_settings),
     captured_at: dt.datetime = Depends(capture_utc_now),
 ) -> dict:
+    return _record_planned(db, planned_block_id, settings, captured_at, body)
+
+
+# An older server must reject an adjustment instead of ignoring the new fields
+# and replacing the entire preview.
+@planned_router.post("/{planned_block_id}/record-adjusted-actual", status_code=201)
+def record_adjusted_actual(
+    planned_block_id: int,
+    body: AdjustedRecordingRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    captured_at: dt.datetime = Depends(capture_utc_now),
+) -> dict:
+    return _record_planned(db, planned_block_id, settings, captured_at, body)
+
+
+def _record_planned(db, planned_block_id, settings, captured_at, body):
     try:
         return planned_recording.record(db, planned_block_id, settings, captured_at, body)
     except ValueError as exc:
