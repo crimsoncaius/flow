@@ -5,3 +5,4 @@ SUPPORTED_PLATFORMS = iphoneos iphonesimulator
 INFOPLIST_PREPROCESSOR_DEFINITIONS[sdk=iphoneos*] = TIMEBOX_USB=1
 INFOPLIST_PREPROCESS = YES
 SKIP_INSTALL = YES
+CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*] = Config/ActivityReport.entitlements

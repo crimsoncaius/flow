@@ -74,15 +74,15 @@ The current T3 hub lists iOS simulators. Use Xcode's CoreDevice tools for
 the physical phone. Developer Mode, pairing and local Apple Development
 profiles for the Dev app, controls and ActivityReport extension are required.
 For a focused phone check use [XCUITest](#physical-iphone-xcuitest).
-For a live handoff follow the manual launch below. Use the signing team
-from the local Dev profile as `TEAM`. Keep it out of Git.
+For a live handoff follow the manual launch below. Configure [Dev device signing](../../ios/README.md#dev-device-signing) once per Mac
+and link the local settings in each worktree.
 Set `PHONE` to the reserved wired UDID and `PORT` to the fixture port.
 
 ```sh
 python3 scripts/prepare_phone_router.py --ios
 BUILD="$PWD/artifacts/usb-iphone"
 xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxDev -destination "id=$PHONE" \
-  -derivedDataPath "$BUILD" DEVELOPMENT_TEAM="$TEAM" build &&
+  -derivedDataPath "$BUILD" build &&
 xcrun devicectl device install app --device "$PHONE" "$BUILD/Build/Products/Dev-iphoneos/Timebox.app" &&
 backend/.venv/bin/python ios/Testing/usb_fixture.py "$PHONE" --port "$PORT" --launch --alice
 ```
@@ -90,8 +90,7 @@ backend/.venv/bin/python ios/Testing/usb_fixture.py "$PHONE" --port "$PORT" --la
 The relay accepts only the paired peer on the wired CoreDevice tunnel.
 `--launch` restarts only the Dev app so it picks up the current USB address.
 Keep it running through review. After reconnecting USB or quitting Dev,
-stop the old relay and rerun the launch command. The App Activity shared
-exclusion group is unavailable on physical Dev. Use an authorized signed
+stop the old relay and rerun the launch command. Use an authorized signed
 Review build for Screen Time checks. Report any gap in visual verification.
 
 ## Physical iPhone XCUITest

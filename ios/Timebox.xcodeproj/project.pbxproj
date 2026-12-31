@@ -110,6 +110,7 @@
 			path = "../android/app/src/main/res/raw/manrope_ofl.txt";
 			sourceTree = "<group>";
 		};
+		CAFE00000000000000000001 /* Config/DevProject.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/DevProject.xcconfig; sourceTree = "<group>"; };
 		64BD39B1BCA5C705FC5F7FE6 /* Config/Dev.xcconfig */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.xcconfig;
@@ -216,6 +217,7 @@
 		754164850F38C1ECDAF6B8ED /* Configuration */ = {
 			isa = PBXGroup;
 			children = (
+				CAFE00000000000000000001 /* Config/DevProject.xcconfig */,
 				64BD39B1BCA5C705FC5F7FE6 /* Config/Dev.xcconfig */,
 				FC52B494B8B4DE5105DE69C9 /* Config/Review.xcconfig */,
 				AF2ECD0459536A5421DB897A /* Config/Beta.xcconfig */,
@@ -607,9 +609,9 @@
 		};
 		6FA4785D730D27E873B7FD7B /* Dev */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = CAFE00000000000000000001 /* Config/DevProject.xcconfig */;
 			buildSettings = {
 				TIMEBOX_ACTIVITY_GROUP = group.com.timebox.ios.dev.activity;
-				"TIMEBOX_ACTIVITY_GROUP[sdk=iphoneos*]" = "";
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
@@ -698,7 +700,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/ActivityReport.plist;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Config/SimulatorActivityGroup.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/DevActivityReport.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/ActivityReport.entitlements;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.timebox.ios.dev.activity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
