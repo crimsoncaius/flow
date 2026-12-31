@@ -182,8 +182,6 @@ private struct UsageReport: View {
                             Text("Last 7 days").font(.headline)
                             weekChart(nil)
                         }
-                        Text("Excludes Flow, Settings and system navigation when identifiable.")
-                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
             }.padding(.vertical, 6)

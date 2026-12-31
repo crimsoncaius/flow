@@ -14,7 +14,6 @@ struct PlannerDayView: View {
     @AppStorage("day.showTracking") private var showTracking = true
     @ObservedObject private var authorization = AuthorizationCenter.shared
     @AppStorage("day.showAppActivity") private var showAppActivity = false
-    @State private var previewApps: Bool
     @AppStorage("day.listMode") private var listMode = false
     @State private var panel: Panel?
     @State private var confirmCancel = false
@@ -46,10 +45,9 @@ struct PlannerDayView: View {
         self.init(model: DayModel(planner: planner, tracking: tracking), date: date)
     }
 
-    init(model: DayModel, date: Binding<Date>, previewApps: Bool = false) {
+    init(model: DayModel, date: Binding<Date>) {
         _model = State(initialValue: model)
         _date = date
-        _previewApps = State(initialValue: previewApps)
     }
 
     private var axis: DayAxis { model.axis }
@@ -108,7 +106,7 @@ struct PlannerDayView: View {
                 let now = axis.clock.now
                 DaySchedule(model: model, axis: axis, scrollMemory: model.scrollRelay, date: $date, now: now, items: model.items(date, now: now),
                             scale: $model.scale,
-                            showApps: (showAppActivity || previewApps) && authorization.authorizationStatus.allowsAppActivity,
+                            showApps: showAppActivity && authorization.authorizationStatus.allowsAppActivity,
                             showAppHour: { panel = .appHour($0) },
                             listMode: listMode, todayRequest: todayRequest,
                             open: open, add: add, chooseTask: { panel = .tasks }, setTime: setTime)
@@ -117,7 +115,6 @@ struct PlannerDayView: View {
             else if assistant.result != nil { DayResultControls(model: assistant) }
         }
         .background(Color.paper.ignoresSafeArea())
-        .onChange(of: dayKey) { previewApps = false }
         .task(id: dayKey + axis.zone.identifier + String(model.planner.revision)) {
             if model.reconcileZone() {
                 if assistant.range != nil { assistant.dismissQuestion() }
@@ -354,7 +351,7 @@ struct PlannerDayView: View {
                 }.padding(.bottom, 18)
                 displayToggle("Week strip", icon: "calendar", value: $showWeek)
                 displayToggle("Activity Tracking", icon: "play", value: $showTracking)
-                AppActivityDayToggle(preview: $previewApps)
+                AppActivityDayToggle()
                     .frame(minHeight: 64)
                     .overlay(alignment: .bottom) { Color.hairline.frame(height: 1) }
                 Button { model.scale = 1 } label: {
@@ -417,18 +414,7 @@ struct PlannerDayView: View {
         .toolbar { Button("Done") { panel = nil } }
     }
 
-    private func displayToggle(_ name: String, icon: String, value: Binding<Bool>) -> some View {
-        Toggle(isOn: value) {
-            HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color.muted).frame(width: 22)
-                Text(name)
-            }
-        }
-        .tint(Color.planned)
-        .frame(minHeight: 64)
-        .overlay(alignment: .bottom) { Color.hairline.frame(height: 1) }
-    }
+
 
     private var session: some View {
         VStack(spacing: 6) {
@@ -590,4 +576,17 @@ struct DayWeekStrip: View {
             }
         }, including: select == nil ? .none : .all)
     }
+}
+
+func displayToggle(_ name: String, icon: String, value: Binding<Bool>) -> some View {
+    Toggle(isOn: value) {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.muted).frame(width: 22)
+            Text(name)
+        }
+    }
+    .tint(Color.planned)
+    .frame(minHeight: 64)
+    .overlay(alignment: .bottom) { Color.hairline.frame(height: 1) }
 }

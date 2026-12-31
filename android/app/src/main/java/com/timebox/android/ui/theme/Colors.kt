@@ -64,6 +64,7 @@ data class TimeboxColors(
     /** Timeline block fills: each lane's tint, with a stronger tint for a selected or dragged block. */
     val plannedBlock: Color,
     val plannedBlockRaised: Color,
+    val actualBlockOutline: Color,
     val actualBlock: Color,
     val actualBlockRaised: Color,
     /** Text on a lane-colored primary: a primary that writes to a lane takes that lane's color. */
@@ -151,6 +152,7 @@ val LightTimeboxColors = TimeboxColors(
     actualBorder = Color(0xFFB5DED6),
     plannedBlock = Color(0xFFE9F1FD),
     plannedBlockRaised = Color(0xFFE2EDFC),
+    actualBlockOutline = Color(0xFF76AAA1),
     actualBlock = Color(0xFFDEF1EE),
     actualBlockRaised = Color(0xFFCBE8E3),
     onPlanned = Color(0xFFF7F7FA),
@@ -234,6 +236,7 @@ val DarkTimeboxColors = TimeboxColors(
     actualBorder = Color(0xFF1E3D38),
     plannedBlock = Color(0xFF14213A),
     plannedBlockRaised = Color(0xFF1B2C4B),
+    actualBlockOutline = Color(0xFF44716B),
     actualBlock = Color(0xFF0F2724),
     actualBlockRaised = Color(0xFF143430),
     onPlanned = Color(0xFF0A1F3D),

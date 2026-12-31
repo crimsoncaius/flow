@@ -154,7 +154,8 @@ private fun WeekChart(data: UsageReport, app: String?, onDate: (LocalDate) -> Un
 
 @Composable
 internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession, List<UntrackedGap>>,
-    onApp: (String) -> Unit, onOpenDay: (Int, Boolean) -> Unit, onAll: () -> Unit, onDate: (LocalDate) -> Unit) {
+    onApp: (String) -> Unit, onOpenDay: (Int, Boolean) -> Unit, onAll: () -> Unit, onDate: (LocalDate) -> Unit,
+    onCompareOverview: () -> Unit) {
     var sort by rememberSaveable { mutableStateOf(AppSort.Time) }
     var selectedHour by remember(data.date) { mutableStateOf<Int?>(null) }
     var selectedSession by remember(data.date) { mutableStateOf<AppSession?>(null) }
@@ -203,11 +204,7 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
                         Spacer(Modifier.height(12.dp))
                         Hairline()
                         WeekChart(data, null, onDate)
-                        SheetRowLink("View in Day", {
-                            val minute = sessions.firstOrNull()?.let { sessionMinute(it.startMillis, data.zone) }
-                            onOpenDay(minute ?: 9 * 60, false)
-                        })
-                        SheetHelp("Estimated foreground time in ${data.zone.id}. Excludes Flow, Settings and system navigation when identifiable. Older days can be incomplete.")
+                        if (sessions.isNotEmpty()) SheetRowLink("Compare with Actual", onCompareOverview)
                     }
                 }
                 UsageTab.Apps -> {
@@ -274,7 +271,7 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
             }.filterValues { it > 0 }.entries.sortedByDescending { it.value }.forEach { (name, ms) ->
                 AppRow(data.identities.getValue(name), ms) { selectedHour = null; onApp(name) }
             }
-            SheetRowLink("Show in Day", { selectedHour = null; onOpenDay(h * 60, false) })
+            SheetRowLink("Compare with Actual", { selectedHour = null; onOpenDay(h * 60, false) })
         }
     }
     selectedSession?.let { session ->
@@ -283,7 +280,7 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
             Text(sessionRange(session, data), style = type.sectionTitle)
             Text(usageDuration(session.durationMillis), style = type.body)
             SheetRowLink("App history", { selectedSession = null; onApp(name) })
-            SheetRowLink("Show in Day", { selectedSession = null; onOpenDay(sessionMinute(session.startMillis, data.zone), false) })
+            SheetRowLink("Compare with Actual", { selectedSession = null; onOpenDay(sessionMinute(session.startMillis, data.zone), false) })
         }
     }
 }

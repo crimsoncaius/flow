@@ -163,6 +163,7 @@ fun DayTimeline(
     modifier: Modifier = Modifier,
     apps: (@Composable (Modifier) -> Unit)? = null,
     readOnly: Boolean = false,
+    compareApps: Boolean = false,
 ) {
     val colors = TimeboxTheme.colors
     val slotHeight = timelineSlotHeight()
@@ -182,7 +183,7 @@ fun DayTimeline(
                     .width(TimeboxDimens.gutterWidth)
                     .fillMaxSize(),
             )
-            LaneColumn(
+            if (!compareApps) LaneColumn(
                 day = day,
                 continuous = continuous,
                 labelsAbove = labelsAbove,
@@ -225,9 +226,9 @@ fun DayTimeline(
                     onTapSlot = onTapSlot,
                     onSelectBlock = onSelectBlock,
                     modifier = Modifier.weight(1f).fillMaxSize(),
-                    readOnly = readOnly,
+                    readOnly = readOnly || compareApps,
                 )
-                apps?.invoke(Modifier.weight(APP_LANE_WEIGHT).fillMaxSize())
+                apps?.invoke(Modifier.weight(if (compareApps) 1f else APP_LANE_WEIGHT).fillMaxSize())
             }
         }
 
@@ -456,7 +457,7 @@ private fun LaneColumn(
                 held = heldBlockId == block.id,
                 durationMinutes = clockLabel?.minutes ?: blockDurationMinutes(block, day, block.startMinute, end),
                 onTap = { onSelectBlock(block.id) },
-                onDrag = onBlockDrag?.takeIf { !running && block.googleCalendar == null },
+                onDrag = onBlockDrag?.takeIf { !readOnly && !running && block.googleCalendar == null },
                 readOnly = readOnly,
             )
         }
@@ -756,7 +757,9 @@ private fun BlockCard(
     val cardTopInRoot = remember(block.id) { mutableFloatStateOf(0f) }
     val currentDrag by rememberUpdatedState(onDrag)
     val currentTap by rememberUpdatedState(onTap)
-    val shape = continuation?.let { blockShape(it) } ?: TimeboxShapes.block
+    val inset = blockFaceInset(block.lane, height)
+    val corners = if (inset > 0.dp) RoundedCornerShape(7.dp) else TimeboxShapes.block
+    val shape = continuation?.let { blockShape(it, corners) } ?: corners
 
     Box(
         modifier = Modifier
@@ -771,8 +774,6 @@ private fun BlockCard(
             // The Day column draws a held block; its cards stay laid out so the gesture lives on.
             .graphicsLayer { alpha = if (held) 0f else 1f }
             .blockEmphasis(block.id, spaceAbove = top, planned = block.lane == Lane.Planned)
-            .clipInPlace(shape)
-            .background(blockFill(colors, block.lane, raised = selected, sliver = height < 22.dp))
             .semantics {
                 contentDescription = "${block.primaryIdentity()}, ${clockLabel?.range ?: continuation?.range ?: "${hhmm(startMinute)} to ${hhmm(endMinute)}"}, ${durationShort(durationMinutes)}" + clockLabel?.explanation?.let { ", $it" }.orEmpty()
                 customActions = onDrag?.let { drag ->
@@ -821,7 +822,13 @@ private fun BlockCard(
                     // A recomposition can restart this handler mid-drag; the column must not keep holding the block.
                     if (dragging) report(BlockDragEvent.Cancel)
                 }
-            }),
+            })
+            // Keep the full interval available for taps and resize gestures.
+            .padding(top = if (continuation?.fromPrevious == true) 0.dp else inset,
+                bottom = if (continuation?.intoNext == true) 0.dp else inset)
+            .clipInPlace(shape)
+            .background(blockFill(colors, block.lane, raised = selected, sliver = height < 22.dp))
+            .then(if (inset > 0.dp) Modifier.border(1.dp, colors.actualBlockOutline, shape) else Modifier),
     ) {
         BlockFace(
             block = block,
@@ -912,8 +919,11 @@ internal fun BlockFace(
     }
 }
 
+internal fun blockFaceInset(lane: Lane, height: Dp): Dp =
+    if (lane == Lane.Actual && height >= 22.dp) 1.dp else 0.dp
+
 /** A card that meets midnight is square where it meets it, so the two dates' cards read as one block. */
-private fun blockShape(continuation: MidnightContinuation): androidx.compose.ui.graphics.Shape = with(TimeboxShapes.block) {
+private fun blockShape(continuation: MidnightContinuation, corners: RoundedCornerShape) = with(corners) {
     val flat = androidx.compose.foundation.shape.CornerSize(0)
     copy(
         topStart = if (continuation.fromPrevious) flat else topStart,

@@ -4,6 +4,15 @@ import UIKit
 @testable import Timebox
 
 struct DayTests {
+    @Test func actualOutlinePreservesShortStripsAndResizeTargets() {
+        let card = DayCardLayout(height: 40, editable: true)
+        #expect(card.faceInset(actual: true) == 1)
+        #expect(card.faceInset(actual: false) == 0)
+        #expect(card.edge(at: 39) == .end)
+        #expect(DayCardLayout(height: 24, editable: false).faceInset(actual: true) == 1)
+        #expect(DayCardLayout(height: 1, editable: false).faceInset(actual: true) == 0)
+    }
+
     @MainActor @Test func conversationFadeClearsAtLatestReplyAndDuringOverscroll() {
         #expect(ScrollHeaderFade.footerAlpha(contentHeight: 500, visibleEnd: 450) == 1)
         #expect(ScrollHeaderFade.footerAlpha(contentHeight: 500, visibleEnd: 488) == 0.5)

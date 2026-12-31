@@ -13,6 +13,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DayViewPreferencesTest {
+    @Test fun comparisonModeSurvivesReopeningWithoutChangingDay() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferences = AppPreferences(context)
+        val original = preferences.comparisonContinuous.first()
+        val day = preferences.dayViewPreferences.first()
+        try {
+            for (mode in listOf(false, true)) {
+                preferences.setComparisonContinuous(mode)
+                assertEquals(mode, AppPreferences(context).comparisonContinuous.first())
+                assertEquals(day, preferences.dayViewPreferences.first())
+            }
+        } finally {
+            preferences.setComparisonContinuous(original)
+        }
+    }
+
     @Test fun independentWritesSurviveReopeningPreferences() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preferences = AppPreferences(context)

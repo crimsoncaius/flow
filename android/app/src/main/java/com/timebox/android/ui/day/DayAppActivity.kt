@@ -154,7 +154,7 @@ internal fun usageMarks(sessions: List<AppSession>, zone: ZoneId): List<UsageMar
 }
 
 @Composable
-internal fun DayAppLane(usage: DayUsage, modifier: Modifier) {
+internal fun DayAppLane(usage: DayUsage, modifier: Modifier, comparing: Boolean = false) {
     val colors = TimeboxTheme.colors
     val minuteHeight = timelineSlotHeight() / SLOT_MINUTES
     val marks = remember(usage) { usageMarks(usage.sessions, usage.zone) }
@@ -191,16 +191,23 @@ internal fun DayAppLane(usage: DayUsage, modifier: Modifier) {
     ) {
         marks.forEach { mark ->
             val height = minuteHeight * mark.height
-            if (height >= 14.dp) {
-                val identity = usage.identities.getValue(usage.sessions[mark.sessionIndex].packageName)
+            if (height >= 14.dp || (comparing && height >= 12.dp)) {
+                val session = usage.sessions[mark.sessionIndex]
+                val identity = usage.identities.getValue(session.packageName)
                 Row(
                     Modifier.offset(y = minuteHeight * mark.top).height(height).fillMaxWidth()
                         .padding(horizontal = 6.dp).clipToBounds(),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (height >= 22.dp) identity.icon?.let { Image(it, null, Modifier.size(16.dp)) }
-                    Text(identity.label, style = TimeboxTheme.type.bodySmall, color = colors.on, fontSize = 10.sp,
+                    if (comparing || height >= 22.dp) identity.icon?.let {
+                        Image(it, null, Modifier.size(minOf(16.dp, height - 2.dp)))
+                    }
+                    Text(identity.label, Modifier.weight(1f, fill = false), style = TimeboxTheme.type.bodySmall, color = colors.on, fontSize = 10.sp,
                         lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (comparing) {
+                        Text(usageDuration(session.durationMillis), style = TimeboxTheme.type.bodySmall,
+                            color = colors.onVariant, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+                    }
                 }
             }
         }

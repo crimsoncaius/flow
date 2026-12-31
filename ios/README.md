@@ -100,7 +100,7 @@ For an interactive T3 review use `device_list`, `device_open`, then the bound ag
 
 Open **More → App Activity** or follow the link below the period controls in **Trends**. Choose **View app usage** to request individual Screen Time access. Use the sliders to pin the page through **Customize shortcuts** or turn on **Show apps in Day**. The same switch appears in **Day → Display settings** as **App Activity** and starts off.
 
-**Overview** shows app usage and a tappable hourly chart. **Timeline** groups usage by hour. **Apps** sorts by time or pickups. Tap an app to see its breakdown. **View in Day** previews the **Apps** column for that day without changing your saved display settings. Tap an hour there to see the apps used then.
+**Overview** shows app usage and a tappable hourly chart. **Timeline** groups usage by hour. **Apps** sorts by time or pickups. Tap an app to see its breakdown. **Compare with Actual** opens a read-only timeline in App Activity. Today opens at the Now Line. Scroll across midnight to update the date and totals. Turn off **Continuous scrolling** in **Display settings** to stop at midnight. Flow remembers this choice independently of Day. Use the date arrows or picker to compare recordings with hourly app usage. Tap an hour to see the apps used then.
 
 The report always excludes all Flow variants, [Settings](https://support.apple.com/guide/deployment/depece748c41/web) and identifiable system navigation from app lists, totals, pickups, the Day lane and gap evidence. System navigation includes SpringBoard (the Home Screen), Spotlight, the sleep lock screen and UIKit system overlays. Camera, Maps, Phone and Photos count by default.
 

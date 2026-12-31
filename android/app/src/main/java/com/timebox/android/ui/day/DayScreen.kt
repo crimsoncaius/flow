@@ -87,9 +87,7 @@ fun DayScreen(
     fun setVisible(section: com.timebox.android.data.DayViewSection, value: Boolean) {
         preferenceScope.launch { preferences.setDaySectionVisible(section, value) }
     }
-    // Show in Day previews the lane for just this visit, without changing Display settings.
-    var previewApps by remember(state.date) { mutableStateOf(false) }
-    val appsVisible = (visibility.appActivity || previewApps) && hasAppLaneAccess()
+    val appsVisible = visibility.appActivity && hasAppLaneAccess()
     val appLane = if (appsVisible && !state.isPlanningMode) {
         state.day?.let { rememberDayUsage(it) }
     } else null
@@ -133,7 +131,6 @@ fun DayScreen(
     androidx.compose.runtime.LaunchedEffect(request, state.date, state.currentPage.materialized, state.error) {
         if (request == null) return@LaunchedEffect
         if (request.date == state.date) {
-            previewApps = !request.reviewGap
             sessionLanding = LandingTarget("usage-${request.id}", request.date, request.minute)
             if (!state.currentPage.materialized && state.error == null) return@LaunchedEffect
         }
@@ -144,7 +141,6 @@ fun DayScreen(
         calendar = calendarVisible, tracking = trackingVisible,
         appActivity = appsVisible,
         onAppActivity = rememberAppLaneToggle {
-            previewApps = false
             setVisible(com.timebox.android.data.DayViewSection.AppActivity, it)
         },
         zoomScale = zoom.scale, onResetZoom = { zoom.reset() },

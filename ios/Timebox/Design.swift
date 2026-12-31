@@ -47,6 +47,7 @@ extension Color {
     static let planBorder = adaptive(0xc5d9f7, 0x2a3f55)
     static let actualBorder = adaptive(0xb5ded6, 0x1e3d38)
     static let planTint = adaptive(0xe9f1fd, 0x14213a)
+    static let actualBlockOutline = adaptive(0x76aaa1, 0x44716b)
     static let actualTint = adaptive(0xdef1ee, 0x0f2724)
     static let planRaised = adaptive(0xe2edfc, 0x1b2c4b)
     static let actualRaised = adaptive(0xcbe8e3, 0x143430)

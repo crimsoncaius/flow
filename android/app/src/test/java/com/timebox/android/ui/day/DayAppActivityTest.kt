@@ -11,6 +11,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DayAppActivityTest {
+    @Test fun comparisonOpeningKeepsTheRequestedDateAtBothMidnights() {
+        assertEquals(0, comparisonOpeningOffset(10, 2f, 1000))
+        assertEquals(960, comparisonOpeningOffset(540, 2f, 1000))
+        assertEquals(2579, comparisonOpeningOffset(1439, 2f, 1000))
+    }
+
     @Test fun onlyThePortionOfASessionInsideTheDraftCounts() {
         val sessions = listOf(
             AppSession("maps", 100, 300), AppSession("slack", 300, 500),

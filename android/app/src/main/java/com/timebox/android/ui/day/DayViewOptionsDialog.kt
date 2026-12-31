@@ -35,6 +35,22 @@ internal fun DayViewOptionsDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = TimeboxTheme.colors
+    DisplaySettingsDialog(onDismiss) {
+        VisibilityRow("Week strip", Icons.Outlined.CalendarToday, calendar, onCalendar)
+        HorizontalDivider(color = colors.hairline)
+        VisibilityRow("Activity Tracking", Icons.Outlined.PlayArrow, tracking, onTracking)
+        HorizontalDivider(color = colors.hairline)
+        VisibilityRow("App Activity", Icons.Outlined.PhoneAndroid, appActivity, onAppActivity)
+        HorizontalDivider(color = colors.hairline)
+        ResetZoomRow(zoomScale, onResetZoom)
+        Spacer(Modifier.height(16.dp))
+        Text("Activity Tracking keeps running when hidden.", style = TimeboxTheme.type.bodySmall, color = colors.onVariant)
+    }
+}
+
+@Composable
+internal fun DisplaySettingsDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val colors = TimeboxTheme.colors
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -46,15 +62,7 @@ internal fun DayViewOptionsDialog(
                 Spacer(Modifier.height(8.dp))
                 Spacer(Modifier.height(20.dp))
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    VisibilityRow("Week strip", Icons.Outlined.CalendarToday, calendar, onCalendar)
-                    HorizontalDivider(color = colors.hairline)
-                    VisibilityRow("Activity Tracking", Icons.Outlined.PlayArrow, tracking, onTracking)
-                    HorizontalDivider(color = colors.hairline)
-                    VisibilityRow("App Activity", Icons.Outlined.PhoneAndroid, appActivity, onAppActivity)
-                    HorizontalDivider(color = colors.hairline)
-                    ResetZoomRow(zoomScale, onResetZoom)
-                    Spacer(Modifier.height(16.dp))
-                    Text("Activity Tracking keeps running when hidden.", style = TimeboxTheme.type.bodySmall, color = colors.onVariant)
+                    content()
                 }
                 Spacer(Modifier.height(24.dp))
                 Button(
@@ -69,7 +77,7 @@ internal fun DayViewOptionsDialog(
 }
 
 @Composable
-private fun VisibilityRow(label: String, icon: ImageVector, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun VisibilityRow(label: String, icon: ImageVector, checked: Boolean, onChange: (Boolean) -> Unit) {
     val colors = TimeboxTheme.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)

@@ -120,6 +120,13 @@ class AppPreferences internal constructor(
         }
     }
 
+    private val comparisonContinuousKey = booleanPreferencesKey("app_activity_continuous")
+    val comparisonContinuous = deviceStore.data.map { it[comparisonContinuousKey] ?: true }
+
+    suspend fun setComparisonContinuous(enabled: Boolean) {
+        deviceStore.edit { it[comparisonContinuousKey] = enabled }
+    }
+
     private fun dayVisibilityKey(section: DayViewSection) = booleanPreferencesKey("day_show_${section.name.lowercase()}")
 
     val dayViewPreferences: Flow<DayViewPreferences> = deviceStore.data.map { prefs ->

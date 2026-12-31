@@ -486,7 +486,7 @@ Manrope and Inter are bundled. Monospace styles support compact times, durations
 | --- | --- |
 | Screen padding | 12dp; shared top bar uses 16dp horizontal padding |
 | Timeline at default scale | 48dp per 30 minutes; 44dp gutter; 6dp lane gap |
-| Block / field / calendar cell radius | 6dp / 12dp / 10dp |
+| Planned Block / Actual Block / field / calendar cell radius | 6dp / 7dp / 12dp / 10dp |
 | Card / group radius | 14dp / 18dp |
 | Sheet | 24dp top corners |
 | Chip | Fully rounded |
@@ -505,6 +505,7 @@ Use semantic roles rather than selecting a raw surface rung independently in eve
 | `selected` / `onSelected` | `#e2e2e5` / `#454749` | `#454649` / `#e2e2e5` | Neutral selected surface, including the Shortcut Bar |
 | `disabledContainer` / `disabledContent` | `#e1e4e5` / `#5a6061` | `#34302e` / `#a8a29e` | Disabled controls |
 | `plannedBlock` / `plannedBlockRaised` | `#e9f1fd` / `#e2edfc` | `#14213a` / `#1b2c4b` | Normal / selected or dragged Planned Block |
+| `actualBlockOutline` | `#76aaa1` | `#44716b` | 1dp stroke around Actual cards in Day and Compare with Actual. Inset each face vertically by 1dp for a 2dp gap. Preserve the full hit area and leave short strips unchanged. |
 | `actualBlock` / `actualBlockRaised` | `#def1ee` / `#cbe8e3` | `#0f2724` / `#143430` | Normal / selected or dragged Actual Block |
 
 The Shortcut Bar's neutral selected background is an established component-specific treatment; its active content and semantics still identify selection. Android's canvas uses `bg` (`#f9f9f9` light, `#0c0a09` dark); do not substitute the web `dark-surface` value. Theme roles also map to Material controls. Compatibility `tertiary` fields do not authorize a new product color meaning.

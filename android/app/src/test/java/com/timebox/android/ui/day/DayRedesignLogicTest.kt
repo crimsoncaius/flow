@@ -1,5 +1,6 @@
 package com.timebox.android.ui.day
 
+import androidx.compose.ui.unit.dp
 import com.timebox.android.data.ActualBlock
 import com.timebox.android.data.ActualBlockDayProjection
 import com.timebox.android.data.ApiError
@@ -16,6 +17,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DayRedesignLogicTest {
+    @Test fun outlineSeparatesAdjacentActualCardsButPreservesStripsAndPlans() {
+        assertEquals(2.dp, blockFaceInset(Lane.Actual, 24.dp) + blockFaceInset(Lane.Actual, 48.dp))
+        assertEquals(0.dp, blockFaceInset(Lane.Actual, 1.dp))
+        assertEquals(0.dp, blockFaceInset(Lane.Planned, 48.dp))
+    }
+
     private val today = LocalDate.of(2026, 10, 24)
 
     private fun block(id: Int, lane: Lane, start: Int, end: Int) = TimeBlock(

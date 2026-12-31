@@ -209,7 +209,7 @@ struct DaySchedule: View {
                 }
             }
         }
-        .overlay(alignment: .topLeading) { if now >= first && now < last { nowLine } }
+        .overlay(alignment: .topLeading) { DayNowLine(now: now, window: DateInterval(start: first, end: last), hour: hour, leading: gutter + gap) }
         .frame(height: y(last)).padding(.horizontal, planning ? 0 : 12)
     }
 
@@ -478,14 +478,6 @@ struct DaySchedule: View {
         let minute = minutes.isMultiple(of: 60) ? "" : String(format: ":%02d", minutes % 60)
         let repeated = axis.label(tick).hasSuffix("²") ? "²" : ""
         return "\(hour % 12 == 0 ? 12 : hour % 12)\(minute) \(hour < 12 ? "AM" : "PM")\(repeated)"
-    }
-
-    private var nowLine: some View {
-        Rectangle().fill(Color.nowLine).frame(height: 1)
-            .overlay(alignment: .leading) { Circle().fill(Color.nowLine).frame(width: 7, height: 7).offset(x: -3.5) }
-            .padding(.leading, gutter + gap)
-            .offset(y: y(now))
-            .accessibilityHidden(true).allowsHitTesting(false)
     }
 
     private func background(_ actual: Bool) -> some View {
@@ -895,6 +887,8 @@ struct DayCardLayout {
     let height: CGFloat
     let grooves: Bool
     var strip: Bool { height < 22 }
+    // Only inset the painted face. The full interval remains interactive.
+    func faceInset(actual: Bool) -> CGFloat { actual && !strip ? 1 : 0 }
     func useStartMarker(running: Bool) -> Bool { running && height < 12 }
     var padding: CGFloat { grooves ? 8 : 2 }
 
@@ -960,7 +954,7 @@ private struct AssistantDraftCard: View {
     }
 }
 
-private struct DayCard: View {
+struct DayCard: View {
     let item: DayItem
     let axis: DayAxis
     let interval: DateInterval
@@ -977,13 +971,14 @@ private struct DayCard: View {
     private var draft: Bool { item.kind == .draft }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .circular)
+        let inset = layout.faceInset(actual: item.actual)
+        let shape = RoundedRectangle(cornerRadius: item.actual ? 7 : 6, style: .circular)
         if layout.strip {
             Capsule().fill(accent.opacity(draft ? 0.55 : 0.65))
                 .frame(height: max(1, layout.height - 1))
                 .frame(height: layout.height)
         } else {
-            fill.frame(height: layout.height)
+            fill.frame(height: layout.height - 2 * inset)
                 .overlay(alignment: .topLeading) { details }
                 .overlay {
                     if layout.grooves && (!planning || dragging) {
@@ -996,8 +991,11 @@ private struct DayCard: View {
                     if dragging || draft {
                         shape.strokeBorder(accent, style: StrokeStyle(lineWidth: dragging ? 2 : 1,
                                                                       dash: draft ? [4, 3] : []))
+                    } else if item.actual {
+                        shape.strokeBorder(Color.actualBlockOutline, lineWidth: 1)
                     }
                 }
+                .padding(.vertical, inset)
         }
     }
 
@@ -1050,5 +1048,28 @@ private struct DayCard: View {
         .clipped()
         .padding(.leading, 9).padding(.trailing, 6)
         .padding(.top, face.grooves ? 8 : 3).padding(.bottom, face.grooves ? 8 : 0)
+    }
+}
+
+/// The end belongs to the next reporting day, including at exactly midnight.
+struct DayNowLine: View {
+    let now: Date
+    let window: DateInterval
+    let hour: CGFloat
+    let leading: CGFloat
+
+    nonisolated static func position(at now: Date, in window: DateInterval, hour: CGFloat) -> CGFloat? {
+        guard now >= window.start && now < window.end else { return nil }
+        return now.timeIntervalSince(window.start) * hour / 3600
+    }
+
+    var body: some View {
+        if let y = Self.position(at: now, in: window, hour: hour) {
+            Rectangle().fill(Color.nowLine).frame(height: 1)
+                .overlay(alignment: .leading) { Circle().fill(Color.nowLine).frame(width: 7, height: 7).offset(x: -3.5) }
+                .padding(.leading, leading)
+                .offset(y: y)
+                .accessibilityHidden(true).allowsHitTesting(false)
+        }
     }
 }

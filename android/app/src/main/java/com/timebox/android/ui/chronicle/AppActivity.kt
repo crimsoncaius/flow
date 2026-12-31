@@ -33,6 +33,9 @@ import com.timebox.android.data.DayViewSection
 import com.timebox.android.data.projectDay
 import com.timebox.android.ui.components.*
 import com.timebox.android.ui.day.rememberAppLaneToggle
+import com.timebox.android.ui.day.ActivityComparison
+import com.timebox.android.ui.day.DisplaySettingsDialog
+import com.timebox.android.ui.day.VisibilityRow
 import com.timebox.android.ui.plannerActivityRepository
 import com.timebox.android.ui.rememberPlannerPreferences
 import com.timebox.android.ui.theme.TimeboxShapes
@@ -68,6 +71,14 @@ internal fun AppActivityScreen(
     var today by remember(zone) { mutableStateOf(LocalDate.now(zone)) }
     val date = selectedDay?.coerceAtMost(today) ?: today
     var detail by remember { mutableStateOf<String?>(null) }
+    var comparing by rememberSaveable { mutableStateOf(false) }
+    val prefs = rememberPlannerPreferences()
+    val continuous by prefs.comparisonContinuous.collectAsState(initial = true)
+    val scope = rememberCoroutineScope()
+    var comparisonJump by rememberSaveable { mutableIntStateOf(0) }
+    var readingDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    val shown = if (comparing) readingDate ?: date else date
+    var comparisonMinute by rememberSaveable { mutableStateOf<Int?>(null) }
     var picking by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var allowed by remember { mutableStateOf(context.canReadUsage()) }
@@ -91,6 +102,8 @@ internal fun AppActivityScreen(
                 allowed = app.canReadUsage()
                 if (!allowed) {
                     detail = null
+                    comparing = false
+                    comparisonMinute = null
                     report = null
                     return@repeatOnLifecycle
                 }
@@ -112,23 +125,48 @@ internal fun AppActivityScreen(
         }
     }
     val data = report
-    val selected = detail
+    val selected = detail.takeUnless { comparing }
     val identity = selected?.let { data?.identities?.get(it) }
-    val openDay: (Int, Boolean) -> Unit = { minute, review -> onOpenDay(date, minute, review) }
-    if (selected != null) {
+    fun selectDate(next: LocalDate) {
+        if (comparing) {
+            comparisonMinute = null
+            comparisonJump++
+            readingDate = next
+        }
+        selectedDay = next.takeIf { it < today }
+    }
+    fun compare(minute: Int? = null) {
+        readingDate = date
+        comparisonMinute = minute
+        comparing = true
+    }
+    val openDay: (Int, Boolean) -> Unit = { minute, review ->
+        if (review) onOpenDay(date, minute, true) else compare(minute)
+    }
+    val back: () -> Unit = {
+        if (comparing) {
+            selectedDay = shown.takeIf { it < today }
+            comparing = false
+        } else detail = null
+    }
+    if (selected != null || comparing) {
         HideNavigate()
-        BackHandler { detail = null }
+        BackHandler(onBack = back)
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (selected == null) ScreenBackButton() else {
-                IconButton(onClick = { detail = null }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+            if (selected == null && !comparing) ScreenBackButton() else {
+                IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
                 if (identity != null) AppMark(identity)
             }
-            Text(identity?.label ?: "App Activity", style = type.screenTitle, modifier = Modifier.weight(1f),
+            Text(if (comparing) "Compare with Actual" else identity?.label ?: "App Activity", style = type.screenTitle, modifier = Modifier.weight(1f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.on)
-            IconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Tune, "App Activity settings", tint = colors.on) }
+            if (comparing) {
+                ComparisonDisplay(continuous) { scope.launch { prefs.setComparisonContinuous(it) } }
+            } else {
+                IconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Tune, "App Activity settings", tint = colors.on) }
+            }
         }
         if (!allowed) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
@@ -140,7 +178,7 @@ internal fun AppActivityScreen(
                 PrimaryButton("View app usage", requestAccess, Modifier.fillMaxWidth())
             }
         } else {
-            if (selected == null) {
+            if (selected == null && !comparing) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(TimeboxShapes.chip)
                     .background(colors.low).padding(4.dp)) {
                     UsageTab.entries.forEach { option ->
@@ -153,23 +191,35 @@ internal fun AppActivityScreen(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { selectedDay = date.minusDays(1) }) { Icon(Icons.Outlined.ChevronLeft, "Previous day") }
+                IconButton(onClick = { selectDate(shown.minusDays(1)) }) { Icon(Icons.Outlined.ChevronLeft, "Previous day") }
                 TextButton(onClick = { picking = true }) {
-                    val prefix = when (date) {
+                    val prefix = when (shown) {
                         today -> "Today"
                         today.minusDays(1) -> "Yesterday"
-                        else -> date.format(DateTimeFormatter.ofPattern("EEE"))
+                        else -> shown.format(DateTimeFormatter.ofPattern("EEE"))
                     }
-                    Text("$prefix, ${trendDayLabel(date, today)}", color = colors.on, style = type.label)
+                    Text("$prefix, ${trendDayLabel(shown, today)}", color = colors.on, style = type.label)
                     Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = colors.onVariant)
                 }
-                IconButton(onClick = { selectedDay = date.plusDays(1).takeIf { it < today } }, enabled = date < today) {
+                IconButton(onClick = { selectDate(shown.plusDays(1)) }, enabled = shown < today) {
                     Icon(Icons.Outlined.ChevronRight, "Next day")
                 }
+            }
+            val snapshot = remember(journal.snapshot, data) {
+                journal.snapshot?.copy(serverAt = activity.now().toString())
             }
             when {
                 failed -> ErrorState("Couldn’t load app activity.", onRetry = { failed = false; reload++ })
                 data == null -> LoadingState(Modifier.fillMaxSize())
+                comparing && snapshot != null -> key(date, zone, comparisonJump) {
+                    ActivityComparison(snapshot, data, comparisonMinute, continuous, shown, today,
+                        onReadingDate = { readingDate = it })
+                }
+                comparing -> {
+                    if (journal.error != null) ErrorState("Couldn’t load recorded time.", onRetry = {
+                        scope.launch { activity.retry() }
+                    }) else LoadingState(Modifier.fillMaxSize())
+                }
                 selected != null -> AppHistory(data, selected, onDate = { selectedDay = it.takeIf { it < today } }, openDay)
                 !data.usage.available || data.usage.apps.isEmpty() -> Column(
                     Modifier.padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -178,22 +228,21 @@ internal fun AppActivityScreen(
                     TextButton(onClick = { settings = true }) { Text("History settings") }
                 }
                 else -> {
-                    val day = remember(journal.snapshot, date, data) {
-                        journal.snapshot?.copy(serverAt = activity.now().toString())?.projectDay(date, null)
-                    }
+                    val day = remember(snapshot, date) { snapshot?.projectDay(date, null) }
                     val gaps = remember(day, data) { day?.let { reviewableSessions(it, data.usage.sessions) }.orEmpty() }
                     UsageContent(data, tab, gaps, onApp = { detail = it }, onOpenDay = openDay,
-                        onAll = { tab = UsageTab.Apps }, onDate = { selectedDay = it.takeIf { it < today } })
+                        onAll = { tab = UsageTab.Apps }, onDate = { selectedDay = it.takeIf { it < today } },
+                        onCompareOverview = { compare() })
                 }
             }
         }
     }
     if (picking) TimeboxDatePickerSheet(
-        kicker = "App Activity", initial = date, today = today, maxDate = today, picks = recentDatePicks(today),
-        onConfirm = { selectedDay = it.takeIf { it != today }; picking = false }, onDismiss = { picking = false },
+        kicker = "App Activity", initial = shown, today = today, maxDate = today, picks = recentDatePicks(today),
+        onConfirm = { selectDate(it); picking = false }, onDismiss = { picking = false },
     )
     if (settings) ActivityOptions(
-        allowed, report, onRequest = requestAccess,
+        allowed, report, zone, onRequest = requestAccess,
         onChanged = { excluded ->
             if (detail in excluded) detail = null
             report = null
@@ -216,7 +265,7 @@ internal fun ActivityOption(label: String, checked: Boolean, enabled: Boolean = 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ActivityOptions(allowed: Boolean, report: UsageReport?, onRequest: () -> Unit, onChanged: (Set<String>) -> Unit,
+private fun ActivityOptions(allowed: Boolean, report: UsageReport?, zone: ZoneId, onRequest: () -> Unit, onChanged: (Set<String>) -> Unit,
     onCustomize: () -> Unit, onDismiss: () -> Unit) {
     val app = LocalContext.current.applicationContext
     val prefs = rememberPlannerPreferences()
@@ -306,6 +355,7 @@ private fun ActivityOptions(allowed: Boolean, report: UsageReport?, onRequest: (
             SheetRowLink("Customize shortcuts", onCustomize, detail = "Pin App Activity to the shortcut bar", enabled = !busy)
             SheetRowLink("Usage access", onRequest, Modifier.padding(top = 6.dp), enabled = !busy,
                 value = if (allowed) "Allowed" else "Off")
+            SheetHelp("Foreground time is estimated in ${zone.id}. Flow, Settings and system navigation are excluded when identifiable. Older days may be incomplete.")
             PrimaryButton("Done", onDismiss, Modifier.fillMaxWidth().padding(top = 16.dp), enabled = !busy)
         }
     }
@@ -315,4 +365,15 @@ private fun ActivityOptions(allowed: Boolean, report: UsageReport?, onRequest: (
         onDismiss = { confirm = false }, tone = DialogTone.Destructive,
         primary = SheetPrimary.Action("Stop and delete") { confirm = false; setSaving(false) },
     )
+}
+
+@Composable
+private fun ComparisonDisplay(continuous: Boolean, select: (Boolean) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    IconButton(onClick = { open = true }) {
+        Icon(Icons.Outlined.Tune, "Display settings", tint = TimeboxTheme.colors.onVariant)
+    }
+    if (open) DisplaySettingsDialog(onDismiss = { open = false }) {
+        VisibilityRow("Continuous scrolling", Icons.Outlined.SwapVert, continuous, select)
+    }
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -28,6 +29,43 @@ import java.time.ZoneOffset
 
 class ShortTimelineTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun comparisonShowsTheNowLineOnlyOnToday() {
+        val date = LocalDate.of(2026, 9, 13)
+        val shown = androidx.compose.runtime.mutableStateOf(date)
+        compose.setContent {
+            TimeboxTheme {
+                val day = Day(shown.value, emptyList(), timezone = "UTC", today = date, serverNowMinute = 30)
+                DayTimeline(day, null, null, onTapSlot = { _, _ -> }, onSelectBlock = {},
+                    compareApps = true, apps = { DayAppLane(DayUsage(day.date, ZoneOffset.UTC), it, comparing = true) })
+            }
+        }
+        compose.onNodeWithTag("day-now-line").assertIsDisplayed()
+        compose.runOnIdle { shown.value = date.minusDays(1) }
+        compose.onNodeWithTag("day-now-line").assertDoesNotExist()
+    }
+
+    @Test fun comparisonSharesTheTimelineEquallyBetweenActualAndApps() {
+        val date = LocalDate.of(2026, 9, 13)
+        val block = TimeBlock(1, Lane.Actual, 1, "Work", null, null, null, null,
+            startMinute = 0, endMinute = 60, name = "Deep work")
+        val day = Day(date, listOf(block), timezone = "UTC", today = date.plusDays(1), serverNowMinute = null)
+        var edits = 0
+        compose.setContent {
+            TimeboxTheme {
+                DayTimeline(day, null, null, onTapSlot = { _, _ -> edits++ }, onSelectBlock = { edits++ },
+                    onBlockDrag = { edits++ }, compareApps = true,
+                    apps = { DayAppLane(DayUsage(date, ZoneOffset.UTC), it, comparing = true) })
+            }
+        }
+        compose.onNodeWithTag("day-lane-planned").assertDoesNotExist()
+        val actual = compose.onNodeWithTag("day-lane-actual").getUnclippedBoundsInRoot()
+        val apps = compose.onNodeWithTag("day-lane-apps").getUnclippedBoundsInRoot()
+        compose.onNodeWithTag("day-block-1").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(0, edits) }
+        assertTrue(actual.right <= apps.left)
+        assertEquals((actual.right - actual.left).value, (apps.right - apps.left).value, 1f)
+    }
 
     @Test fun evenABriefSessionOpensReadOnlyDetailsWithoutSelectingATimeSlot() {
         val date = LocalDate.of(2026, 9, 13)

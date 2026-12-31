@@ -4,6 +4,43 @@ import TimeboxCore
 @testable import Timebox
 
 struct UsageSummaryTests {
+    @Test func nowLineBelongsToOnlyOneComparisonDayAtMidnight() {
+        let start = Date(timeIntervalSince1970: 0)
+        let day = DateInterval(start: start, duration: 86400)
+        #expect(DayNowLine.position(at: start, in: day, hour: 96) == 0)
+        #expect(DayNowLine.position(at: start.addingTimeInterval(5400), in: day, hour: 96) == 144)
+        #expect(DayNowLine.position(at: day.end, in: day, hour: 96) == nil)
+        #expect(DayNowLine.position(at: start.addingTimeInterval(-1), in: day, hour: 96) == nil)
+    }
+
+    @Test func comparisonScrollsAcrossLocalMidnightsAndStopsAtToday() throws {
+        let clock = ReportingClock(timeZone: try #require(TimeZone(identifier: "America/New_York")))
+        let axis = DayAxis(clock: clock)
+        let date = try #require(axis.calendarDate("2026-03-08"))
+        let today = axis.shift(date, by: 1)
+        let windows = ActivityComparison.windows(axis: axis, center: date, today: today, continuous: true)
+        #expect(windows.map(\.duration) == [86400, 82800, 86400])
+        #expect(windows[0].end == date)
+        #expect(windows[1].end == today)
+        #expect(ActivityComparison.windows(axis: axis, center: today, today: today, continuous: true) == Array(windows.suffix(2)))
+        #expect(ActivityComparison.windows(axis: axis, center: date, today: today, continuous: false) == [windows[1]])
+    }
+
+    @Test func comparisonClipsRecordingsToSelectedDayAndStopsAtNow() throws {
+        let clock = ReportingClock(timeZone: .gmt)
+        let axis = DayAxis(clock: clock)
+        let date = try #require(axis.calendarDate("2026-12-30"))
+        let day = clock.dayInterval(containing: date)
+        let rows: [JSON] = [
+            ["id": 1, "start_at": "2026-12-29T23:30:00Z", "end_at": "2026-12-30T00:30:00Z"],
+            ["id": 2, "start_at": "2026-12-30T09:00:00Z"],
+            ["id": 3, "start_at": "2026-12-29T21:00:00Z", "end_at": "2026-12-30T00:00:00Z"]
+        ]
+        let items = ActivityComparison.recordings(rows, in: day, now: date.addingTimeInterval(36000), axis: axis)
+        #expect(items.map(\.interval.duration) == [1800, 3600])
+        #expect(items.first?.interval.start == date)
+    }
+
     @Test func timeboxVariantsNeverContributeToReportsOrGapEvidence() {
         let start = Date(timeIntervalSince1970: 0)
         let hour = DateInterval(start: start, duration: 3600)

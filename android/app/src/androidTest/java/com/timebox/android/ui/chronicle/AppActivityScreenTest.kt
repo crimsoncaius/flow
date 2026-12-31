@@ -74,7 +74,7 @@ class AppActivityScreenTest {
         compose.setContent {
             TimeboxTheme {
                 UsageContent(report, tab.value, emptyMap(), { app = it },
-                    { _, _ -> error("Unexpected Day link") }, { tab.value = UsageTab.Apps }, {})
+                    { _, _ -> error("Unexpected Day link") }, { tab.value = UsageTab.Apps }, {}, {})
             }
         }
         compose.onNodeWithText("APP USAGE").assertIsDisplayed()
@@ -90,7 +90,7 @@ class AppActivityScreenTest {
         val saved = report.copy(week = mapOf(date to UsageTotals(emptyList(), mapOf("maps" to session.durationMillis))))
         compose.setContent {
             TimeboxTheme {
-                UsageContent(saved, UsageTab.Overview, emptyMap(), {}, { _, _ -> }, {}, {})
+                UsageContent(saved, UsageTab.Overview, emptyMap(), {}, { _, _ -> }, {}, {}, {})
             }
         }
         compose.onNodeWithText("This saved summary only has daily totals for other apps.").assertIsDisplayed()
@@ -102,13 +102,13 @@ class AppActivityScreenTest {
         compose.setContent {
             TimeboxTheme {
                 UsageContent(report, UsageTab.Timeline, mapOf(session to listOf(UntrackedGap(870, 900))),
-                    {}, { minute, review -> visits.add(minute to review) }, {}, {})
+                    {}, { minute, review -> visits.add(minute to review) }, {}, {}, {})
             }
         }
         compose.onNodeWithText("Maps").performClick()
         compose.onNodeWithText("14:35:00–14:45:00").assertIsDisplayed()
         compose.runOnIdle { assertTrue(visits.isEmpty()) }
-        compose.onNodeWithText("Show in Day").performClick()
+        compose.onNodeWithText("Compare with Actual").performClick()
         compose.onNodeWithText("Review").performClick()
         compose.runOnIdle { assertEquals(listOf(875 to false, 875 to true), visits) }
     }
