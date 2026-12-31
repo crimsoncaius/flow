@@ -149,10 +149,7 @@ fun TimeboxSheet(
         contentColor = colors.on,
         scrimColor = colors.scrim,
         shape = TimeboxShapes.sheet,
-        dragHandle = {
-            Box(Modifier.padding(top = 10.dp, bottom = 8.dp).size(34.dp, 4.dp)
-                .clip(CircleShape).background(colors.outlineVariant.copy(alpha = .6f)))
-        },
+        dragHandle = { SheetGrabber() },
     ) {
         Column(
             modifier
@@ -577,24 +574,30 @@ internal fun SheetFooter(lane: Lane?, primary: SheetPrimary, secondary: SheetSec
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            when (secondary) {
-                SheetSecondary.None -> Unit
-                is SheetSecondary.DeleteBlock -> Row(
-                    Modifier.clip(TimeboxShapes.chip)
-                        .clickable(enabled = !busy, role = Role.Button, onClick = secondary.onClick)
-                        .heightIn(min = 48.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val tint = if (busy) colors.disabledContent else colors.error
-                    Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = tint)
-                    Text("Delete block", style = TimeboxTheme.type.label, color = tint)
-                }
-                SheetSecondary.Cancel -> GhostButton("Cancel", enabled = !busy, onClick = onCancel)
-                is SheetSecondary.Action -> SheetOutlinedButton(secondary.label, secondary.onClick, enabled = secondary.enabled && !busy)
-            }
+            SheetSecondaryButton(secondary, onCancel, busy)
             SheetPrimaryButton(primary, lane, Modifier.weight(1f), enabled = !busy)
         }
+    }
+}
+
+@Composable
+internal fun SheetSecondaryButton(secondary: SheetSecondary, onCancel: () -> Unit, busy: Boolean) {
+    val colors = TimeboxTheme.colors
+    when (secondary) {
+        SheetSecondary.None -> Unit
+        is SheetSecondary.DeleteBlock -> Row(
+            Modifier.clip(TimeboxShapes.chip)
+                .clickable(enabled = !busy, role = Role.Button, onClick = secondary.onClick)
+                .heightIn(min = 48.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val tint = if (busy) colors.disabledContent else colors.error
+            Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = tint)
+            Text("Delete block", style = TimeboxTheme.type.label, color = tint)
+        }
+        SheetSecondary.Cancel -> GhostButton("Cancel", enabled = !busy, onClick = onCancel)
+        is SheetSecondary.Action -> SheetOutlinedButton(secondary.label, secondary.onClick, enabled = secondary.enabled && !busy)
     }
 }
 
@@ -609,7 +612,7 @@ private fun GhostButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SheetPrimaryButton(primary: SheetPrimary, lane: Lane?, modifier: Modifier, tone: DialogTone = DialogTone.Accent, enabled: Boolean = true) {
+internal fun SheetPrimaryButton(primary: SheetPrimary, lane: Lane?, modifier: Modifier, tone: DialogTone = DialogTone.Accent, enabled: Boolean = true) {
     val colors = TimeboxTheme.colors
     val action = primary as? SheetPrimary.Action
     val active = action != null && enabled
@@ -647,7 +650,7 @@ private fun laneColor(lane: Lane) = if (lane == Lane.Planned) TimeboxTheme.color
 private val SheetGutter = 22.dp
 private val Tabular = TextStyle(fontFeatureSettings = "tnum")
 private val KickerStyle = TextStyle(fontFamily = BodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, letterSpacing = 0.14.em)
-private val SheetTitleStyle = TextStyle(
+internal val SheetTitleStyle = TextStyle(
     fontFamily = HeadlineFamily, fontWeight = FontWeight.Light, fontSize = 29.sp, lineHeight = 33.sp,
     letterSpacing = (-0.03).em, fontFeatureSettings = "tnum",
 )
@@ -664,4 +667,11 @@ internal fun SheetStatusBar() {
     LaunchedEffect(window, darkIcons) {
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = darkIcons
     }
+}
+
+
+@Composable
+internal fun SheetGrabber() {
+    Box(Modifier.padding(top = 10.dp, bottom = 8.dp).size(34.dp, 4.dp)
+        .clip(CircleShape).background(TimeboxTheme.colors.outlineVariant.copy(alpha = .6f)))
 }

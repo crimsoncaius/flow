@@ -66,12 +66,12 @@ internal fun recentTime(now: Instant, minutesBack: Long, zone: ZoneId): LocalDat
  * [actual] marks recorded time: the picker opens at a 1-minute step with Now presets when the date is
  * today. Calendar event times leave it off. [clock] is read again when a preset is tapped.
  */
-fun ActivityTimeField(label: String, value: ActivityTimeValue, zone: ZoneId, compact: Boolean = false, enabled: Boolean = true, actual: Boolean = false, clock: () -> Instant = { Instant.now() }, onChange: (ActivityTimeValue) -> Unit) {
+fun ActivityTimeField(label: String, value: ActivityTimeValue, zone: ZoneId, compact: Boolean = false, enabled: Boolean = true, actual: Boolean = false, clock: () -> Instant = { Instant.now() }, onPickerDismiss: (() -> Unit)? = null, onChange: (ActivityTimeValue) -> Unit) {
     val local = runCatching { LocalDateTime.parse(value.local) }.getOrNull()
     val candidates = local?.let { ReportingTime.candidates(it, zone) }.orEmpty()
     Column {
         var choosingDate by rememberSaveable { mutableStateOf(false) }
-        var pickingTime by remember { mutableStateOf(false) }
+        var pickingTime by remember { mutableStateOf(onPickerDismiss != null) }
         var now by remember(zone, choosingDate, pickingTime) { mutableStateOf(recentTime(clock(), 0, zone)) }
         if (actual && (choosingDate || pickingTime)) {
             val owner = LocalLifecycleOwner.current
@@ -86,7 +86,7 @@ fun ActivityTimeField(label: String, value: ActivityTimeValue, zone: ZoneId, com
             }
         }
         val chooseDate = { choosingDate = true }
-        if (choosingDate) {
+        if (choosingDate && onPickerDismiss == null) {
             val selected = local ?: LocalDateTime.now(zone)
             TimeboxDatePickerSheet(
                 kicker = label, initial = selected.toLocalDate(), today = now.toLocalDate(),
@@ -107,6 +107,7 @@ fun ActivityTimeField(label: String, value: ActivityTimeValue, zone: ZoneId, com
             var presetDate by remember { mutableStateOf<LocalDate?>(null) }
             val opened = remember { local ?: now }
             val selected = presetDate?.atTime(opened.toLocalTime()) ?: opened
+            var occurrence by remember { mutableStateOf(value.occurrence) }
             val today = actual && selected.toLocalDate() == now.toLocalDate()
             fun ago(time: LocalTime): String? {
                 val minutes = java.time.Duration.between(selected.with(time), recentTime(clock(), 0, zone)).toMinutes()
@@ -116,7 +117,27 @@ fun ActivityTimeField(label: String, value: ActivityTimeValue, zone: ZoneId, com
                 kicker = label,
                 initial = selected.toLocalTime(),
                 lane = if (actual) Lane.Actual else null,
-                subtitle = selected.format(DateTimeFormatter.ofPattern("EEE d MMM")),
+                subtitle = if (onPickerDismiss == null) selected.format(DateTimeFormatter.ofPattern("EEE d MMM")) else null,
+                accessory = if (onPickerDismiss == null) null else { time ->
+                    TextButton(onClick = chooseDate) {
+                        Text(selected.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")))
+                    }
+                    if (choosingDate) TimeboxDatePickerSheet(
+                        kicker = label, initial = selected.toLocalDate(), today = now.toLocalDate(),
+                        maxDate = now.toLocalDate(), picks = recentDatePicks(now.toLocalDate()),
+                        onConfirm = { presetDate = it; choosingDate = false },
+                        onDismiss = { choosingDate = false },
+                    )
+                    if (ReportingTime.candidates(selected.with(time), zone).size > 1) {
+                        Row {
+                            ReportingTime.Occurrence.entries.forEach { choice ->
+                                TextButton(onClick = { occurrence = choice }) {
+                                    Text((if (occurrence == choice) "✓ " else "") + choice.name)
+                                }
+                            }
+                        }
+                    }
+                },
                 meta = { if (today) ago(it) else null },
                 latest = if (today) now.toLocalTime() else LocalTime.MAX,
                 chips = if (!today && !openedToday) emptyList() else listOf(0L, 5L, 15L, 30L).mapNotNull { back ->
@@ -132,17 +153,25 @@ fun ActivityTimeField(label: String, value: ActivityTimeValue, zone: ZoneId, com
                     when {
                         actual && selected.with(it) > now -> "Choose a time up to now"
                         ReportingTime.candidates(selected.with(it), zone).isEmpty() -> SkippedTimeProblem
+                        onPickerDismiss != null && occurrence == null && ReportingTime.candidates(selected.with(it), zone).size > 1 ->
+                            "Choose an occurrence"
                         else -> null
                     }
                 },
                 preferredStep = if (actual) 1 else 5,
                 onConfirm = { time ->
                     pickingTime = false
-                    onChange(ActivityTimeValue(selected.with(time).withSecond(0).withNano(0).toString()))
+                    val next = selected.with(time).withSecond(0).withNano(0)
+                    val choice = occurrence.takeIf { onPickerDismiss != null && ReportingTime.candidates(next, zone).size > 1 }
+                    if (onPickerDismiss == null || next != local || choice != value.occurrence) {
+                        onChange(ActivityTimeValue(next.toString(), choice))
+                    }
+                    onPickerDismiss?.invoke()
                 },
-                onDismiss = { pickingTime = false },
+                onDismiss = { pickingTime = false; onPickerDismiss?.invoke() },
             )
         }
+        if (onPickerDismiss != null) return@Column
         if (compact) {
             val colors = TimeboxTheme.colors
             // One outlined field: the caption carries the date, the large figure the time.

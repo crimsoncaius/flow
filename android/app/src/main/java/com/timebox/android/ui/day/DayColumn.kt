@@ -146,10 +146,13 @@ internal fun DayColumn(
     landing: LandingTarget?,
     onReadingDateChange: (LocalDate) -> Unit,
     onRetry: (LocalDate) -> Unit,
-    onTapSlot: (LocalDate, Lane, Int) -> Unit,
+    onTapSlot: (LocalDate, Lane, Float) -> Unit,
     onSelectBlock: (BlockRef) -> Unit,
     onCommitMove: (BlockRef, ColumnSpan) -> Unit,
     appLane: DayUsage? = null,
+    timeEdit: TimelineBlockEdit? = null,
+    draftDismissTarget: Modifier = Modifier,
+    onTimeEditDrag: (ColumnSpan?) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val zoom = LocalTimelineZoom.current
@@ -162,6 +165,7 @@ internal fun DayColumn(
     val gridPx: (Float) -> Float = { scale -> slotPx * scale * GRID_SLOTS }
     val headroomPx = with(density) { 24.dp.roundToPx() }
     val latestState by rememberUpdatedState(state)
+    val latestTimeEdit by rememberUpdatedState(timeEdit)
     val latestLanding by rememberUpdatedState(landing)
     val visit = LocalAnswerVisit.current
     DisposableEffect(visit, list, zoom, slotPx) {
@@ -283,6 +287,22 @@ internal fun DayColumn(
         }
     }
     val edgeZonePx = with(density) { SAVED_BLOCK_DRAG_EDGE_ZONE.toPx() }
+    var timeHeld by remember(timeEdit?.date, timeEdit?.selectedId, timeEdit?.lane) { mutableStateOf<HeldTimeEdit?>(null) }
+    val timeLanding by remember(timeEdit?.date, timeEdit?.selectedId, timeEdit?.lane) {
+        derivedStateOf {
+            val hold = timeHeld ?: return@derivedStateOf null
+            val at = viewportMinute(pointerY) ?: return@derivedStateOf hold.original
+            val delta = snapToBlockInteractionStep((at - hold.grab).toFloat())
+            if (delta == 0) hold.original
+            else resolveColumnDrag(hold.mode, hold.original, delta, hold.room).landing ?: hold.original
+        }
+    }
+    LaunchedEffect(timeLanding) { onTimeEditDrag(timeLanding) }
+    fun adjustRoom(edit: TimelineBlockEdit): LaneRoom =
+        laneRoom(latestState.loadedDays(), edit.date, edit.lane, edit.selectedId, sameDay = edit.lane == Lane.Planned)
+            .copy(minimumMinutes = edit.span.minutes.coerceIn(1, BLOCK_INTERACTION_STEP_MINUTES))
+
+    // The timeline editor never scrolls the day on the user's behalf.
     LaunchedEffect(held != null) {
         while (held != null) {
             val bounds = room?.bounds ?: break
@@ -333,7 +353,8 @@ internal fun DayColumn(
             .onGloballyPositioned { viewportBounds = it.boundsInRoot() }
             // Outside the list's own scrolling and the block handlers, so Compose's gesture
             // arbitration keeps their priority.
-            .pointerInput(widthPx) {
+            .pointerInput(widthPx, timeEdit != null) {
+                if (timeEdit != null) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = { if (!settling) swipePx = 0f },
                     onDragCancel = { settle(null) },
@@ -346,7 +367,7 @@ internal fun DayColumn(
                     },
                 )
             }
-            .dayColumnPinch(list, gridPx)
+            .then(if (timeEdit == null) Modifier.dayColumnPinch(list, gridPx) else Modifier)
 
         // Only recompose when the incoming date changes. The layers track every pixel.
         val delta = remember { derivedStateOf { committedDayDelta(swipePx, 0f) } }.value
@@ -355,26 +376,33 @@ internal fun DayColumn(
         fun TimelinePage(pageList: LazyListState, preview: Boolean, modifier: Modifier) {
             LazyColumn(
                 state = pageList,
-                userScrollEnabled = !preview && !settling && delta == null,
+                userScrollEnabled = !preview && !settling && delta == null && timeHeld == null,
                 modifier = modifier.fillMaxSize().scrollHeaderFade(pageList),
             ) {
                 items(DAY_COLUMN_COUNT, key = { it }) { index ->
                     val date = dayColumnDate(index)
-                    val interactive = !preview && !settling
-                    DayColumnItem(
-                        list = pageList,
-                        date = date,
-                        state = state,
-                        appLane = appLane,
-                        isShown = !preview && date == state.date,
-                        onRetry = { onRetry(date) },
-                        onTapSlot = { lane, minute -> if (interactive) onTapSlot(date, lane, minute) },
-                        onSelectBlock = { id -> if (interactive) onSelectBlock(BlockRef(date, id)) },
-                        onBlockDrag = { event -> if (interactive || event !is BlockDragEvent.Start) onBlockDrag(date, event) },
-                        heldBlockId = held?.block?.id,
-                        holdsDrag = held?.ref?.date == date,
-                        onPlacementError = { placementFailure = it },
-                    )
+                    val interactive = !preview && !settling && timeEdit == null
+                    Box {
+                        DayColumnItem(
+                            list = pageList,
+                            date = date,
+                            state = state,
+                            appLane = appLane,
+                            isShown = !preview && date == state.date,
+                            onRetry = { onRetry(date) },
+                            onTapSlot = { lane, minute -> if (interactive) onTapSlot(date, lane, minute) },
+                            onSelectBlock = { id -> if (interactive) onSelectBlock(BlockRef(date, id)) },
+                            onBlockDrag = if (timeEdit == null) {
+                                { event -> if (interactive || event !is BlockDragEvent.Start) onBlockDrag(date, event) }
+                            } else null,
+                            heldBlockId = held?.block?.id,
+                            holdsDrag = held?.ref?.date == date,
+                            onPlacementError = { placementFailure = it },
+                            timeEdit = timeEdit,
+                        )
+                        // Keep grid taps below the draggable preview and inside the scrolling list.
+                        if (draftDismissTarget != Modifier) Box(Modifier.matchParentSize().then(draftDismissTarget))
+                    }
                 }
             }
         }
@@ -389,6 +417,42 @@ internal fun DayColumn(
                 TimelinePage(preview, true, Modifier.graphicsLayer {
                     translationX = swipePx + widthPx * delta.toFloat()
                 })
+            }
+        }
+        timeEdit?.let { edit ->
+            val span = timeLanding ?: edit.span
+            val items = list.columnItems()
+            val top = columnEdgeY(items, span.start, grid(), isEnd = false)
+            val bottom = columnEdgeY(items, span.end, grid(), isEnd = true)
+            if (top != null && bottom != null) {
+                TimelineEditOutline(
+                    edit = edit.copy(span = span),
+                    top = with(density) { top.toDp() },
+                    height = with(density) { maxOf(bottom - top, 4f).toDp() },
+                    apps = appLane != null,
+                    onStart = { mode, y ->
+                        val current = latestTimeEdit
+                        val grab = viewportMinute(y)
+                        if (current != null && grab != null) {
+                            pointerY = y
+                            timeHeld = HeldTimeEdit(mode, current.span, grab, adjustRoom(current))
+                        }
+                    },
+                    onDrag = { pointerY = it },
+                    onEnd = { commit ->
+                        val hold = timeHeld
+                        val landed = timeLanding
+                        if (commit && landed != null && landed != hold?.original) latestTimeEdit?.onChange?.invoke(landed)
+                        timeHeld = null
+                    },
+                    onNudge = { mode, minutes ->
+                        val current = latestTimeEdit
+                        if (current != null && current.enabled) {
+                            resolveColumnDrag(mode, current.span, minutes, adjustRoom(current)).landing
+                                ?.let(current.onChange)
+                        }
+                    },
+                )
             }
         }
         val hint = if (!settling && delta != null) clockHint(delta)?.hint else swipeHint
@@ -429,12 +493,13 @@ private fun DayColumnItem(
     isShown: Boolean,
     appLane: DayUsage?,
     onRetry: () -> Unit,
-    onTapSlot: (Lane, Int) -> Unit,
+    onTapSlot: (Lane, Float) -> Unit,
     onSelectBlock: (Int) -> Unit,
-    onBlockDrag: (BlockDragEvent) -> Unit,
+    onBlockDrag: ((BlockDragEvent) -> Unit)?,
     heldBlockId: Int?,
     holdsDrag: Boolean,
     onPlacementError: (String) -> Unit,
+    timeEdit: TimelineBlockEdit?,
 ) {
     // The drag's gesture lives in this date's card, so the date stays composed while the drag carries the block away.
     val pinnable = LocalPinnableContainer.current
@@ -476,8 +541,9 @@ private fun DayColumnItem(
                     day = timelineDay ?: day,
                     continuous = true,
                     labelsAbove = visibleOvernightLabels(list, state.page(date.minusDays(1)).day),
-                    selectedBlockId = selectedId,
-                    draft = state.draft?.takeIf { it.date == date },
+                    selectedBlockId = timeEdit?.selectedId ?: selectedId,
+                    draft = state.draft?.takeIf { timeEdit == null && it.date == date },
+                    editingLane = timeEdit?.lane,
                     onTapSlot = onTapSlot,
                     onSelectBlock = onSelectBlock,
                     onBlockDrag = onBlockDrag,
@@ -510,6 +576,8 @@ private fun visibleOvernightLabels(list: LazyListState, previous: Day?): Set<Int
 }
 
 /** A saved block a drag holds: [grab] is the column minute first under the finger, and [original] its whole interval then. */
+private class HeldTimeEdit(val mode: DragMode, val original: ColumnSpan, val grab: Double, val room: LaneRoom)
+
 private class HeldBlock(val ref: BlockRef, val block: TimeBlock, val mode: DragMode, val original: ColumnSpan, val grab: Double)
 
 /**

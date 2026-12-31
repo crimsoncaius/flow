@@ -21,9 +21,10 @@ struct PlannerDayView: View {
     @State private var afterDismiss: (() -> Void)?
 
     private enum Panel: Identifiable {
-        case calendar, display, tasks, editor(DayItem?, DateInterval), appHour(DateInterval)
-        var detents: Set<PresentationDetent> {
+        case calendar, display, tasks, editor(DayItem?, DateInterval), block(DayBlockEdit), appHour(DateInterval)
+        @MainActor var detents: Set<PresentationDetent> {
             switch self {
+            case .block(let edit): [edit.detent]
             case .display: [.height(520), .large]
             case .appHour: [.medium, .large]
             case .editor(nil, _): [.height(516), .large]
@@ -32,6 +33,7 @@ struct PlannerDayView: View {
         }
         var id: String {
             switch self {
+            case .block(let edit): edit.id.uuidString
             case .calendar: "calendar"
             case .display: "display"
             case .appHour: "appHour"
@@ -55,11 +57,21 @@ struct PlannerDayView: View {
     private var planningGrid: Bool {
         model.planning && !listMode && !typeSize.isAccessibilitySize && !voiceOver
     }
+    private var timelineAvailable: Bool {
+        !model.planning && !listMode && !typeSize.isAccessibilitySize && !voiceOver && assistant.range == nil
+    }
+    private var blockEdit: DayBlockEdit? {
+        if case .block(let edit) = panel { return edit }
+        return nil
+    }
     private var assistantSelection: [String] {
         var selected: [String] = []
         if let id = model.armed?.id, id > 0 { selected.append(String(id)) }
         if case let .editor(item?, _) = panel, item.kind == .plan, item.record.id > 0 {
             selected.append("planned_block:\(item.record.id)")
+        }
+        if let item = blockEdit?.item, item.record.id > 0 {
+            selected.append("\(item.actual ? "actual" : "planned")_block:\(item.record.id)")
         }
         if case let .editor(row?, _, _) = model.tracking.panel, row.id > 0 {
             selected.append("actual_block:\(row.id)")
@@ -69,17 +81,27 @@ struct PlannerDayView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            if showWeek {
-                if typeSize.isAccessibilitySize { dateNavigation }
-                else { week }
+            // Move the controls as one unit, clipped above the lane labels and below the status bar.
+            VStack(spacing: 0) {
+                if blockEdit == nil {
+                    VStack(spacing: 0) {
+                        header
+                        if showWeek {
+                            if typeSize.isAccessibilitySize { dateNavigation }
+                            else { week }
+                        }
+                        if showTracking && (!model.planning || planningGrid) && assistant.range == nil {
+                            TrackingBar(store: model.tracking)
+                        }
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
             }
+            .frame(maxWidth: .infinity)
+            .clipped()
             if !model.loaded(date) && model.loadProblem == nil {
                 ProgressView().progressViewStyle(.linear).tint(Color.planned)
                     .accessibilityLabel("Loading Day")
-            }
-            if showTracking && (!model.planning || planningGrid) && assistant.range == nil {
-                TrackingBar(store: model.tracking)
             }
             if let error = model.loadProblem {
                 HStack {
@@ -108,13 +130,19 @@ struct PlannerDayView: View {
                             scale: $model.scale,
                             showApps: showAppActivity && authorization.authorizationStatus.allowsAppActivity,
                             showAppHour: { panel = .appHour($0) },
-                            listMode: listMode, todayRequest: todayRequest,
+                            listMode: listMode, todayRequest: todayRequest, edit: blockEdit,
                             open: open, add: add, chooseTask: { panel = .tasks }, setTime: setTime)
             }
             if assistant.range != nil { DayRangeControls(model: assistant) }
             else if assistant.result != nil { DayResultControls(model: assistant) }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: blockEdit != nil)
         .background(Color.paper.ignoresSafeArea())
+        .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
+            guard let edit = blockEdit, edit.creatingOnTimeline, !model.saving,
+                  !edit.dragging, !edit.previewFrame.contains(tap.location) else { return }
+            panel = nil
+        })
         .task(id: dayKey + axis.zone.identifier + String(model.planner.revision)) {
             if model.reconcileZone() {
                 if assistant.range != nil { assistant.dismissQuestion() }
@@ -160,6 +188,18 @@ struct PlannerDayView: View {
                         panel = nil
                     }
                     .toolbar { Button("Done") { panel = nil } }
+                case .block(let edit) where edit.actual:
+                    TrackingEditor(store: model.tracking, planner: model.planner,
+                                   panel: .editor(edit.item?.record, edit.original.start, edit.original.end), edit: edit)
+                        .id(edit.id)
+                        .tint(Color.actual)
+                        .environment(\.timeZone, model.tracking.timeZone)
+                case .block(let edit):
+                    DayEditor(model: model, item: edit.item, interval: edit.original, edit: edit) { action in
+                        afterDismiss = action
+                        panel = nil
+                    }
+                    .id(edit.id)
                 case .editor(let item, let interval):
                     DayEditor(model: model, item: item, interval: interval) { action in
                         afterDismiss = action
@@ -167,8 +207,9 @@ struct PlannerDayView: View {
                     }
                 }
             }
-            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : sheet.detents)
+            .modifier(DaySheetDetents(edit: blockEdit, fallback: typeSize.isAccessibilitySize ? [.large] : sheet.detents))
             .presentationDragIndicator(.visible)
+            .presentationCornerRadius(blockEdit?.dragging == true ? 32 : nil)
         }
         .alert("Day", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
             Button("OK") { model.notice = nil }
@@ -497,11 +538,21 @@ struct PlannerDayView: View {
 
     private func open(_ item: DayItem) {
         if item.kind == .assistant { assistant.visit(item.interval.start) }
-        else if item.actual { model.tracking.showEditor(item.record) }
+        else if timelineAvailable && !item.running && !item.imported &&
+                    (item.actual || item.interval.end <= axis.clock.dayInterval(containing: item.interval.start).end) {
+            editBlock(item, interval: item.interval, actual: item.actual, mode: .details)
+        } else if item.actual { model.tracking.showEditor(item.record) }
         else { panel = .editor(item, item.interval) }
     }
 
-    private func availableSlot(_ instant: Date, actual: Bool) -> DateInterval? {
+    private func editBlock(_ item: DayItem?, interval: DateInterval, actual: Bool, mode: DayBlockEdit.Mode) {
+        let row = item?.record
+        let task = actual ? TrackingEditor.capturedTask(from: row, planner: model.planner)
+            : row.flatMap { $0["task"].isNull ? nil : $0["task"] }
+        panel = .block(DayBlockEdit(item: item, interval: interval, actual: actual, mode: mode, task: task))
+    }
+
+    private func availableSlot(_ instant: Date, actual: Bool, timeline: Bool = false) -> DateInterval? {
         let now = axis.clock.now
         let items = model.items(instant, now: now)
         let day = axis.clock.dayInterval(containing: instant)
@@ -509,8 +560,9 @@ struct PlannerDayView: View {
         let window = DateInterval(start: day.start, end: actual ? min(day.end, now) : day.end)
         let occupied = items.filter { $0.actual == actual }.map(\.interval)
         let grid = actual ? nil : axis
-        guard let slot = DayPlanning.slot(near: instant, in: window, occupied: occupied, grid: grid)
-                ?? DayPlanning.slot(near: instant, duration: 60, in: window, occupied: occupied, grid: grid) else {
+        let proposed = timeline ? DayPlanning.timelineSlot(at: instant, in: window, occupied: occupied, grid: grid)
+            : DayPlanning.slot(near: instant, in: window, occupied: occupied, grid: grid)
+        guard let slot = proposed ?? DayPlanning.slot(near: instant, duration: 60, in: window, occupied: occupied, grid: grid) else {
             model.notice = "There is no available space on this date."
             return nil
         }
@@ -518,8 +570,11 @@ struct PlannerDayView: View {
     }
 
     private func add(_ instant: Date, _ actual: Bool, _ dropped: JSON?) {
-        guard let slot = availableSlot(instant, actual: actual) else { return }
-        if actual {
+        let timeline = timelineAvailable
+        guard let slot = availableSlot(instant, actual: actual, timeline: timeline) else { return }
+        if timeline {
+            editBlock(nil, interval: slot, actual: actual, mode: .timeline)
+        } else if actual {
             model.tracking.showAdd(start: slot.start, end: slot.end)
         } else if model.planning, let task = dropped ?? model.armed {
             do { try model.place(task, slot) }

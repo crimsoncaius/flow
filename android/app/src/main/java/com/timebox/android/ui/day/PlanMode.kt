@@ -284,7 +284,7 @@ internal fun PlanningWorkspace(
                         val accessibleTask = state.accessibilityPlanningTaskId
                         if (lane == Lane.Planned && accessibleTask != null) {
                             pendingTapTask = accessibleTask
-                            onPlanTask(accessibleTask, minute)
+                            onPlanTask(accessibleTask, initialBlockStart(minute, day.visibleStart, day.visibleEnd))
                         }
                     },
                     onSelectBlock = onSelectBlock,

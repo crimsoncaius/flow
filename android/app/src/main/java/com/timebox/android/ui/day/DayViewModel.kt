@@ -557,27 +557,17 @@ class DayViewModel(
         }
     }
 
-    fun startDraft(date: LocalDate, lane: Lane, startMinute: Int) {
-        if (_state.value.saving) return
-        val day = _state.value.page(date).day ?: return
-        val start = if (lane == Lane.Planned) {
-            nearestPlanningDragStart(day, _state.value.planningDrafts(day.date), null,
-                startMinute, SLOT_MINUTES) ?: run {
-                _state.update { it.copy(message = NO_NEARBY_BLOCK_SPACE) }
-                return
-            }
-        } else nearestActualStart(day, startMinute, SLOT_MINUTES) ?: run {
+    fun startDraft(date: LocalDate, lane: Lane, tappedMinute: Float) {
+        val current = _state.value
+        if (current.saving) return
+        val day = current.page(date).day ?: return
+        val draft = timelineTapDraft(day, lane, tappedMinute, current.planningDrafts(date)) ?: run {
             _state.update { it.copy(message = NO_NEARBY_BLOCK_SPACE) }
             return
         }
         _state.update { state ->
             state.copy(
-                draft = Draft(
-                    date = date,
-                    lane = lane,
-                    startMinute = start,
-                    endMinute = start + SLOT_MINUTES,
-                ),
+                draft = draft,
                 selected = null,
                 nameInput = "",
                 noteInput = "",

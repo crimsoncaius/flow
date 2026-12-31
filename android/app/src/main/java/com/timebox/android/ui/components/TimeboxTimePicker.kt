@@ -138,6 +138,7 @@ fun TimeboxTimePicker(
     problem: (LocalTime) -> String? = { null },
     confirmVerb: String = "Set",
     latest: LocalTime = LocalTime.MAX,
+    accessory: (@Composable (LocalTime) -> Unit)? = null,
 ) {
     val colors = TimeboxTheme.colors
     val opening = remember(initial) { LocalTime.of(initial.hour, initial.minute) }
@@ -181,6 +182,7 @@ fun TimeboxTimePicker(
                         }
                     }
                     subtitle?.let { Text(it, Modifier.padding(top = 2.dp), style = TimeboxTheme.type.bodySmall, color = colors.onVariant) }
+                    accessory?.invoke(time)
                     if (chips.isNotEmpty()) FlowRow(
                         Modifier.fillMaxWidth().padding(top = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

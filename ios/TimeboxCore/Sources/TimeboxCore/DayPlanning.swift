@@ -317,11 +317,55 @@ public enum DayPlanning {
 }
 
 extension DayPlanning {
+    public static func dragInterval(_ interval: DateInterval, edge: DayItem.Drag, seconds: TimeInterval,
+                                    in window: DateInterval, occupied: [DateInterval]) -> DateInterval {
+        let delta = (seconds / 300).rounded() * 300
+        let minimum = min(300, interval.duration)
+        switch edge {
+        case .start:
+            let lower = occupied.filter { $0.end <= interval.start }.map(\.end).max() ?? window.start
+            let upper = interval.end.addingTimeInterval(-minimum)
+            let start = min(max(interval.start.addingTimeInterval(delta), max(window.start, lower)), upper)
+            return DateInterval(start: start, end: interval.end)
+        case .end:
+            let lower = interval.start.addingTimeInterval(minimum)
+            let upper = occupied.filter { $0.start >= interval.end }.map(\.start).min() ?? window.end
+            let end = max(min(interval.end.addingTimeInterval(delta), min(window.end, upper)), lower)
+            return DateInterval(start: interval.start, end: end)
+        case .move:
+            return slot(near: interval.start.addingTimeInterval(delta), duration: interval.duration,
+                        in: window, occupied: occupied, grid: nil, snapStart: false) ?? interval
+        }
+    }
+
+    public static func timelineSlot(at tap: Date, in window: DateInterval,
+                                    occupied: [DateInterval], grid: DayAxis? = nil) -> DateInterval? {
+        if tap >= window.start, tap < window.end,
+           !occupied.contains(where: { $0.start <= tap && tap < $0.end }) {
+            let before = occupied.filter { $0.end <= tap }.map(\.end).max() ?? window.start
+            let after = occupied.filter { $0.start > tap }.map(\.start).min() ?? window.end
+            let first = max(before, window.start)
+            let last = min(after, window.end)
+            let start = Date(timeIntervalSince1970: ceil(first.timeIntervalSince1970 / 60) * 60)
+            let end = Date(timeIntervalSince1970: floor(last.timeIntervalSince1970 / 60) * 60)
+            if last.timeIntervalSince(first) < 1800, end.timeIntervalSince(start) >= 300 {
+                let gap = DateInterval(start: start, end: end)
+                if grid == nil || grid?.grid(gap) != nil { return gap }
+            }
+        }
+        return slot(near: tap, in: window, occupied: occupied, grid: grid)
+    }
+
     /// Prefer a later opening on ties and never shorten a draft to make it fit.
     public static func slot(near date: Date, duration: TimeInterval = 1800, in window: DateInterval,
                             occupied: [DateInterval], grid: DayAxis? = nil) -> DateInterval? {
+        slot(near: date, duration: duration, in: window, occupied: occupied, grid: grid, snapStart: true)
+    }
+
+    private static func slot(near date: Date, duration: TimeInterval, in window: DateInterval,
+                             occupied: [DateInterval], grid: DayAxis?, snapStart: Bool) -> DateInterval? {
         guard duration > 0 else { return nil }
-        let snapped = Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 300).rounded() * 300)
+        let snapped = snapStart ? Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 300).rounded() * 300) : date
         var cursor = window.start
         var best: Date?
         func accept(_ proposed: Date) {

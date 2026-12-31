@@ -25,6 +25,63 @@ struct DayPlanningTests {
                 interval: DateInterval(start: start, duration: Double(minutes * 60)))
     }
 
+    @Test func timelineTapKeepsTheWholeShortPlannedGap() {
+        let day = singapore.day(Date(timeIntervalSince1970: 0))
+        func time(_ minute: Int) -> Date { singapore.gridTime(minute, on: day) }
+        let occupied = [
+            DateInterval(start: time(840), end: time(900).addingTimeInterval(19)),
+            DateInterval(start: time(910).addingTimeInterval(43), end: time(995))
+        ]
+        let window = singapore.clock.dayInterval(containing: day)
+        let short = DayPlanning.timelineSlot(at: time(905), in: window, occupied: occupied, grid: singapore)
+        #expect(short == DateInterval(start: time(901), end: time(910)))
+        let normal = DayPlanning.timelineSlot(at: time(1040), in: window, occupied: occupied, grid: singapore)
+        #expect(normal == DateInterval(start: time(1040), end: time(1070)))
+    }
+
+    @Test func timelineTapKeepsShortActualGapsBeforeNow() {
+        let midnight = Date(timeIntervalSince1970: 0)
+        func time(_ minute: Double) -> Date { midnight.addingTimeInterval(minute * 60) }
+        let window = DateInterval(start: midnight, end: time(70.5))
+        let occupied = [DateInterval(start: time(50), end: time(60.25))]
+        let short = DayPlanning.timelineSlot(at: time(65), in: window, occupied: occupied)
+        #expect(short == DateInterval(start: time(61), end: time(70)))
+        let fiveMinutes = DayPlanning.timelineSlot(at: time(69), in: window,
+                                                   occupied: [DateInterval(start: time(50), end: time(65))])
+        #expect(fiveMinutes == DateInterval(start: time(65), end: time(70)))
+        let tiny = DayPlanning.timelineSlot(at: time(69), in: window,
+                                             occupied: [DateInterval(start: time(50), end: time(66))])
+        #expect(tiny == DateInterval(start: time(20), end: time(50)))
+    }
+
+    @Test func timeDraftMovesBetweenGapsAndKeepsItsDuration() {
+        let midnight = Date(timeIntervalSince1970: 0)
+        func time(_ minute: Double) -> Date { midnight.addingTimeInterval(minute * 60) }
+        let window = DateInterval(start: midnight, end: time(1440))
+        let original = DateInterval(start: time(540), end: time(570))
+        let meeting = DateInterval(start: time(600), end: time(630))
+        func drag(_ edge: DayItem.Drag, by minutes: Double) -> DateInterval {
+            DayPlanning.dragInterval(original, edge: edge, seconds: minutes * 60, in: window, occupied: [meeting])
+        }
+        #expect(drag(.move, by: 8) == DateInterval(start: time(550), end: time(580)))
+        #expect(drag(.move, by: 78) == DateInterval(start: time(630), end: time(660)))
+        #expect(drag(.end, by: 68) == DateInterval(start: time(540), end: time(600)))
+        #expect(drag(.start, by: 60) == DateInterval(start: time(565), end: time(570)))
+    }
+
+    @Test func timeDraftKeepsRecordingInsidePastWithExactOffsets() {
+        let midnight = Date(timeIntervalSince1970: 0)
+        func time(_ offset: Double) -> Date { midnight.addingTimeInterval(offset) }
+        let window = DateInterval(start: midnight, end: time(3600))
+        let original = DateInterval(start: time(1801), end: time(2401))
+        func drag(_ edge: DayItem.Drag, by seconds: Double) -> DateInterval {
+            DayPlanning.dragInterval(original, edge: edge, seconds: seconds, in: window, occupied: [])
+        }
+        #expect(drag(.move, by: 200) == DateInterval(start: time(2101), end: time(2701)))
+        #expect(drag(.move, by: 3600) == DateInterval(start: time(3000), end: time(3600)))
+        #expect(drag(.end, by: 3600) == DateInterval(start: time(1801), end: time(3600)))
+    }
+
     @Test func readinessAndSearch() {
         let tasks: [JSON] = [
             ["id": 1, "status": "in_progress", "title": "Write report"],

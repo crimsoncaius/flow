@@ -13,6 +13,31 @@ struct DayTests {
         #expect(DayCardLayout(height: 1, editable: false).faceInset(actual: true) == 0)
     }
 
+    @MainActor @Test func draggingUsesCompactTimeSheetAndRestoresMeasuredHeight() {
+        for actual in [false, true] {
+            let draft = DayBlockEdit(interval: DateInterval(start: .now, duration: 6900), actual: actual, mode: .timeline)
+            let normal = draft.dockHeight
+            draft.dragging = true
+            #expect(draft.dockHeight == 100)
+            #expect(draft.dockHeight < normal)
+            draft.dragging = false
+            #expect(draft.dockHeight == normal)
+        }
+    }
+
+    @MainActor @Test func timelinePreviewOnlyShowsMeaningfulNames() {
+        for actual in [false, true] {
+            let draft = DayBlockEdit(interval: DateInterval(start: .now, duration: 1800), actual: actual, mode: .timeline)
+            #expect(draft.caption.isEmpty)
+            draft.lifted = true
+            #expect(!draft.showsDetails)
+            draft.name = "Write outline"
+            #expect(draft.caption == "Write outline")
+            draft.name = "  "
+            #expect(draft.caption.isEmpty)
+        }
+    }
+
     @MainActor @Test func conversationFadeClearsAtLatestReplyAndDuringOverscroll() {
         #expect(ScrollHeaderFade.footerAlpha(contentHeight: 500, visibleEnd: 450) == 1)
         #expect(ScrollHeaderFade.footerAlpha(contentHeight: 500, visibleEnd: 488) == 0.5)
