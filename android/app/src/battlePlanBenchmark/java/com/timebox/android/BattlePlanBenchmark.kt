@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.core.view.allViews
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -405,18 +406,46 @@ class BattlePlanBenchmark : BattlePlanHarness() {
     @Test
     fun coldDay() {
         val intent = Intent(runner.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val marker = args.getString("blockId")?.let { "day-block-$it" }
+        var readableAt = 0L
+        var showedSavedDay = false
+        var missingFrames = 0
+        var firstGap = ""
+        var missingAtDraw: Boolean? = null
         // startActivitySync can return after the session check has already finished.
         var sawSignIn = false
         val firstUsableDay = observeFrames {
             if (any { it.matches("Open your day") }) sawSignIn = true
-            button("Plan") != null
+            val saved = any { it.config.getOrNull(SemanticsProperties.TestTag) == "saved-day" }
+            val editable = button("Plan") != null
+            val content = if (marker == null) saved || editable
+                else any { it.config.getOrNull(SemanticsProperties.TestTag) == marker }
+            if (content) {
+                if (readableAt == 0L) readableAt = SystemClock.elapsedRealtimeNanos()
+                if (saved) showedSavedDay = true
+            } else if (readableAt != 0L && marker != null) {
+                missingFrames++
+                if (missingFrames == 1) {
+                    val tags = mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
+                    firstGap = " gapNodes=$size gapSaved=$saved gapColumn=${"day-column" in tags}" +
+                        " gapBlocks=${tags.count { it.startsWith("day-block-") }}"
+                    // A frame callback can see composition before layout has finished.
+                    WindowInspector.getGlobalWindowViews().firstOrNull()?.doOnPreDraw {
+                        missingAtDraw = nodes().none { it.config.getOrNull(SemanticsProperties.TestTag) == marker }
+                    }
+                }
+            }
+            editable && content && !saved
         }
         val start = SystemClock.elapsedRealtimeNanos()
         val activity = runner.startActivitySync(intent)
         try {
             val ready = firstUsableDay.get(20, TimeUnit.SECONDS)
             runner.sendStatus(0, Bundle().apply {
-                putString("stream", "day us=${(ready - start) / 1_000} signIn=$sawSignIn\n")
+                putString("stream", "day us=${(ready - start) / 1_000} signIn=$sawSignIn" +
+                    " readableUs=${(readableAt - start) / 1_000} saved=$showedSavedDay lostDay=${missingFrames > 0}" +
+                    " processMs=${start / 1_000_000 - android.os.Process.getStartElapsedRealtime()}" +
+                    " missingFrames=$missingFrames$firstGap missingAtDraw=$missingAtDraw\n")
             })
         } finally {
             runner.runOnMainSync { activity.finish() }

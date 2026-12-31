@@ -133,8 +133,9 @@ private extension Data {
     }
 }
 
-enum AccountError: Error {
+enum AccountError: Error, Equatable {
     case unavailable, expired, mismatched, storage, providerRejected, serverProblem
+    case rateLimited(TimeInterval?)
 }
 
 struct AccountToken: Sendable {
@@ -157,7 +158,12 @@ struct AccountProvider: Sendable {
         try Task.checkCancellation()
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw AccountError.unavailable }
         if !(200..<300).contains(status) {
-            if (500..<600).contains(status) { throw AccountError.serverProblem }
+            if status == 429 || (500..<600).contains(status) {
+                let header = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")
+                let delay = header.flatMap(Int.init).flatMap { (0...86_400).contains($0) ? Double($0) : nil }
+                if status == 429 || delay != nil { throw AccountError.rateLimited(delay) }
+                throw AccountError.serverProblem
+            }
             if grant == "pkce" && (400..<500).contains(status) { throw AccountError.providerRejected }
             if grant == "refresh_token", (400..<500).contains(status),
                let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {

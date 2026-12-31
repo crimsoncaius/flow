@@ -88,7 +88,9 @@ fun ActivityTracking(
     var planRevision by remember { mutableStateOf<String?>(null) }
     var planMinutes by remember { mutableStateOf<Int?>(null) }
     var now by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(repository, owner) {
+    val accountVerified = com.timebox.android.ui.LocalAccountVerified.current
+    LaunchedEffect(repository, owner, accountVerified) {
+        if (!accountVerified) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch {
                 while (true) { withContext(Dispatchers.IO) { repository.refresh() }; delay(5000) }
@@ -142,8 +144,8 @@ fun ActivityTracking(
     // The proposal a prefilled sheet came from; its card follows whatever the sheet applies.
     var proposalId by remember { mutableStateOf<String?>(null) }
     val zone = runCatching { ZoneId.of(state.snapshot!!.reportingTimezone) }.getOrDefault(ZoneId.of("UTC"))
-    LaunchedEffect(sheetRequest, state.snapshot != null, controlsVisible) {
-        if (sheetRequest == null || state.snapshot == null || focus || !controlsVisible) return@LaunchedEffect
+    LaunchedEffect(sheetRequest, state.snapshot != null, controlsVisible, accountVerified) {
+        if (!accountVerified || sheetRequest == null || state.snapshot == null || focus || !controlsVisible) return@LaunchedEffect
         val request = handoff.consumeSheet() ?: return@LaunchedEffect
         startPlan = null; startTaskId = null; startNote = ""
         planRevision = state.snapshot?.planNowRevision

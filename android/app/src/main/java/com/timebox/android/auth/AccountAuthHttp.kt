@@ -19,23 +19,28 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.util.UUID
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 internal class AccountBearer(val token: String, val expiresAt: Long)
 
 internal class AccountGrant(val bearer: AccountBearer, val refreshToken: String)
+internal data class AccountAdmission(val accountId: UUID, val timezone: ZoneId, val analytics: Boolean)
 
 internal enum class AccountAuthFailure(val text: String, val discard: Boolean) {
     UNAVAILABLE(AccountProvider.unavailable, false),
     DENIED(AccountProvider.denied, true),
     PENDING_DELETION("This account is scheduled for deletion. Recover it within 30 days of the deletion request to reopen your planner.", false),
-    RECENT_SIGN_IN("Sign in again to confirm this change.", true),
+    RECENT_SIGN_IN("Sign in again to confirm this change.", false),
+    UNVERIFIED(AccountProvider.unavailable, false),
     INVALID_SESSION("Your session has expired. Sign in again.", true),
     ACCOUNT_CHANGED("Your Flow account could not be confirmed. Sign in again.", true),
     SIGN_IN_FAILED("Google sign-in did not complete. Try again.", true),
 }
 
 internal class AccountAuthException(val failure: AccountAuthFailure) : IOException(failure.text)
+
+internal class TemporaryAuthFailure(cause: IOException? = null, val retryAfterMillis: Long? = null) : IOException(cause)
 
 internal class AccountAuthHttp(
     val planner: HttpUrl,
@@ -78,27 +83,31 @@ internal class AccountAuthHttp(
             put("refresh_token", refreshToken)
         }, now)
 
-    fun admit(calls: AccountAuthCalls, grant: AccountGrant, timezone: String): Pair<UUID, Boolean> {
+    fun admit(calls: AccountAuthCalls, grant: AccountGrant, timezone: String): AccountAdmission {
         val request = Request.Builder().url(planner.newBuilder().addPathSegments("auth/session").build())
             .header("X-Timebox-Platform", "android")
             .header("Authorization", "Bearer ${grant.bearer.token}")
             .post(buildJsonObject { put("timezone", timezone) }.toString().toRequestBody(jsonMediaType))
             .build()
         return execute(calls, request) { response ->
+            response.checkTemporary()
             if (response.code == 403) {
-                if (response.json()?.string("detail") == "Account pending deletion") {
-                    throw AccountAuthException(AccountAuthFailure.PENDING_DELETION)
-                }
-                throw AccountAuthException(AccountAuthFailure.DENIED)
+                throw AccountAuthException(when (response.json()?.string("detail")) {
+                    "Account pending deletion" -> AccountAuthFailure.PENDING_DELETION
+                    "Access denied" -> AccountAuthFailure.DENIED
+                    else -> AccountAuthFailure.UNVERIFIED
+                })
             }
-            if (!response.isSuccessful) throw AccountAuthException(AccountAuthFailure.UNAVAILABLE)
+            if (!response.isSuccessful) throw AccountAuthException(AccountAuthFailure.UNVERIFIED)
             val body = response.json()
             val id = body?.string("account_id")
             val account = id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             if (account == null || !account.toString().equals(id, ignoreCase = true) || account == UUID(0, 0)) {
                 throw AccountAuthException(AccountAuthFailure.ACCOUNT_CHANGED)
             }
-            account to (body?.get("analytics") == JsonPrimitive(true))
+            val zone = body?.string("timezone")?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+                ?: throw AccountAuthException(AccountAuthFailure.UNVERIFIED)
+            AccountAdmission(account, zone, body?.get("analytics") == JsonPrimitive(true))
         }
     }
 
@@ -107,6 +116,7 @@ internal class AccountAuthHttp(
             .header("Authorization", "Bearer ${grant.bearer.token}")
             .post("".toRequestBody()).build()
         execute(calls, request) { response ->
+            response.checkTemporary()
             when (response.code) {
                 401, 428 -> throw AccountAuthException(AccountAuthFailure.RECENT_SIGN_IN)
                 403 -> throw AccountAuthException(AccountAuthFailure.DENIED)
@@ -132,12 +142,13 @@ internal class AccountAuthHttp(
             .post(body.toString().toRequestBody(jsonMediaType))
             .build()
         return execute(calls, request) { response ->
+            response.checkTemporary()
             val json = response.json()
             if (!response.isSuccessful) {
                 val failure = when {
                     grant == "pkce" -> AccountAuthFailure.SIGN_IN_FAILED
                     response.code in 400..499 && isInvalidRefresh(json) -> AccountAuthFailure.INVALID_SESSION
-                    else -> AccountAuthFailure.UNAVAILABLE
+                    else -> AccountAuthFailure.UNVERIFIED
                 }
                 throw AccountAuthException(failure)
             }
@@ -146,7 +157,7 @@ internal class AccountAuthHttp(
             val lifetime = (json?.get("expires_in") as? JsonPrimitive)?.intOrNull
             if (json?.string("token_type")?.equals("bearer", ignoreCase = true) != true ||
                 accessToken == null || refreshToken == null || lifetime == null || lifetime <= 0
-            ) throw AccountAuthException(AccountAuthFailure.UNAVAILABLE)
+            ) throw AccountAuthException(AccountAuthFailure.UNVERIFIED)
             AccountGrant(AccountBearer(accessToken, now() + lifetime * 1000L), refreshToken)
         }
     }
@@ -154,8 +165,20 @@ internal class AccountAuthHttp(
     private fun isInvalidRefresh(json: JsonObject?): Boolean =
         json?.string("error_code") in invalidRefreshCodes || json?.string("error") == "invalid_grant"
 
+    private fun Response.checkTemporary() {
+        if (code == 429 || code in 500..599) {
+            val wait = header("Retry-After")?.toLongOrNull()?.takeIf { it in 0..86_400 }?.times(1000)
+            throw TemporaryAuthFailure(retryAfterMillis = wait)
+        }
+    }
+
     private fun <Value> execute(calls: AccountAuthCalls, request: Request, read: (Response) -> Value): Value =
-        calls.execute(client.newCall(request), read)
+        try {
+            calls.execute(client.newCall(request), read)
+        } catch (error: IOException) {
+            if (error is AccountAuthException || error is TemporaryAuthFailure) throw error
+            throw TemporaryAuthFailure(error)
+        }
 
     private fun Response.json(): JsonObject? = try {
         body?.string()?.let { Json.parseToJsonElement(it) as? JsonObject }

@@ -15,6 +15,7 @@ private final class PlannerSyncFixture: AuthenticatedAccountFixture, @unchecked 
         var writes = true
         var checkpointError: Int?
         var hold = false
+        var revoked = false
         var offlineFirstTask = false
         var commands: [JSON] = []
         var corrections: [JSON] = []
@@ -61,6 +62,11 @@ private final class PlannerSyncFixture: AuthenticatedAccountFixture, @unchecked 
 
     static let server = Mutex(Server())
 
+    override func respondToAdmission() {
+        if Self.server.withLock({ $0.revoked }) { respond(["detail": "Access denied"], 403) }
+        else { super.respondToAdmission() }
+    }
+
     override func receive(_ url: URL, body: JSON) {
         let result: (JSON, Int)? = Self.server.withLock { state in
             switch url.path {
@@ -77,7 +83,7 @@ private final class PlannerSyncFixture: AuthenticatedAccountFixture, @unchecked 
             case "/assistant/reviews/42/correct-event":
                 state.corrections.append(body)
                 return ([:], state.corrections.count == 1 ? 503 : 200)
-            case "/forbidden": return ([:], 403)
+            case "/forbidden": return (state.revoked ? ["detail": "Access denied"] : [:], 403)
             default: return ([:], 404)
             }
         }
@@ -334,6 +340,10 @@ struct PlannerSyncTests {
             #expect(session.active === account)
             #expect(planner.tasks.first?["title"] == "Private draft")
             if revoked {
+                await #expect(throws: HTTPFailure.self) { try await account.data(.init(.get, "forbidden")) }
+                #expect(session.active === account && work.pending)
+                #expect(planner.tasks.first?["title"] == "Private draft")
+                PlannerSyncFixture.server.withLock { $0.revoked = true }
                 await #expect(throws: HTTPFailure.self) { try await account.data(.init(.get, "forbidden")) }
             } else { session.signOut() }
             #expect(session.active == nil)

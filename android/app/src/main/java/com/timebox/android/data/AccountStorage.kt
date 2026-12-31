@@ -7,6 +7,7 @@ import android.util.AtomicFile
 import com.timebox.android.BuildConfig
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.UUID
@@ -19,8 +20,8 @@ internal interface DraftStorage : ActivityStorage {
     fun clear()
 }
 
-internal fun Context.plannerAccountStorage(accountId: UUID) =
-    AccountStorage(this, "${BuildConfig.SUPABASE_PROJECT}:${BuildConfig.DEFAULT_BASE_URL}", accountId)
+internal fun Context.plannerAccountStorage(accountId: UUID, existingOnly: Boolean = false) =
+    AccountStorage(this, "${BuildConfig.SUPABASE_PROJECT}:${BuildConfig.DEFAULT_BASE_URL}", accountId, existingOnly)
 
 internal class AccountStorage(
     deployment: String,
@@ -28,11 +29,11 @@ internal class AccountStorage(
     private val openFile: (String) -> AccountFile,
     loadKey: () -> SecretKey,
 ) : AutoCloseable {
-    constructor(context: Context, deployment: String, accountId: UUID) : this(
+    constructor(context: Context, deployment: String, accountId: UUID, existingOnly: Boolean = false) : this(
         deployment,
         accountId,
-        { path -> AndroidAccountFile(AtomicFile(File(context.noBackupFilesDir, path))) },
-        ::accountStorageKey,
+        { path -> AndroidAccountFile(AtomicFile(File(context.noBackupFilesDir, path)), existingOnly) },
+        { accountStorageKey(create = !existingOnly) },
     ) {
         directory = context.noBackupFilesDir
     }
@@ -47,7 +48,7 @@ internal class AccountStorage(
 
     val workouts: ActivityStorage = encryptedFile("workouts")
     val legacyWorkoutCommand: ActivityStorage = encryptedFile("gym-command")
-    val activity: ActivityStorage = encryptedFile("activity")
+    val activity: DraftStorage = encryptedFile("activity")
     val calendarTrackers: ActivityStorage = encryptedFile("calendar-trackers")
     val composerDraft: DraftStorage = encryptedFile("task-composer")
     val taskDetailDraft: DraftStorage = encryptedFile("task-detail")
@@ -65,6 +66,20 @@ internal class AccountStorage(
         }
     }
     val battlePlan: DraftStorage get() = database.value ?: legacyBattlePlan
+
+    fun readSavedDay(date: java.time.LocalDate, zone: java.time.ZoneId, now: java.time.Instant): SavedDay? {
+        val saved = database.value?.readExistingState() ?: return null
+        val awaitingTracking = runCatching { activity.hasSavedTrackingChanges() }.getOrDefault(true)
+        return saved.savedDay(date, zone, now, awaitingTracking)
+    }
+
+    fun clearPlannerForSignOut(discardPending: Boolean) {
+        battlePlan.clear()
+        if (discardPending) {
+            localCommands.clear()
+            activity.clear()
+        }
+    }
 
     override fun close() {
         synchronized(lock) { closed = true }
@@ -121,15 +136,16 @@ internal interface AccountFile {
     fun clear()
 }
 
-private class AndroidAccountFile(private val file: AtomicFile) : AccountFile {
+private class AndroidAccountFile(private val file: AtomicFile, private val existingOnly: Boolean) : AccountFile {
     override fun read(): ByteArray? = try {
-        file.readFully()
+        if (existingOnly) file.baseFile.readBytes() else file.readFully()
     } catch (missing: FileNotFoundException) {
         if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw missing
         null
     }
 
     override fun write(value: ByteArray) {
+        check(!existingOnly)
         val output = file.startWrite()
         try {
             output.write(value)
@@ -143,6 +159,7 @@ private class AndroidAccountFile(private val file: AtomicFile) : AccountFile {
     }
 
     override fun clear() {
+        check(!existingOnly)
         file.delete()
         check(listOf("", ".bak", ".new").none { File(file.baseFile.path + it).exists() }) {
             "Could not clear encrypted account data."
@@ -152,11 +169,12 @@ private class AndroidAccountFile(private val file: AtomicFile) : AccountFile {
 
 private val accountStorageKeyLock = Any()
 
-private fun accountStorageKey(): SecretKey = synchronized(accountStorageKeyLock) {
+private fun accountStorageKey(create: Boolean): SecretKey = synchronized(accountStorageKeyLock) {
     val alias = "timebox.account-data.v1"
     val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     (keyStore.getKey(alias, null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         .apply {
+            if (!create) throw IOException("Account data key is unavailable.")
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

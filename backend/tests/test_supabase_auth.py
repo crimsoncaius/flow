@@ -8,7 +8,11 @@ from uuid import UUID
 import httpx
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketDenialResponse
 
+from app import multi_user
+from app.core.config import get_settings
 from app.services.account_controls import require_recent
 from app.services.accounts import AccessDenied, GoogleIdentity
 from app.services.supabase_auth import authenticate_google
@@ -133,17 +137,51 @@ def test_only_sends_credentials_to_configured_hosted_project(get_user, url, key)
     get_user.assert_not_called()
 
 
-@pytest.mark.parametrize("status", [302, 401, 403, 429, 503])
-def test_requires_success_even_if_response_looks_like_user(get_user, user, status):
+@pytest.fixture
+def api(monkeypatch):
+    monkeypatch.setattr(get_settings(), "supabase_url", URL)
+    monkeypatch.setattr(get_settings(), "supabase_publishable_key", KEY)
+    monkeypatch.setattr(multi_user, "isolated_database", lambda: True)
+    with TestClient(multi_user.create_app(review=True), headers={"Authorization": f"Bearer {token()}"}) as client:
+        yield client
+
+
+@pytest.mark.parametrize("status", [None, 408, 429, 500, 503])
+def test_provider_outage_blocks_access_without_invalidating_session(api, get_user, user, status):
+    if status is None:
+        get_user.side_effect = httpx.ReadTimeout("offline")
+    else:
+        get_user.return_value = httpx.Response(status, json=user, headers={"Retry-After": "15"})
+
+    for response in (
+        api.post("/auth/session", json={"timezone": "Asia/Singapore"}),
+        api.get("/planner/health"),
+        api.post("/assistant/conversations", json={}),
+    ):
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Sign-in verification unavailable"}
+        if status:
+            assert response.headers["Retry-After"] == "15"
+    with pytest.raises(WebSocketDenialResponse) as error:
+        with api.websocket_connect("/assistant/device-turn"):
+            pytest.fail("Unverified connection accepted")
+    assert error.value.status_code == 503
+
+
+@pytest.mark.parametrize("value", ["-1", "tomorrow", "86401"])
+def test_unusable_retry_delay_is_not_forwarded(api, get_user, value):
+    get_user.return_value = httpx.Response(429, headers={"Retry-After": value})
+    response = api.post("/auth/session", json={"timezone": "UTC"})
+    assert response.status_code == 503
+    assert "Retry-After" not in response.headers
+
+
+@pytest.mark.parametrize("status", [302, 401, 403])
+def test_invalid_credentials_still_require_sign_in(api, get_user, user, status):
     get_user.return_value = httpx.Response(status, json=user)
-    with pytest.raises(AccessDenied):
-        authenticate_google(token(), url=URL, publishable_key=KEY)
-
-
-def test_network_failure_denies_access(get_user):
-    get_user.side_effect = httpx.ReadTimeout("offline")
-    with pytest.raises(AccessDenied):
-        authenticate_google(token(), url=URL, publishable_key=KEY)
+    response = api.post("/auth/session", json={"timezone": "UTC"})
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
 @pytest.mark.parametrize(

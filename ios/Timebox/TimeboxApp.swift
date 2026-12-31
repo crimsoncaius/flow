@@ -1,4 +1,6 @@
 import FamilyControls
+import Network
+import TimeboxCore
 import SwiftUI
 
 @main
@@ -10,6 +12,10 @@ struct TimeboxApp: App {
     @State private var planner: PlannerStore?
     @State private var tracking: TrackingStore?
     @State private var storageError: String?
+    @State private var restoringSignIn = true
+    @State private var unlocked = UIApplication.shared.isProtectedDataAvailable
+    @State private var savedScroll = DayScrollRelay()
+    @State private var previewClock = Date.now
     @State private var confirmStorageDiscard = false
     @AppStorage("appearance") private var appearance = Appearance.system
     #if TIMEBOX_DEV
@@ -42,10 +48,12 @@ struct TimeboxApp: App {
 
     private var root: some View {
         Group {
-            if let account = session.active {
+            if let account = session.active, session.phase == .active || session.canShowSuspendedAccount {
                 if let planner, let tracking, planner.account === account {
-                    AccountPlanner(session: session, planner: planner, tracking: tracking)
+                    AccountPlanner(session: session, planner: planner, tracking: tracking,
+                                   scrollRelay: savedScroll)
                         .id(ObjectIdentifier(account))
+                        .disabled(session.phase != .active)
                 } else if let storageError {
                     ContentUnavailableView {
                         Label("Planner unavailable", systemImage: "lock")
@@ -53,13 +61,13 @@ struct TimeboxApp: App {
                         Button("Retry") { open(account) }
                         Button("Sign out", role: .destructive) { confirmStorageDiscard = true }
                     }
-                    .confirmationDialog("Discard this iPhone’s unsynced changes and sign out?",
-                                        isPresented: $confirmStorageDiscard, titleVisibility: .visible) {
-                        Button("Discard and sign out", role: .destructive) { session.signOut() }
-                    } message: {
-                        Text("Signing out removes local data for this account. Changes already saved on the server will remain.")
-                    }
+                } else if let day = displaySavedDay {
+                    saved(day)
                 } else { ProgressView("Opening planner…") }
+            } else if let day = displaySavedDay {
+                saved(day)
+            } else if restoringSignIn && (session.phase == .initial || session.phase == .checking) {
+                Color.paper.ignoresSafeArea()
             } else {
                 VStack {
                     AccountSignInView(session: session)
@@ -70,7 +78,7 @@ struct TimeboxApp: App {
             }
         }
         .background {
-            if session.active != nil { SessionPrivacyCover().frame(width: 0, height: 0) }
+            SessionPrivacyCover(protectedDataUnavailable: !unlocked).frame(width: 0, height: 0)
         }
         .preferredColorScheme(appearance.scheme)
         .tint(.planned)
@@ -82,17 +90,151 @@ struct TimeboxApp: App {
             }
             #endif
             await session.restore()
+            restoringSignIn = false
             #if TIMEBOX_DEV && !targetEnvironment(simulator)
             if session.phase == .signedOut, ProcessInfo.processInfo.arguments.contains("-TimeboxUSBStartAlice") {
                 await session.signIn(.alice)
             }
             #endif
         }
-        .onChange(of: session.active.map(ObjectIdentifier.init), initial: true) { open(session.active) }
+        .onChange(of: session.active.map(ObjectIdentifier.init), initial: true) { before, _ in
+            if before != nil && session.active == nil { savedScroll = DayScrollRelay() }
+            open(session.active)
+        }
+        .onChange(of: session.phase) {
+            if [.signedOut, .eraseFailed, .recovering].contains(session.phase) { savedScroll = DayScrollRelay() }
+        }
+        .onChange(of: phase, initial: true) {
+            if phase == .active { recheckSavedDay() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+            unlocked = false
+            session.clearSavedDay()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            unlocked = true
+            recheckSavedDay()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            recheckSavedDay()
+        }
+        .task(id: previewDeadline) {
+            guard let deadline = previewDeadline else { return }
+            do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
+            catch { return }
+            recheckSavedDay()
+        }
+        .task(id: session.retryAvailability) {
+            guard let deadline = session.retryAvailability, deadline > .now else { return }
+            do { try await Task.sleep(for: .seconds(deadline.timeIntervalSinceNow)) }
+            catch { return }
+            session.updateRetryAvailability()
+        }
+        .task(id: automaticRetry) {
+            guard let deadline = automaticRetry else { return }
+            do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
+            catch { return }
+            if automaticRetry == deadline { Task { await session.retry() } }
+        }
+        .task(id: phase == .active && unlocked) {
+            guard phase == .active, unlocked else { return }
+            let monitor = NWPathMonitor()
+            let network = AsyncStream<Bool> { stream in
+                monitor.pathUpdateHandler = { stream.yield($0.status == .satisfied) }
+                stream.onTermination = { _ in monitor.cancel() }
+                monitor.start(queue: DispatchQueue(label: "Timebox.network"))
+            }
+            var previous: Bool?
+            for await connected in network {
+                if connected, previous == false, automaticRetry != nil, session.canRetryAfterReconnect {
+                    Task { await session.retry() }
+                }
+                previous = connected
+            }
+        }
+        .alert("Waiting for connection", isPresented: Binding(
+            get: { session.active != nil && session.phase == .retry && !confirmStorageDiscard },
+            set: { _ in }
+        )) {
+            Button("Retry") { Task { await session.retry() } }
+                .disabled(!session.retryReady)
+            Button("Sign out", role: .destructive) { confirmStorageDiscard = true }
+        }
+        .confirmationDialog("Discard local changes and sign out?", isPresented: $confirmStorageDiscard,
+                            titleVisibility: .visible) {
+            Button("Discard and sign out", role: .destructive) {
+                savedScroll = DayScrollRelay()
+                session.signOut()
+            }
+        } message: {
+            Text("Stay signed in to let changes sync, or discard the changes saved on this device.")
+        }
         .onOpenURL { receive($0) }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             if let url = activity.webpageURL { receive(url) }
         }
+    }
+
+    private var displaySavedDay: SavedDay? {
+        guard unlocked, phase == .active, let day = session.savedDay,
+              session.savedDayIsCurrent(day) else { return nil }
+        return day
+    }
+
+    private var previewDeadline: Date? {
+        guard phase == .active, unlocked, session.active == nil || session.phase != .active,
+              let verified = session.verified, let remaining = verified.remaining() else { return nil }
+        let clock = ReportingClock(timeZone: verified.zone)
+        return min(clock.dayInterval(containing: previewClock).end, .now.addingTimeInterval(remaining))
+    }
+
+    private var automaticRetry: Date? {
+        guard phase == .active, unlocked, session.phase == .retry,
+              displaySavedDay != nil || session.active != nil && session.canShowSuspendedAccount else { return nil }
+        return session.retryAt
+    }
+
+    private func recheckSavedDay() {
+        previewClock = .now
+        guard unlocked, phase == .active else { return }
+        if let day = session.savedDay, !session.savedDayIsCurrent(day) { session.clearSavedDay() }
+        session.expireSuspendedAccount()
+        session.loadSavedDay()
+    }
+
+    private func saved(_ day: SavedDay) -> some View {
+        SavedDayView(day: day, scroll: savedScroll) { savedStatus }
+    }
+
+    private var savedStatus: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { savedLabel; Spacer(minLength: 12); savedActions }
+            VStack(alignment: .leading, spacing: 0) { savedLabel; savedActions }
+        }
+        .font(.timeboxBody(13, weight: .medium))
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(Color.planSurface, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 20).padding(.vertical, 8)
+    }
+
+    private var savedLabel: some View {
+        Text("Saved Day · Read only")
+            .foregroundStyle(Color.ink)
+            .accessibilityIdentifier("account.savedDay")
+    }
+
+    private var savedActions: some View {
+        HStack(spacing: 16) {
+            if session.phase == .retry {
+                Button("Retry") { Task { await session.retry() } }
+                    .disabled(!session.retryReady)
+                    .frame(minHeight: 44)
+            }
+            Button("Sign out", role: .destructive) { confirmStorageDiscard = true }
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
     }
 
     private func receive(_ url: URL) {
@@ -123,6 +265,7 @@ struct TimeboxApp: App {
             tracking.planner = planner
             self.tracking = tracking
             self.planner = planner
+            session.clearSavedDay()
         } catch { storageError = error.localizedDescription }
     }
 

@@ -2,21 +2,21 @@ import SwiftUI
 import TimeboxCore
 
 extension View {
-    func trackingSheets(store: TrackingStore, planner: PlannerStore) -> some View {
-        modifier(TrackingPresentation(store: store, planner: planner))
+    func trackingSheets(store: TrackingStore, planner: PlannerStore, enabled: Bool) -> some View {
+        modifier(TrackingPresentation(store: store, planner: planner, enabled: enabled))
     }
 }
 
 private struct TrackingPresentation: ViewModifier {
     let store: TrackingStore
     let planner: PlannerStore
-    @Environment(\.scenePhase) private var phase
+    let enabled: Bool
 
     func body(content: Content) -> some View {
         content
             .onAppear { store.planner = planner }
-            .task(id: phase) {
-                guard phase == .active else { return }
+            .task(id: enabled) {
+                guard enabled else { return }
                 while !Task.isCancelled {
                     await store.refresh()
                     do { try await Task.sleep(for: .seconds(store.hasPendingChanges ? 5 : 30)) }

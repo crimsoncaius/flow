@@ -12,6 +12,9 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Follow-ups to a record created offline, and edits queued beside a conflict. */
 class PlannerReplayTest {
@@ -148,6 +151,26 @@ class PlannerReplayTest {
             assertEquals(data("""{"task_type_id":$choice}"""), sent["values"])
         }
         assertEquals("studio/prep", shown(offline.mergeReceipts(listOf(receipt))).taskType?.name)
+    }
+
+    @Test fun `saved Day projects the queued edit once without consuming it or inventing a missing date`() {
+        val today = LocalDate.parse(date)
+        val zone = ZoneId.of("UTC")
+        val now = Instant.parse(at)
+        val day = DayDto(date = date, timeBlocks = emptyList(), meta = DayMetaDto("UTC", date, at))
+        val base = BattlePlanDiskState(revision = 1, days = listOf(day), capturedAt = at,
+            tasks = BattleTaskListDto(emptyList(), "UTC", at), taskTypes = listOf(TaskTypeDto(2, "unspecified")))
+        assertEquals(emptyList<TimeBlock>(), base.savedDay(today, zone, now, false) { 0L }?.day?.blocks)
+        val create = op("create", -1, """{"kind":"block_create","date":"$date","values":{"name":"Review footage",
+            "task_type_id":2,"start_minute":60,"end_minute":90}}""", -1)
+        val restored = relaunch(base.copy(operations = listOf(create)))
+        val frame = checkNotNull(restored.savedDay(today, zone, now.plusSeconds(53 * 60L), true) { 0L })
+        assertEquals(2 * 60 + 53, frame.day.nowMinuteAt())
+        assertEquals("Review footage", frame.day.blocks.single().name)
+        assertEquals(true, frame.actualAwaitingSync)
+        assertEquals(listOf(create), restored.operations)
+        assertEquals(null, restored.savedDay(today.plusDays(1), zone, now, false))
+        assertEquals(null, restored.savedDay(today, ZoneId.of("Asia/Singapore"), now, false))
     }
 
     @Test fun `linked plan ignores a stale standalone path when replayed`() {

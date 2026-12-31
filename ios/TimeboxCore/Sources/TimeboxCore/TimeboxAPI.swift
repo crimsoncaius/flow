@@ -27,6 +27,7 @@ public struct HTTPFailure: Error, Equatable, Sendable {
 
     public let status: Int
     public let detail: String?
+    public let retryAfter: TimeInterval?
     /// Some Assistant refusals carry the saved result of the submission.
     public let body: Data?
     public var kind: Kind {
@@ -41,9 +42,10 @@ public struct HTTPFailure: Error, Equatable, Sendable {
         }
     }
 
-    init(status: Int, body: Data?) {
+    init(status: Int, body: Data?, retryAfter: String? = nil) {
         self.status = status
         self.body = body
+        self.retryAfter = retryAfter.flatMap(Int.init).flatMap { (0...86_400).contains($0) ? Double($0) : nil }
         let json = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let value = json?["detail"]
         detail = value as? String ?? (value as? [String: Any])?["message"] as? String ?? json?["message"] as? String
@@ -105,7 +107,8 @@ public struct TimeboxAPI: Sendable {
     public func data(for input: TimeboxRequest, bearer: String? = nil) async throws -> Data {
         let request = try request(input, bearer: bearer, accept: "application/json")
         let (body, response) = try await session.data(for: request, delegate: RejectRedirects())
-        if let status = try failureStatus(response) { throw HTTPFailure(status: status, body: body) }
+        if let status = try failureStatus(response) { throw HTTPFailure(status: status, body: body,
+                              retryAfter: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")) }
         return body
     }
 
@@ -126,7 +129,8 @@ public struct TimeboxAPI: Sendable {
                 // The server sends JSON errors before it begins an event stream.
                 var body = Data()
                 for try await byte in bytes.prefix(64 * 1024) { body.append(byte) }
-                throw HTTPFailure(status: status, body: body)
+                throw HTTPFailure(status: status, body: body,
+                              retryAfter: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After"))
             }
             guard response.mimeType == "text/event-stream" else { throw URLError(.badServerResponse) }
             var decoder = ServerEventDecoder()

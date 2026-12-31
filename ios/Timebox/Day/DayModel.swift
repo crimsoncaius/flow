@@ -2,12 +2,20 @@ import Foundation
 import Observation
 import TimeboxCore
 
+final class DayScrollRelay {
+    var memory = DayScrollMemory()
+}
+
 /// Only previews and unsaved placements live here. PlannerStore owns all accepted changes.
 @MainActor @Observable
 final class DayModel {
     let planner: PlannerStore
     let tracking: TrackingStore
-    @ObservationIgnored var scroll = DayScrollMemory()
+    @ObservationIgnored let scrollRelay: DayScrollRelay
+    var scroll: DayScrollMemory {
+        get { scrollRelay.memory }
+        set { scrollRelay.memory = newValue }
+    }
     @ObservationIgnored private var reportingZone: TimeZone
     var scale = 1.0
     private var previews: [String: JSON] = [:]
@@ -22,7 +30,8 @@ final class DayModel {
     var taskProblem: String?
     var completion: PlannerStore.Completion?
 
-    init(planner: PlannerStore, tracking: TrackingStore) {
+    init(planner: PlannerStore, tracking: TrackingStore, scrollRelay: DayScrollRelay = DayScrollRelay()) {
+        self.scrollRelay = scrollRelay
         self.planner = planner
         self.tracking = tracking
         reportingZone = planner.clock.calendar.timeZone

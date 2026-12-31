@@ -24,9 +24,9 @@ struct AccountNamespace: Sendable {
     #endif
 }
 
-/// If the phone locks during sign-out the credential may be temporarily
-/// unwritable. Only an opaque deployment-scoped flag goes outside Keychain.
-struct AccountErasureMarker {
+/// If the phone locks during sign-out or verification the credential may be
+/// temporarily unwritable. Only an opaque deployment-scoped flag goes outside Keychain.
+struct AccountStorageMarker {
     let url: URL
 
     func pending() throws -> Bool {
@@ -51,31 +51,34 @@ struct AccountErasureMarker {
 
 enum StoredAccount: Codable {
     case browser(BrowserAttempt)
-    case credential(refresh: String, id: UUID?)
+    case credential(refresh: String, id: UUID?, verified: SavedDayVerification? = nil)
     // A restart during erasure must retry cleanup before a new session can begin.
     case erasing(UUID)
 }
 
 @MainActor
 protocol AccountCredentialStore {
-    var erasureMarker: AccountErasureMarker? { get }
+    var erasureMarker: AccountStorageMarker? { get }
     func read() throws -> StoredAccount?
     func write(_ value: StoredAccount?) throws
 }
 
 extension AccountCredentialStore {
-    var erasureMarker: AccountErasureMarker? { nil }
+    var erasureMarker: AccountStorageMarker? { nil }
+    var verificationMarker: AccountStorageMarker? {
+        erasureMarker.map { AccountStorageMarker(url: $0.url.appendingPathExtension("verify")) }
+    }
 }
 
 struct AccountKeychain: AccountCredentialStore {
     private let query: [String: Any]
-    let erasureMarker: AccountErasureMarker?
+    let erasureMarker: AccountStorageMarker?
 
     init(deployment: AccountDeployment) {
         let service = (Bundle.main.bundleIdentifier ?? "com.timebox.ios") + ".account" + AccountNamespace.current.suffix
         let account = "\(deployment.origin.absoluteString) \(deployment.auth.absoluteString)"
         let identifier = SHA256.hash(data: Data("\(service)|\(account)".utf8)).map { String(format: "%02x", $0) }.joined()
-        erasureMarker = AccountErasureMarker(url: URL.applicationSupportDirectory.appending(path: "SignOut/\(identifier)"))
+        erasureMarker = AccountStorageMarker(url: URL.applicationSupportDirectory.appending(path: "SignOut/\(identifier)"))
         query = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

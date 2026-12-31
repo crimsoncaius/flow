@@ -20,7 +20,7 @@ final class ActiveAccount {
     // A view or permission callback can outlive this particular admission.
     var canCapture: Bool {
         guard let session else { return false }
-        return session.active === self && !session.endingAccount
+        return session.active === self && session.phase == .active && !session.endingAccount
     }
 
     func updateTimeZone(_ zone: TimeZone) {
@@ -84,7 +84,8 @@ final class ActiveAccount {
 
     private func checkActive() throws {
         try Task.checkCancellation()
-        guard session?.active === self else { throw CancellationError() }
+        guard let session, session.active === self else { throw CancellationError() }
+        guard session.phase == .active else { throw URLError(.notConnectedToInternet) }
     }
 
     fileprivate func authenticated<T: Sendable>(
@@ -106,8 +107,10 @@ final class ActiveAccount {
                     if error.status == 401 && attempt == 0 {
                         token = try await session.bearer(for: self, rejected: token)
                     } else {
-                        if error.status == 401 || error.status == 403 {
-                            session.discard(message: "Your account is no longer available. Sign in again.")
+                        if error.status == 403 && error.detail == "Access denied" {
+                            await session.recheckDeniedBearer(token)
+                        } else if error.status == 401 || (error.status == 403 && error.detail == "Account pending deletion") {
+                            session.failed(error)
                         }
                         throw error
                     }
@@ -138,6 +141,16 @@ final class AccountSession {
     private(set) var message: String?
     var canPreview: Bool { phase == .signedOut }
     var canDiscardSavedSession: Bool { phase == .retry && refresh != nil }
+    private(set) var savedDay: SavedDay?
+    private(set) var verified: SavedDayVerification?
+    private(set) var retryAt: Date?
+    private var retryFailures = 0
+    private(set) var retryAvailability: Date?
+    private let previewEnabled: Bool
+    private var previewPermitted = true
+    private var previewRun = UUID()
+    @ObservationIgnored private var reader: Task<SavedDay?, Never>?
+    @ObservationIgnored private var previewAttempt: Date?
     // A cold launch can wait for verification of an existing account.
     // A request arriving during a new sign-in must not start recording later.
     var canResumeQuickLaunch: Bool {
@@ -158,7 +171,8 @@ final class AccountSession {
     private var renewing: Task<Void, Error>?
 
     init(deployment: AccountDeployment? = .configured, storage: (any AccountCredentialStore)? = nil,
-         configuration: URLSessionConfiguration = .ephemeral) {
+         configuration: URLSessionConfiguration = .ephemeral, previewEnabled: Bool = SavedDayVerification.enabled) {
+        self.previewEnabled = previewEnabled
         let transport = configuration.copy() as! URLSessionConfiguration
         transport.httpAdditionalHeaders = (configuration.httpAdditionalHeaders ?? [:]).merging(
             ["X-Timebox-Installation": AssistantDelivery.shared.installation]) { _, new in new }
@@ -191,7 +205,7 @@ final class AccountSession {
                 // Read the owner from Keychain solely for cleanup. Never try
                 // the old refresh token, even when the provider would accept it.
                 switch saved {
-                case .credential(_, let id): owner = id
+                case .credential(_, let id, _): owner = id
                 case .erasing(let id): owner = id
                 default: owner = nil
                 }
@@ -213,10 +227,12 @@ final class AccountSession {
             case .erasing(let id):
                 owner = id
                 discard()
-            case .credential(let saved, let id):
+            case .credential(let saved, let id, let verified):
                 owner = id
                 refresh = saved
-                await verify()
+                self.verified = try store.verificationMarker?.pending() == true ? nil : verified
+                loadSavedDay()
+                await verify(retryOnLaunch: true)
             }
         } catch {
             phase = .retry
@@ -226,8 +242,17 @@ final class AccountSession {
 
     func retry() async {
         if phase == .eraseFailed { discard(); return }
-        guard phase == .retry else { return }
+        guard phase == .retry, (retryAvailability ?? .distantPast) <= .now else { return }
         message = nil
+        if active != nil {
+            if admissionPending, let token, token.expiry > .now {
+                let run = generation
+                phase = .checking
+                do { try await admit(token, run: run) }
+                catch { if generation == run { failed(error) } }
+            } else { await verify() }
+            return
+        }
         if admissionPending, let token {
             admissionPending = false
             if token.expiry <= .now { await verify(); return }
@@ -237,8 +262,65 @@ final class AccountSession {
             catch { if generation == run { failed(error) } }
             return
         }
-        phase = .initial
-        await restore()
+        if refresh != nil {
+            loadSavedDay()
+            await verify()
+        } else {
+            phase = .initial
+            await restore()
+        }
+    }
+
+    var canShowSuspendedAccount: Bool {
+        previewEnabled && previewPermitted && verified?.remaining() != nil
+    }
+
+    var retryReady: Bool { (retryAvailability ?? .distantPast) <= .now }
+
+    func updateRetryAvailability() {
+        if retryReady { retryAvailability = nil }
+    }
+
+    var canRetryAfterReconnect: Bool {
+        phase == .retry && retryAt != nil && (retryAvailability ?? .distantPast) <= .now
+    }
+
+    func expireSuspendedAccount() {
+        if active != nil, phase == .retry, !canShowSuspendedAccount { close() }
+    }
+
+    func savedDayIsCurrent(_ day: SavedDay) -> Bool {
+        guard canShowSuspendedAccount, verified?.zone == day.zone else { return false }
+        return ReportingClock(timeZone: day.zone).dayInterval(containing: .now).start == day.date
+    }
+
+    func loadSavedDay() {
+        guard previewEnabled, previewPermitted, active == nil,
+              phase == .checking || phase == .retry, let verified, verified.remaining() != nil,
+              let owner, let origin = provider?.deployment.origin else { return }
+        let date = ReportingClock(timeZone: verified.zone).dayInterval(containing: .now).start
+        guard previewAttempt != date else { return }
+        previewAttempt = date
+        let run = generation
+        let preview = previewRun
+        let read = Task.detached(priority: .userInitiated) {
+            guard !Task.isCancelled else { return nil as SavedDay? }
+            return try? SavedDay.read(origin: origin, owner: owner, zone: verified.zone)
+        }
+        reader = read
+        Task {
+            let day = await read.value
+            guard generation == run, previewRun == preview, self.owner == owner, !read.isCancelled else { return }
+            reader = nil
+            if let day, savedDayIsCurrent(day) { savedDay = day }
+        }
+    }
+
+    func clearSavedDay() {
+        savedDay = nil
+        previewAttempt = nil
+        previewRun = UUID()
+        reader?.cancel()
     }
 
     #if TIMEBOX_DEV
@@ -362,6 +444,12 @@ final class AccountSession {
     fileprivate func discard(message: String? = nil) {
         clearDelivery()
         close()
+        clearSavedDay()
+        previewPermitted = true
+        verified = nil
+        retryAt = nil
+        retryFailures = 0
+        retryAvailability = nil
         token = nil
         refresh = nil
         admissionPending = false
@@ -379,6 +467,7 @@ final class AccountSession {
             }
             try store?.write(nil)
             try store?.erasureMarker?.clear()
+            try? store?.verificationMarker?.clear()
             owner = nil
             phase = .signedOut
             self.message = message
@@ -398,7 +487,7 @@ final class AccountSession {
         renewing = nil
     }
 
-    private func verify(grant: String = "refresh_token", fields: [String: String]? = nil) async {
+    private func verify(grant: String = "refresh_token", fields: [String: String]? = nil, retryOnLaunch: Bool = false) async {
         guard let provider else { return }
         phase = .checking
         message = nil
@@ -407,7 +496,23 @@ final class AccountSession {
             let value = try await provider.token(grant, fields ?? ["refresh_token": refresh ?? ""])
             try await admit(value, run: run)
         } catch {
-            if generation == run { failed(error) }
+            guard generation == run else { return }
+            guard retryOnLaunch, Self.temporary(error), (Self.retryDelay(error) ?? 0) <= 0.5 else {
+                failed(error)
+                return
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(500))
+                guard generation == run else { return }
+                // Admission can fail after the provider already rotated the credential.
+                if admissionPending, let token, token.expiry > .now {
+                    try await admit(token, run: run)
+                } else {
+                    await verify()
+                }
+            } catch {
+                if generation == run { failed(error) }
+            }
         }
     }
 
@@ -438,7 +543,25 @@ final class AccountSession {
         return current.bearer
     }
 
-    private func admit(_ value: AccountToken, run: UUID) async throws {
+    fileprivate func recheckDeniedBearer(_ bearer: String) async {
+        guard phase == .active, let value = token, value.bearer == bearer else { return }
+        let run = generation
+        phase = .checking
+        blockLocalViewing()
+        do { try await admit(value, run: run, persistRotation: false) }
+        catch { if generation == run { failed(error) } }
+    }
+
+    private func blockLocalViewing() {
+        clearSavedDay()
+        previewPermitted = false
+        verified = nil
+        guard let refresh, let store else { return }
+        do { try store.write(.credential(refresh: refresh, id: owner)) }
+        catch { try? store.verificationMarker?.mark() }
+    }
+
+    private func admit(_ value: AccountToken, run: UUID, persistRotation: Bool = true) async throws {
         guard generation == run, let api, let store, let provider else { throw CancellationError() }
         // Rotation invalidates the previous token even if admission loses connectivity.
         refresh = value.refresh
@@ -446,7 +569,7 @@ final class AccountSession {
         // Retry can reuse a fresh grant while saving or admitting it. A bearer
         // already admitted and later rejected never takes this path.
         admissionPending = true
-        try store.write(.credential(refresh: value.refresh, id: owner))
+        if persistRotation { try store.write(.credential(refresh: value.refresh, id: owner, verified: verified)) }
         struct Admission: Decodable { let account_id: UUID; let timezone: String; let analytics: Bool? }
         let body = try JSONEncoder().encode(["timezone": TimeZone.current.identifier])
         let result = try await api.send(TimeboxRequest(.post, "auth/session", body: body),
@@ -457,9 +580,19 @@ final class AccountSession {
             throw AccountError.mismatched
         }
         guard let zone = TimeZone(identifier: result.timezone) else { throw AccountError.unavailable }
-        if owner == nil {
-            owner = result.account_id
-            try store.write(.credential(refresh: value.refresh, id: owner))
+        let confirmation = SavedDayVerification(date: .now, uptime: SavedDayVerification.uptime, zone: zone)
+        try store.write(.credential(refresh: value.refresh, id: result.account_id, verified: confirmation))
+        try? store.verificationMarker?.clear()
+        owner = result.account_id
+        verified = confirmation
+        previewPermitted = true
+        retryAt = nil
+        retryFailures = 0
+        retryAvailability = nil
+        if let reader {
+            reader.cancel()
+            _ = await reader.value
+            guard generation == run else { throw CancellationError() }
         }
         if active == nil {
             active = ActiveAccount(id: result.account_id, api: api, origin: provider.deployment.origin,
@@ -473,42 +606,70 @@ final class AccountSession {
         message = nil
     }
 
-    private func failed(_ error: Error) {
+    private static func temporary(_ error: Error) -> Bool {
+        if case AccountError.rateLimited = error { return true }
+        if let url = error as? URLError {
+            return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
+                    .cannotFindHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
+                    .callIsActive, .resourceUnavailable].contains(url.code)
+        }
+        if let http = error as? HTTPFailure { return http.status == 429 || http.kind == .serverProblem }
+        return (error as? AccountError) == .serverProblem
+    }
+
+    private static func retryDelay(_ error: Error) -> TimeInterval? {
+        if case AccountError.rateLimited(let delay) = error { return delay }
+        return (error as? HTTPFailure)?.retryAfter
+    }
+
+    fileprivate func failed(_ error: Error) {
         let response = error as? HTTPFailure
-        switch error {
-        case AccountError.expired, AccountError.mismatched:
+        if case AccountError.expired = error {
             discard(message: "Your session changed or expired. Sign in again.")
-        case AccountError.providerRejected:
+        } else if case AccountError.mismatched = error {
+            discard(message: "Your session changed or expired. Sign in again.")
+        } else if case AccountError.providerRejected = error {
             discard(message: "Google sign-in didn’t complete. Try again.")
-        case AccountError.storage:
-            // A refresh can finish while the device is locking. Hold the rotated
-            // credential in memory until it can be saved, preserving pending edits.
+        } else if response?.status == 403 && response?.detail == "Account pending deletion" {
+            clearDelivery()
             close()
-            phase = .retry
-            message = "Couldn’t save sign-in securely. Unlock this iPhone and retry."
-        case AccountError.serverProblem:
-            close()
+            clearSavedDay()
+            verified = nil
+            admissionPending = false
+            if let owner, let provider {
+                do {
+                    if let refresh { try store?.write(.credential(refresh: refresh, id: owner)) }
+                    try onErase?(provider.deployment.origin, owner)
+                } catch { discard(); return }
+            }
+            phase = .recovering
+        } else if response?.status == 403 && response?.detail == "Access denied" {
+            discard(message: "This account doesn’t have access. Sign in with an invited account.")
+        } else {
+            let temporary = Self.temporary(error)
+            if !temporary {
+                blockLocalViewing()
+                if response?.status == 401 { admissionPending = false }
+            }
+            if !canShowSuspendedAccount { close() }
             phase = refresh == nil ? .signedOut : .retry
-            message = "The sign-in server is having a problem. Try again shortly."
-        default:
-            switch response?.status {
-            case 403 where response?.detail == "Account pending deletion":
-                clearDelivery()
-                close()
-                admissionPending = false
-                if let owner, let provider {
-                    do { try onErase?(provider.deployment.origin, owner) }
-                    catch { discard(); return }
-                }
-                phase = .recovering
-            case 401, 428: discard(message: "Sign in again to confirm your account.")
-            case 403: discard(message: "This account doesn’t have access. Sign in with an invited account.")
-            default:
-                close()
-                phase = refresh == nil ? .signedOut : .retry
-                message = (response?.kind == .serverProblem)
-                    ? "Flow is having a server problem. Try again shortly."
-                    : "Couldn’t reach Flow. Check your connection and try again."
+            if temporary, phase == .retry {
+                let delay = min(60, pow(2, Double(min(6, retryFailures + 1))))
+                let now = Date.now
+                let serverDelay = Self.retryDelay(error)
+                retryAvailability = serverDelay.map { now.addingTimeInterval($0) }
+                retryAt = max(now.addingTimeInterval(delay * Double.random(in: 0.8...1.2)),
+                              retryAvailability ?? .distantPast)
+                retryFailures += 1
+            } else { retryAt = nil }
+            if (error as? AccountError) == .storage {
+                message = "Couldn’t save sign-in securely. Unlock this iPhone and retry."
+            } else if response?.status == 401 || response?.status == 428 {
+                message = "Reconnect to verify your sign-in."
+            } else if temporary && !(error is URLError) {
+                message = "The sign-in server is having a problem. Try again shortly."
+            } else {
+                message = "Couldn’t reach Flow. Check your connection and try again."
             }
         }
     }

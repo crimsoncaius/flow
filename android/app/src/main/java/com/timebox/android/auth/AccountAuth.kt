@@ -2,29 +2,45 @@ package com.timebox.android.auth
 
 import android.content.Context
 import com.timebox.android.BuildConfig
+import com.timebox.android.data.SavedDay
+import com.timebox.android.data.plannerAccountStorage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
 internal sealed interface AccountAuthState {
     val lease: AccountLease? get() = null
 
-    data class Checking(override val lease: AccountLease? = null) : AccountAuthState
+    data class Checking(override val lease: AccountLease? = null, val verification: AccountVerification? = null) : AccountAuthState
     data class SignedOut(val message: String? = null) : AccountAuthState
     data object WaitingForBrowser : AccountAuthState
     data object PendingDeletion : AccountAuthState
-    data class Retry(val message: String, override val lease: AccountLease?) : AccountAuthState
+    data object RecoveryNeedsSignIn : AccountAuthState
+    // Each failure must restart the retry timer even if Compose skips the intervening Checking state.
+    class Retry(
+        val message: String,
+        override val lease: AccountLease?,
+        val retryAfter: Long? = null,
+        val verification: AccountVerification? = null,
+        val waitingForUnlock: Boolean = false,
+    ) : AccountAuthState
+    data object EraseFailed : AccountAuthState
     data class Active(override val lease: AccountLease) : AccountAuthState
 }
+
+internal data class SavedDayFrame(val verification: AccountVerification, val saved: SavedDay)
 
 internal class AccountAuth(
     private val scope: CoroutineScope,
@@ -34,9 +50,12 @@ internal class AccountAuth(
     private val main: CoroutineDispatcher,
     private val now: () -> Long,
     private val timezone: () -> String,
-    private val onAccountDiscarded: (UUID) -> Unit = {},
+    private val onAccountDiscarded: (UUID, Boolean) -> Unit = { _, _ -> },
+    private val clock: () -> AccountClock = { AccountClock(now(), 0, -1) },
+    private val unlocked: () -> Boolean = { true },
+    private val readSavedDay: ((UUID, LocalDate, ZoneId, Instant) -> SavedDay?)? = null,
 ) {
-    constructor(context: Context, scope: CoroutineScope, onAccountDiscarded: (UUID) -> Unit = {}) : this(
+    constructor(context: Context, scope: CoroutineScope, onAccountDiscarded: (UUID, Boolean) -> Unit) : this(
         scope,
         KeystoreAccountAuthStore(context.applicationContext, BuildConfig.SUPABASE_PROJECT, BuildConfig.DEFAULT_BASE_URL),
         AccountProvider.configuredHttp(),
@@ -45,6 +64,11 @@ internal class AccountAuth(
         System::currentTimeMillis,
         { ZoneId.systemDefault().id },
         onAccountDiscarded,
+        context::accountClock,
+        context::accountUnlocked,
+        if (BuildConfig.SAVED_DAY_PREVIEW) { account, date, zone, instant ->
+            context.plannerAccountStorage(account, existingOnly = true).use { it.readSavedDay(date, zone, instant) }
+        } else null,
     )
 
     private class Run {
@@ -53,6 +77,10 @@ internal class AccountAuth(
         var credential: StoredAccountAuth.Credential? = null
         var grant: AccountGrant? = null
         var lease: AccountLease? = null
+        var openingPlanner = false
+        var previewReading = false
+        var erasing: StoredAccountAuth.Erasing? = null
+        var discardMessage: String? = null
 
         fun close() {
             lease?.close()
@@ -65,8 +93,11 @@ internal class AccountAuth(
     }
 
     private val lock = Any()
+    private val savedReaderLock = Any()
     private val mutableState = MutableStateFlow<AccountAuthState>(AccountAuthState.Checking())
     val state: StateFlow<AccountAuthState> = mutableState.asStateFlow()
+    private val mutableSavedDay = MutableStateFlow<SavedDayFrame?>(null)
+    val savedDay = mutableSavedDay.asStateFlow()
     private val loaded = CompletableDeferred<Unit>()
     private var restoreStarted = false
     private var current = Run()
@@ -81,23 +112,91 @@ internal class AccountAuth(
             val found = try {
                 synchronized(lock) { load(run) }
             } catch (_: IOException) {
-                discard(run, AccountAuthFailure.UNAVAILABLE.text)
+                synchronized(lock) {
+                    if (current === run) mutableState.value = AccountAuthState.Retry(AccountAuthFailure.UNAVAILABLE.text, null)
+                }
                 false
             } finally {
                 loaded.complete(Unit)
             }
-            if (found) perform(run) { verify(run, reuseGrant = false) }
+            if (!found) return@launch
+            refreshSavedDay()
+            perform(run) {
+                try {
+                    verify(run, reuseGrant = false)
+                } catch (failure: TemporaryAuthFailure) {
+                    if ((failure.retryAfterMillis ?: 0L) > 500L) throw failure
+                    delay(500L)
+                    // Admission may have failed after the refresh token rotated.
+                    verify(run, reuseGrant = true)
+                }
+            }
         }
     }
 
     fun retry() {
         val run = synchronized(lock) {
-            if (state.value !is AccountAuthState.Retry) return
-            mutableState.value = AccountAuthState.Checking(current.lease)
+            val retry = state.value as? AccountAuthState.Retry ?: return
+            if (retry.retryAfter?.let { clock().elapsed < it } == true) return
+            mutableState.value = AccountAuthState.Checking(current.lease, retry.verification)
             current
         }
-        scope.launch(io) { perform(run) { verify(run, reuseGrant = true) } }
+        scope.launch(io) {
+            perform(run) {
+                val available = synchronized(lock) { run.credential != null || load(run) }
+                if (available) {
+                    refreshSavedDay()
+                    verify(run, reuseGrant = true)
+                }
+            }
+        }
     }
+
+    fun onUnlock() {
+        if ((state.value as? AccountAuthState.Retry)?.waitingForUnlock == true && unlocked()) retry()
+    }
+
+    fun refreshSavedDay() {
+        val read = readSavedDay ?: return
+        val (run, credential) = synchronized(lock) {
+            if (state.value !is AccountAuthState.Checking && state.value !is AccountAuthState.Retry) return
+            if (current.lease != null || current.openingPlanner || current.previewReading) return
+            current to (current.credential ?: return)
+        }
+        val account = credential.accountId ?: return
+        val verification = credential.verification ?: return
+        val reading = clock()
+        val eligibility = verification.eligibility(reading)
+        if (eligibility == null || !unlocked()) return
+        if (mutableSavedDay.value?.let { it.verification == verification && it.saved.day.date == eligibility.date } == true) return
+        synchronized(lock) {
+            if (current !== run || run.previewReading || run.openingPlanner || run.lease != null) return
+            run.previewReading = true
+        }
+        scope.launch(io) {
+            try {
+                val day = synchronized(savedReaderLock) {
+                    if (synchronized(lock) { current !== run || run.openingPlanner || run.lease != null ||
+                            run.credential?.verification != verification }) return@launch
+                    runCatching { read(account, eligibility.date, ZoneId.of(verification.timezone), Instant.ofEpochMilli(reading.wall)) }.getOrNull()
+                } ?: return@launch
+                synchronized(lock) {
+                    if (current === run && !run.openingPlanner && run.lease == null &&
+                        run.credential?.verification == verification && unlocked() &&
+                        verification.eligibility(clock())?.date == eligibility.date
+                    ) mutableSavedDay.value = SavedDayFrame(verification, day)
+                }
+            } finally {
+                synchronized(lock) { run.previewReading = false }
+            }
+        }
+    }
+
+    fun previewEligibility(verification: AccountVerification): AccountVerification.Eligibility? =
+        verification.takeIf { unlocked() }?.eligibility(clock())
+
+    fun retryAfter(state: AccountAuthState.Retry): Long =
+        (state.retryAfter?.minus(clock().elapsed) ?: 0L).coerceAtLeast(0L)
 
     fun signInWith(exchange: (AccountAuthHttp, AccountAuthCalls, () -> Long) -> AccountGrant) {
         val run = synchronized(lock) {
@@ -189,31 +288,26 @@ internal class AccountAuth(
     }
 
     fun signOut() {
-        val (clearing, token, accountId) = synchronized(lock) {
-            val accessToken = current.grant?.bearer?.token
-            val account = current.credential?.accountId
-            current.close()
-            val replacement = Run()
-            current = replacement
-            restoreStarted = true
-            mutableState.value = AccountAuthState.Checking()
-            Triple(replacement, accessToken, account)
+        synchronized(lock) { discard(current, null, logout = true) }
+    }
+
+    fun retryErase() {
+        synchronized(lock) {
+            if (state.value != AccountAuthState.EraseFailed) return
+            finishErase(current)
         }
-        scope.launch(io) {
-            accountId?.let(onAccountDiscarded)
-            discard(clearing, null)
-            loaded.complete(Unit)
-            if (token != null) {
-                try {
-                    http.signOut(token)
-                } catch (_: IOException) {
-                }
-            }
-        }
+    }
+
+    fun consumeSavedDay(frame: SavedDayFrame) {
+        mutableSavedDay.compareAndSet(frame, null)
     }
 
     private fun load(run: Run): Boolean {
         if (run !== current) return false
+        if (!unlocked()) {
+            mutableState.value = AccountAuthState.Retry("Unlock this device to check sign-in.", null, waitingForUnlock = true)
+            return false
+        }
         when (val saved = store.read()) {
             null -> mutableState.value = AccountAuthState.SignedOut()
             is StoredAccountAuth.BrowserAttempt -> {
@@ -227,6 +321,10 @@ internal class AccountAuth(
             is StoredAccountAuth.Credential -> {
                 run.credential = saved
                 return true
+            }
+            is StoredAccountAuth.Erasing -> {
+                run.erasing = saved
+                finishErase(run, markerPersisted = true)
             }
         }
         return false
@@ -245,39 +343,63 @@ internal class AccountAuth(
     private fun admit(run: Run, grant: AccountGrant) {
         synchronized(lock) {
             ensureCurrent(run)
-            val credential = StoredAccountAuth.Credential(grant.refreshToken, run.credential?.accountId?.toString())
+            val previous = run.credential
+            val credential = StoredAccountAuth.Credential(grant.refreshToken, previous?.accountId?.toString(), previous?.verification)
             run.grant = grant
             run.credential = credential
             store.write(credential)
         }
-        val (account, analytics) = http.admit(run.calls, grant, timezone())
+        val (account, zone, analytics) = http.admit(run.calls, grant, timezone())
         synchronized(lock) {
             ensureCurrent(run)
             val expected = run.credential?.accountId
             if (expected != null && expected != account) throw AccountAuthException(AccountAuthFailure.ACCOUNT_CHANGED)
-            if (expected == null) {
-                val credential = StoredAccountAuth.Credential(grant.refreshToken, account.toString())
-                run.credential = credential
-                store.write(credential)
-            }
+            val verification = AccountVerification(zone, clock())
+            val credential = StoredAccountAuth.Credential(grant.refreshToken, account.toString(), verification)
+            store.write(credential)
+            run.credential = credential
+            run.openingPlanner = true
+            if (mutableSavedDay.value?.let { it.verification.timezone != zone.id ||
+                    previewEligibility(it.verification)?.date != it.saved.day.date } == true) mutableSavedDay.value = null
+        }
+        awaitSavedDayReader()
+        synchronized(lock) {
+            ensureCurrent(run)
             val lease = run.lease
             if (lease != null) {
                 lease.analytics = analytics
                 lease.renew(grant.bearer)
                 mutableState.value = AccountAuthState.Active(lease)
             } else {
-                val admitted = AccountLease(account, http.planner, grant.bearer, now, ::refreshLease, ::denyLease)
+                val admitted = AccountLease(
+                    account, http.planner, grant.bearer, now, ::refreshLease,
+                    denied = { recheckLease(it, verifyDenial = true) },
+                    rejected = { recheckLease(it, verifyDenial = false) },
+                )
                 admitted.analytics = analytics
                 run.lease = admitted
                 mutableState.value = AccountAuthState.Active(admitted)
             }
+            run.openingPlanner = false
         }
     }
 
-    private fun denyLease(lease: AccountLease) {
-        synchronized(lock) {
-            if (current.lease === lease) discard(current, AccountAuthFailure.DENIED.text)
+    private fun awaitSavedDayReader() = synchronized(savedReaderLock) { Unit }
+
+    private fun recheckLease(lease: AccountLease, verifyDenial: Boolean) {
+        val run = synchronized(lock) {
+            if (current.lease !== lease || !lease.active) return
+            lease.pause()
+            invalidatePreview(current)
+            if (verifyDenial) {
+                mutableState.value = AccountAuthState.Checking(lease)
+            } else {
+                current.grant = null
+                mutableState.value = AccountAuthState.Retry(AccountAuthFailure.UNVERIFIED.text, lease)
+            }
+            current
         }
+        if (verifyDenial) scope.launch(io) { perform(run) { verify(run, reuseGrant = true) } }
     }
 
     private fun refreshLease(lease: AccountLease) {
@@ -299,33 +421,82 @@ internal class AccountAuth(
                 if (failure == AccountAuthFailure.PENDING_DELETION) {
                     run.lease?.close()
                     run.lease = null
-                    run.credential?.accountId?.let(onAccountDiscarded)
+                    invalidatePreview(run)
                     mutableState.value = AccountAuthState.PendingDeletion
+                } else if (failure == AccountAuthFailure.RECENT_SIGN_IN && run.grant != null) {
+                    invalidatePreview(run)
+                    mutableState.value = AccountAuthState.RecoveryNeedsSignIn
                 } else if (failure.discard || run.credential == null) {
-                    discard(run, failure.text)
+                    if (run.credential == null && state.value is AccountAuthState.Checking && run.erasing == null &&
+                        failure == AccountAuthFailure.UNAVAILABLE) {
+                        mutableState.value = AccountAuthState.Retry(failure.text, null)
+                    } else discard(run, failure.text)
                 } else {
                     run.lease?.pause()
-                    mutableState.value = AccountAuthState.Retry(failure.text, run.lease)
+                    if (failure == AccountAuthFailure.UNVERIFIED) {
+                        run.grant = null
+                        invalidatePreview(run)
+                    }
+                    val retry = (error as? TemporaryAuthFailure)?.retryAfterMillis?.let { clock().elapsed + it }
+                    mutableState.value = AccountAuthState.Retry(failure.text, run.lease, retry,
+                        run.credential?.verification?.takeIf { readSavedDay != null })
                 }
             }
         }
         failure
     }
 
-    private fun discard(run: Run, message: String?) {
-        synchronized(lock) {
-            if (run !== current) return
-            val accountId = run.credential?.accountId
-            run.close()
-            accountId?.let(onAccountDiscarded)
-            current = Run()
-            val result = try {
+    private fun invalidatePreview(run: Run) {
+        mutableSavedDay.value = null
+        val credential = run.credential ?: return
+        if (credential.verification == null) return
+        val unverified = credential.copy(verification = null)
+        run.credential = unverified
+        if (runCatching { store.write(unverified) }.isFailure) {
+            runCatching { store.blockPreview() }
+        }
+    }
+
+    private fun discard(run: Run, message: String?, logout: Boolean = false) = synchronized(lock) {
+        if (run !== current) return@synchronized
+        val token = run.grant?.bearer?.token?.takeIf { logout }
+        val erasing = run.erasing ?: StoredAccountAuth.Erasing(run.credential?.accountId?.toString(), discardPending = logout)
+        run.close()
+        mutableSavedDay.value = null
+        val replacement = Run().also {
+            it.erasing = erasing
+            it.discardMessage = message
+        }
+        current = replacement
+        restoreStarted = true
+        finishErase(replacement, token)
+    }
+
+    private fun finishErase(run: Run, token: String? = null, markerPersisted: Boolean = false) {
+        mutableState.value = AccountAuthState.Checking()
+        val marker = checkNotNull(run.erasing)
+        if (!markerPersisted && runCatching { store.write(marker) }.isFailure) {
+            mutableState.value = AccountAuthState.EraseFailed
+            return
+        }
+        scope.launch(io) {
+            val erased = runCatching {
+                synchronized(savedReaderLock) {
+                    marker.account?.let { onAccountDiscarded(UUID.fromString(it), marker.discardPending) }
+                }
                 store.clear()
-                message
-            } catch (_: IOException) {
-                "Could not clear saved sign-in."
+            }.isSuccess
+            synchronized(lock) {
+                if (run !== current) return@launch
+                if (erased) {
+                    current = Run()
+                    mutableState.value = AccountAuthState.SignedOut(run.discardMessage)
+                } else {
+                    mutableState.value = AccountAuthState.EraseFailed
+                }
             }
-            mutableState.value = AccountAuthState.SignedOut(result)
+            loaded.complete(Unit)
+            if (erased && token != null) runCatching { http.signOut(token) }
         }
     }
 

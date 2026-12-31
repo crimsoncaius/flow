@@ -121,7 +121,7 @@ internal fun clearPush(context: Context, owner: UUID) {
     val store = context.pushStore()
     if (owner.toString() != store.getString("owner", null)) return
     val installation = store.getString("installation", null)
-    store.edit().clear().putString("installation", installation).commit()
+    check(store.edit().clear().putString("installation", installation).commit()) { "Could not remove account notifications." }
     pendingTap.value = null
     context.clearAlerts()
 }

@@ -50,7 +50,7 @@ from app.services.account_controls import require_recent
 from app.services.accounts import AccessDenied, GoogleIdentity, active_owner, planner_session, sign_in
 from app.services.assistant_db import maintain_assistants
 from app.services.reporting import reporting_settings
-from app.services.supabase_auth import authenticate_google
+from app.services.supabase_auth import VerificationUnavailable, authenticate_google
 
 
 class SignIn(BaseModel):
@@ -77,6 +77,9 @@ def google_identity(
                 url=settings.supabase_url,
                 publishable_key=settings.supabase_publishable_key,
             )
+        except VerificationUnavailable as error:
+            headers = {"Retry-After": error.retry_after} if error.retry_after else None
+            raise HTTPException(503, "Sign-in verification unavailable", headers=headers) from error
         except AccessDenied:
             pass
     raise HTTPException(401, "Sign in required", headers={"WWW-Authenticate": "Bearer"})

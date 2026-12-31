@@ -16,6 +16,7 @@ import java.security.KeyStore
 import java.security.ProviderException
 import java.util.UUID
 import javax.crypto.Cipher
+import javax.crypto.AEADBadTagException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -26,22 +27,41 @@ internal sealed interface StoredAccountAuth {
     class BrowserAttempt(val nonce: String, val verifier: String, val startedAt: Long) : StoredAccountAuth
 
     @Serializable
-    class Credential(val refreshToken: String, private val expectedAccount: String?) : StoredAccountAuth {
-        val accountId: UUID? get() = expectedAccount?.let(UUID::fromString)
+    data class Credential(
+        val refreshToken: String,
+        private val expectedAccount: String?,
+        val verification: AccountVerification? = null,
+    ) : StoredAccountAuth {
+        val accountId: UUID? get() = expectedAccount?.let { runCatching { UUID.fromString(it) }.getOrNull() }
     }
+
+    @Serializable
+    data class Erasing(val account: String?, val discardPending: Boolean = false) : StoredAccountAuth
 }
 
 internal interface AccountAuthStore {
     fun read(): StoredAccountAuth?
     fun write(value: StoredAccountAuth)
     fun clear()
+    fun blockPreview() = Unit
 }
 
 internal class KeystoreAccountAuthStore(context: Context, project: String, plannerBaseUrl: String) : AccountAuthStore {
     private val file = AtomicFile(File(context.noBackupFilesDir, "account-auth.v1"))
+    private val recovery = context.getSharedPreferences("account-auth-recovery", Context.MODE_PRIVATE)
     private val audience = "$project\n$plannerBaseUrl".toByteArray(Charsets.UTF_8)
 
     override fun read(): StoredAccountAuth? {
+        val state = readProtected()
+        if (recovery.getBoolean("erasing", false)) {
+            return StoredAccountAuth.Erasing((state as? StoredAccountAuth.Credential)?.accountId?.toString()
+                ?: (state as? StoredAccountAuth.Erasing)?.account, recovery.getBoolean("discardPending", false))
+        }
+        return if (state is StoredAccountAuth.Credential && recovery.getBoolean("unverified", false))
+            state.copy(verification = null) else state
+    }
+
+    private fun readProtected(): StoredAccountAuth? {
         val sealed = try {
             file.readFully()
         } catch (error: FileNotFoundException) {
@@ -56,19 +76,34 @@ internal class KeystoreAccountAuthStore(context: Context, project: String, plann
             cipher.updateAAD(audience)
             val plaintext = cipher.doFinal(sealed, ivSize, sealed.size - ivSize)
             Json.decodeFromString<StoredAccountAuth>(plaintext.toString(Charsets.UTF_8))
-        } catch (_: GeneralSecurityException) {
-            clear()
+        } catch (_: AEADBadTagException) {
             null
         } catch (_: SerializationException) {
-            clear()
             null
-        } catch (_: ProviderException) {
-            clear()
-            null
+        } catch (error: GeneralSecurityException) {
+            throw IOException("Could not read protected sign-in.", error)
+        } catch (error: ProviderException) {
+            throw IOException("Could not read protected sign-in.", error)
         }
     }
 
     override fun write(value: StoredAccountAuth) {
+        try {
+            writeProtected(value)
+        } catch (error: IOException) {
+            if (value !is StoredAccountAuth.Erasing || !recovery.edit().putBoolean("erasing", true)
+                    .putBoolean("discardPending", value.discardPending).commit()) throw error
+        }
+        if (value is StoredAccountAuth.Credential && value.verification != null && recovery.contains("unverified")) {
+            if (!recovery.edit().remove("unverified").commit()) throw IOException("Could not save account verification.")
+        }
+    }
+
+    override fun blockPreview() {
+        if (!recovery.edit().putBoolean("unverified", true).commit()) throw IOException("Could not block saved Day.")
+    }
+
+    private fun writeProtected(value: StoredAccountAuth) {
         val sealed = try {
             val key = keyStore().getKey(alias, null) as? SecretKey ?: createKey()
             val cipher = Cipher.getInstance(transformation)
@@ -104,6 +139,7 @@ internal class KeystoreAccountAuthStore(context: Context, project: String, plann
                 throw IOException("Could not clear account sign-in.")
             }
         }
+        if (recovery.all.isNotEmpty() && !recovery.edit().clear().commit()) throw IOException("Could not clear account recovery state.")
     }
 
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

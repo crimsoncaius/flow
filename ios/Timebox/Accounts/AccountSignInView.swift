@@ -175,6 +175,7 @@ struct AccountSignInView: View {
             secondary("Leave deletion scheduled") { session.signOut() }
         case .retry, .eraseFailed:
             primary("Retry") { Task { await session.retry() } }
+                .disabled(!session.retryReady)
             if session.canDiscardSavedSession {
                 secondary("Sign out", role: .destructive) { confirmDiscard = true }
             }

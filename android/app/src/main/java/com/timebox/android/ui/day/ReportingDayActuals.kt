@@ -23,7 +23,7 @@ import java.time.format.DateTimeFormatter
 
 /** Preserve elapsed shares and offsets when the wall-clock grid cannot show a clock change. */
 @Composable
-fun ReportingDayActuals(day: Day, onSelectBlock: (Int) -> Unit) {
+fun ReportingDayActuals(day: Day, onSelectBlock: ((Int) -> Unit)?) {
     val colors = TimeboxTheme.colors
     Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HelperText("Actual time · ${day.timezone}. This day includes a clock change; elapsed daily shares are shown below.")
@@ -39,7 +39,9 @@ fun ReportingDayActuals(day: Day, onSelectBlock: (Int) -> Unit) {
                 Modifier.fillMaxWidth()
                     .clip(TimeboxShapes.cell)
                     .background(colors.actualSurface)
-                    .clickable { day.blocks.find { it.actualBlockId == actual.id }?.let { onSelectBlock(it.id) } }
+                    .then(if (onSelectBlock == null) Modifier else Modifier.clickable {
+                        day.blocks.find { it.actualBlockId == actual.id }?.let { onSelectBlock(it.id) }
+                    })
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

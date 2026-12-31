@@ -19,7 +19,7 @@ ORIGIN = "http://127.0.0.1:18055"
 SNAPSHOT = "/sync/battle-plan/snapshot"
 COMMANDS = "/sync/battle-plan/commands"
 ACTIVE = "/tasks?state=active"
-MODES = ("healthy", "paused", "hold", "delay", "ack", "echo", "drop")
+MODES = ("healthy", "paused", "hold", "delay", "ack", "echo", "drop", "hold-session", "offline-session", "delay-session")
 
 
 def connect(origin, profile):
@@ -37,6 +37,8 @@ def summarize(path):
     samples = defaultdict(list)
     for metric, series in re.findall(r"(\w+) us=([0-9,]+)", text):
         samples[metric].extend(int(value) / 1000 for value in series.split(","))
+    for value in re.findall(r"\breadableUs=(\d+)", text):
+        samples["day-readable"].append(int(value) / 1000)
     print(
         path,
         "completed:",
@@ -194,6 +196,17 @@ def proxy(control):
     async def forward(request: Request, route: str):
         path = request.url.path
         mode = control.read_text().strip() if control.exists() else "healthy"
+        if path == "/auth/session" and mode in ("hold-session", "offline-session", "delay-session"):
+            await request.body()
+            print(json.dumps({"at": time.time(), "path": path, "mode": mode, "blocked": True}), flush=True)
+            if mode == "offline-session":
+                return Response(status_code=503)
+            if mode == "delay-session":
+                await asyncio.sleep(float(os.environ.get("TIMEBOX_SESSION_DELAY_SECONDS", "6")))
+            while mode == "hold-session" and control.exists() and control.read_text().strip() == mode:
+                if await request.is_disconnected():
+                    return Response(status_code=504)
+                await asyncio.sleep(0.1)
         covered = path in (
             COMMANDS,
             SNAPSHOT,
@@ -232,7 +245,7 @@ def proxy(control):
         event = {
             "mode": mode,
             "at": time.time(),
-            "path": path if covered else "other",
+            "path": path if covered or path in ("/auth/session", "/auth/v1/token") else "other",
             "method": request.method,
             "status": result.status_code,
             "size": len(result.content),
