@@ -79,7 +79,7 @@ Run these commands from the repository root. Choose an isolated iPhone simulator
 
 ```sh
 # Swift package on macOS 15 or newer, no server required
-swift test --package-path ios/TimeboxCore
+python3 scripts/mobile_queue.py run swift test --package-path ios/TimeboxCore
 
 # All three builds, control identities, package, Dev tests and Review launches
 SIMULATOR_ID="<simulator UUID>" ios/verify.sh
@@ -99,7 +99,7 @@ TIMEBOX_BATTLE_PLAN_POSTGRES=1 backend/.venv/bin/python -m pytest -q ios/Testing
 
 The [full account runner](Testing/README.md#full-account-and-simulator-check) checks each synthetic account directly. It covers the native UI, planner replay, Calendar, Assistant, Quick Tracking, external writes and authenticated WebSocket turns. Google, transcription and model outputs are scripted. The [macOS workflow](../.github/workflows/ios.yml) runs the server-independent checks. Reports default to `artifacts/ios/DerivedData/Logs/Test`. Set `RESULT_DIR` to separate outputs. The [Day checks](Testing/Day.md), [performance samples](Testing/Performance.md), [fault sequence](../docs/ios/verification.md#first-journey) and [signed-device checks](Testing/Accounts.md) cover additional scenarios.
 
-For an interactive T3 review use `device_list`, `device_open`, then the bound agent-device command to install the Dev app from `Dev-iphonesimulator/Timebox.app` and open `com.timebox.ios.dev` with `--relaunch`. Inspect the snapshot and use `device_screenshot` for visual review. Build Android Dev with `-PdevApiPort=18056` to compare the same fixture.
+For an interactive T3 review use `device_list`, [reserve a new simulator](../docs/agents/android-emulators.md#mac-mobile-builds-and-ios-simulators) before boot, use `device_open`, then the bound agent-device command to install the Dev app from `Dev-iphonesimulator/Timebox.app` and open `com.timebox.ios.dev` with `--relaunch`. Inspect the snapshot and use `device_screenshot` for visual review. Build Android Dev with `-PdevApiPort=18056` to compare the same fixture.
 
 ### App Activity
 

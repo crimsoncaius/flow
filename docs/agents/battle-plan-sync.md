@@ -13,7 +13,7 @@ For the automated iPhone check, seed Alice as in step 1 and select `delay-sessio
 
 ```sh
 TEST_RUNNER_TIMEBOX_ACCOUNT_PORT="$PORT" TEST_RUNNER_TIMEBOX_SAVED_DAY_FIXTURE=1 \
-  xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxDev \
+  python3 scripts/mobile_queue.py sim "$SIMULATOR_ID" xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxDev \
   -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
   test -only-testing:TimeboxUITests/AccountUITests/testSavedDayBeforeSessionVerification
 ```
@@ -763,7 +763,7 @@ For a manual check, use `client rename --task 1 --title 'Remote change'` while l
 
 ## Automated checks
 
-With an [isolated iPhone fixture](../../ios/Testing/README.md), run `TIMEBOX_TRACKING_FIXTURE=1 TIMEBOX_TRACKING_FIXTURE_PORT=18266 swift test --package-path ios/TimeboxCore --filter offlineFollowUps`. Match the port to the fixture. This checks queued moves and edits after a create, then verifies that an unrelated conflict leaves them intact.
+With an [isolated iPhone fixture](../../ios/Testing/README.md), run `TIMEBOX_TRACKING_FIXTURE=1 TIMEBOX_TRACKING_FIXTURE_PORT=18266 python3 scripts/mobile_queue.py run swift test --package-path ios/TimeboxCore --filter offlineFollowUps`. Match the port to the fixture. This checks queued moves and edits after a create, then verifies that an unrelated conflict leaves them intact.
 
 ```sh
 (cd android && ./gradlew -PbattlePlanSync=true :app:testDevUnitTest :app:testDebugUnitTest)

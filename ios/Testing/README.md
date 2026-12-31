@@ -67,7 +67,7 @@ backend/.venv/bin/python ios/Testing/fixture.py serve --port 18266
 When the proxy prints its address, run the tests from the repository root in another terminal.
 
 ```sh
-TIMEBOX_TRACKING_FIXTURE=1 swift test --package-path ios/TimeboxCore
+TIMEBOX_TRACKING_FIXTURE=1 python3 scripts/mobile_queue.py run swift test --package-path ios/TimeboxCore
 ```
 
 The [planner test](../TimeboxCore/Tests/TimeboxCoreTests/PlannerFixtureTests.swift) uses New User to replay a create after a lost response, rename a Task with an existing reminder, complete it during tracking and verify the reminder after Undo. The [tracking test](../TimeboxCore/Tests/TimeboxCoreTests/TrackingFixtureTests.swift) changes Alice’s timeline and checks corrections, Plan Now, Record Actual as planned and Undo. A second client corrects a switch after its reply is lost. Replay and stale Undo must preserve the correction. The [insights test](../TimeboxCore/Tests/TimeboxCoreTests/InsightsFixtureTests.swift) changes Bob’s Reporting Time Zone and checks time goals, reports and Change History. Press **Ctrl+C** in the server terminal after the run. Without the environment flag the three server tests are skipped.
@@ -107,7 +107,7 @@ The full runner manages this server. For a focused run with a dedicated simulato
 ```sh
 backend/.venv/bin/python ios/Testing/assistant_fixture.py
 
-TEST_RUNNER_TIMEBOX_ASSISTANT_FIXTURE=1 xcodebuild -project ios/Timebox.xcodeproj \
+TEST_RUNNER_TIMEBOX_ASSISTANT_FIXTURE=1 python3 scripts/mobile_queue.py sim "$SIMULATOR_ID" xcodebuild -project ios/Timebox.xcodeproj \
   -scheme TimeboxDev -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
   -parallel-testing-enabled NO -only-testing:TimeboxTests/AssistantFixtureTests \
   -only-testing:TimeboxTests/ExternalAssistantFixtureTests \

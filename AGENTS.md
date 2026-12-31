@@ -30,6 +30,8 @@ For mixed questions, explore layouts in Paper first and test only the shortliste
 
 ## Verification
 
+On macOS, follow the [mobile queue](docs/agents/android-emulators.md#mac-mobile-builds-and-ios-simulators). Use the Gradle wrapper and iOS verification scripts directly. Queue standalone Xcode and Swift commands through `scripts/mobile_queue.py`. Before a new iOS `device_open`, run `python3 scripts/mobile_queue.py reserve UUID` and wait for the grant. Reuse this thread’s running simulator when suitable.
+
 Choose checks for the changed behavior and affected clients. Run commands from the named directory. See [test setup](README.md#tests) for prerequisites.
 
 | Area | Where to start |

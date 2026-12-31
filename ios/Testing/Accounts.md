@@ -71,7 +71,7 @@ Allow the phone to reach `https://auth.openai.com` and `https://api.openai.com/v
 Run the focused Xcode suites from `ios/` with an assigned iPhone simulator UUID in `SIMULATOR_ID`.
 
 ```sh
-xcodebuild -project Timebox.xcodeproj -scheme TimeboxDev \
+python3 ../scripts/mobile_queue.py sim "$SIMULATOR_ID" xcodebuild -project Timebox.xcodeproj -scheme TimeboxDev \
   -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
   -parallel-testing-enabled NO \
   -only-testing:TimeboxTests/AccountSessionTests \

@@ -249,4 +249,8 @@ eval "set -- $(
         tr '\n' ' '
     )" '"$@"'
 
+# Include standalone and emulator-backed builds in Mac admission.
+if "$darwin"; then
+    exec python3 "$APP_HOME/../scripts/mobile_queue.py" gradle "$JAVACMD" "$@"
+fi
 exec "$JAVACMD" "$@"

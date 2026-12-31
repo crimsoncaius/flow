@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${SIMULATOR_ID:?Choose an isolated iPhone simulator without a Review account.}"
+if [[ "${TIMEBOX_BUILD_PID:-}" != "$$" ]]; then
+    exec python3 ../scripts/mobile_queue.py sim "$SIMULATOR_ID" "$PWD/Testing/verify_staging.sh"
+fi
 results="${RESULT_DIR:-$PWD/../artifacts/ios}"
 mkdir -p "$results"
 results="$(cd "$results" && pwd)"

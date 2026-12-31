@@ -110,7 +110,7 @@ In a long workout, scroll to a lower exercise and check and uncheck a set. The e
 The [Android swipe test](../android/app/src/androidTest/java/com/timebox/android/ui/workouts/WorkoutDetailTest.kt) creates its own rows. For the [iPhone swipe test](../ios/TimeboxUITests/WorkoutUITests.swift), start a [separate Dev fixture](../ios/Testing/README.md) and use New User. Enable Workouts and start **Swipe test**. Add only Barbell bench press and confirm 70 kg × 10, 72.5 kg × 8 and 75 kg × 6 in that order. Leave it active. Run the following with the fixture port and an isolated simulator. The test deletes the middle set.
 
 ```sh
-TEST_RUNNER_TIMEBOX_WORKOUT_FIXTURE_PORT="$FIXTURE_PORT" xcodebuild -project ios/Timebox.xcodeproj \
+TEST_RUNNER_TIMEBOX_WORKOUT_FIXTURE_PORT="$FIXTURE_PORT" python3 scripts/mobile_queue.py sim "$SIMULATOR_ID" xcodebuild -project ios/Timebox.xcodeproj \
   -scheme TimeboxDev -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
   -parallel-testing-enabled NO -only-testing:TimeboxUITests/WorkoutUITests test
 ```

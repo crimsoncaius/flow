@@ -7,7 +7,7 @@ Run these commands from the repository root on a Mac with Xcode 16 or later.
 The Day tests in TimeboxCore run without a simulator, backend or model provider.
 
 ~~~sh
-swift test --package-path ios/TimeboxCore --filter '(DayPlanning|DayViewport)'
+python3 scripts/mobile_queue.py run swift test --package-path ios/TimeboxCore --filter '(DayPlanning|DayViewport)'
 ~~~
 
 They cover the reporting clock and Monday boundary, skipped and repeated hours, the instant under a pinch, day swipes, short and overnight cards, per-session list and scroll restoration, staged placements, stale edits, exact intervals, Task Type defaults, Assistant answers and the next available slot.
@@ -23,7 +23,7 @@ backend/.venv/bin/python ios/Testing/fixture.py serve --port 18268
 After the server reports it is ready, run the following command in a second terminal.
 
 ~~~sh
-TIMEBOX_DAY_FIXTURE=1 swift test --package-path ios/TimeboxCore --filter DayFixtureTests
+TIMEBOX_DAY_FIXTURE=1 python3 scripts/mobile_queue.py run swift test --package-path ios/TimeboxCore --filter DayFixtureTests
 ~~~
 
 The [Day test](../TimeboxCore/Tests/TimeboxCoreTests/DayFixtureTests.swift) commits a one-minute placement and a second date together. A fresh reader verifies both dates, saves a Supporting Note and attempts a stale deletion. The test moves the saved interval across midnight and signs in again to verify its projections. A conflicting second placement must leave the first date untouched. The final checks cover deletion on both dates and an explicit Task Type override.
