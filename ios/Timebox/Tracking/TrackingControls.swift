@@ -117,6 +117,7 @@ enum TrackingLabel {
 
 struct TrackingBar: View {
     let store: TrackingStore
+    var syncInHeader = false
     @Environment(\.workoutStore) private var workouts
     @Environment(\.openWorkout) private var openWorkout
 
@@ -152,7 +153,7 @@ struct TrackingBar: View {
             .overlay(alignment: .leading) { Color.actual.frame(width: 4) }
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .disabled(!store.ready)
-            TrackingStatus(store: store)
+            TrackingStatus(store: store, syncInHeader: syncInHeader)
         }
         .font(.timeboxBody(13.5)).tint(Color.actual)
         .padding(.horizontal, 20).padding(.vertical, 8)
@@ -376,6 +377,7 @@ struct TrackingSuggestion: View {
 
 struct TrackingStatus: View {
     let store: TrackingStore
+    var syncInHeader = false
     @Environment(\.scenePhase) private var phase
 
     private var showingStatus: Bool { phase == .active && store.panel == nil }
@@ -385,13 +387,13 @@ struct TrackingStatus: View {
             if store.needsReview {
                 Button("Review rejected activity changes") { store.showReview() }
             }
-            if let issue = store.issue {
+            if let issue = store.issue, !syncInHeader {
                 HStack {
                     Text(issue).foregroundStyle(Color.muted)
                     Spacer()
                     Button("Retry") { Task { await store.refresh() } }.disabled(store.syncing)
                 }
-            } else if !store.ready || store.hasPendingChanges {
+            } else if (store.hasPendingChanges && store.issue == nil) || (!syncInHeader && !store.ready) {
                 Label(store.hasPendingChanges ? "Saved on iPhone" : "Syncing activity",
                       systemImage: "arrow.triangle.2.circlepath").foregroundStyle(Color.muted)
             }

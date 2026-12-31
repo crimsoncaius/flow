@@ -5,6 +5,14 @@ import TimeboxCore
 
 @MainActor
 struct DayPlanningStoreTests {
+    @Test func dayHeaderOnlyShowsLoadedRefreshOrActionableRetry() {
+        #expect(DaySyncMark.resolve(loaded: false, refreshing: true, issue: nil, retrying: false) == nil)
+        #expect(DaySyncMark.resolve(loaded: true, refreshing: false, issue: nil, retrying: false) == nil)
+        #expect(DaySyncMark.resolve(loaded: true, refreshing: true, issue: nil, retrying: false) == .refreshing)
+        #expect(DaySyncMark.resolve(loaded: true, refreshing: true, issue: "Offline", retrying: false) == .retry("Offline"))
+        #expect(DaySyncMark.resolve(loaded: true, refreshing: false, issue: "Offline", retrying: true) == .refreshing)
+    }
+
     private var snapshot: JSON {
         let overnight: JSON = [
             "id": 5, "lane": "planned", "name": "Trip",

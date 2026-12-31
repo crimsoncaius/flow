@@ -38,3 +38,13 @@ fun statusMarkKind(flags: StatusFlags) = when {
 }
 
 fun statusShowsRetry(flags: StatusFlags) = !statusConnecting(flags) && (flags.error != null || flags.pending)
+
+internal enum class DaySyncMark { Refreshing, Retry }
+
+internal fun daySyncMark(loaded: Boolean, loading: Boolean, tracking: StatusFlags?): DaySyncMark? = when {
+    !loaded -> null
+    tracking != null && statusShowsRetry(tracking) && !tracking.busy -> DaySyncMark.Retry
+    tracking != null && statusMarkKind(tracking) == "chip" -> null
+    loading || tracking?.let(::statusConnecting) == true -> DaySyncMark.Refreshing
+    else -> null
+}

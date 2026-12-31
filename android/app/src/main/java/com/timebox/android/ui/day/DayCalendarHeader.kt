@@ -85,6 +85,7 @@ internal fun DayCalendarHeader(
     isPlanningMode: Boolean,
     planningActionEnabled: Boolean = true,
     showCalendar: Boolean = true,
+    syncAction: @Composable () -> Unit = {},
     viewAction: @Composable () -> Unit = {},
     hiddenTrackingAction: @Composable () -> Unit = {},
     onSetPlanningMode: (Boolean) -> Unit,
@@ -126,6 +127,12 @@ internal fun DayCalendarHeader(
                     modifier = Modifier.padding(end = 12.dp),
                 )
             }
+            // FlowRow probes intrinsic sizes before assigning weight. Reserve a stable
+            // touch target even when the status is empty, then use the remaining width.
+            if (!readOnly) Box(
+                Modifier.weight(1f).size(48.dp).align(Alignment.CenterVertically),
+                contentAlignment = Alignment.CenterStart,
+            ) { syncAction() }
             if (!readOnly) Row(
                 modifier = Modifier.align(Alignment.CenterVertically),
                 verticalAlignment = Alignment.CenterVertically,

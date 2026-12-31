@@ -59,6 +59,7 @@ fun ActivityTracking(
     taskTypes: List<TaskType>, onChanged: () -> Unit,
     repository: ActivityRepository = plannerActivityRepository(),
     focus: Boolean = false, focusTask: @Composable (@Composable () -> Unit) -> Unit = { elapsed -> elapsed() }, planning: Boolean = false, onEnterFocus: () -> Unit = {},
+    retryInHeader: Boolean = false,
     controlsVisible: Boolean = true,
     onFocusNotes: ((ActualBlockDto) -> Unit)? = null,
     createTaskType: suspend (String) -> Result<TaskType> = rememberRepository()::createTaskType,
@@ -245,13 +246,13 @@ fun ActivityTracking(
                 )
             }
             if (focus && statusConnecting(statusFlags)) com.timebox.android.ui.components.ConnectionProgress()
-            ActivityTrackingStatusChip(
+            if (!retryInHeader) ActivityTrackingStatusChip(
                 flags = statusFlags,
                 retryDisabled = statusFlags.busy,
                 onRetry = { scope.launch(Dispatchers.IO) { if (state.pending) repository.retry() else repository.refresh() } },
                 modifier = Modifier.padding(top = if (focus) 12.dp else 4.dp, bottom = 4.dp),
             )
-            if (!state.refreshing) state.error?.let { Text(it, color = colors.onVariant, style = TimeboxTheme.type.bodySmall) }
+            if (!retryInHeader && !state.refreshing) state.error?.let { Text(it, color = colors.onVariant, style = TimeboxTheme.type.bodySmall) }
             if (question != null && !checkInOpen) TextButton(onClick = { checkInOpen = true }) { Text("Check-in waiting") }
             if (focus && current != null && plan != null && current.plannedBlockId != plan.id) {
                 val counts = current.matchesPlan(plan)
