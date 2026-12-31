@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assertTextEquals
+import com.timebox.android.data.ActualBlock
+import com.timebox.android.data.ActualBlockDayProjection
 import com.timebox.android.data.Day
 import com.timebox.android.data.Lane
 import com.timebox.android.data.LinkedTask
@@ -86,6 +88,9 @@ class BlockSheetTest {
     @Test
     fun linkedPlanUsesTaskTitleAndKeepsNoteEditable() {
         showTaskBackedNameEditor(Lane.Planned, plannedBlockId = null)
+
+        compose.onNodeWithText("Record Actual as planned").assertHasClickAction().assertIsEnabled()
+        compose.onNodeWithText("Record from this plan").assertDoesNotExist()
 
         compose.onNodeWithText("Save").assertIsNotEnabled()
         compose.onNodeWithText("Cancel").assertDoesNotExist()
@@ -167,7 +172,45 @@ class BlockSheetTest {
         compose.onNodeWithText("Bring sketches").assertExists()
     }
 
-    private fun showSavedBlock(date: LocalDate, block: TimeBlock) {
+    @Test fun exactRecordingOpensActualWithoutRepeatingTheRange() {
+        var opened = 0
+        showRecordedPlan(720, { opened = it })
+        compose.onNodeWithText("Recorded as planned").performClick()
+        assertEquals(9, opened)
+        compose.onNodeWithText("Actual 12:00", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Replace with plan times…").assertDoesNotExist()
+    }
+
+    @Test fun shorterRecordingOpensSeparatelyFromReplacement() {
+        var opened = 0
+        var requested = false
+        showRecordedPlan(735, { opened = it }, { requested = true })
+        compose.onNodeWithText("Actual 12:15 – 13:00 · 45m").performClick()
+        assertEquals(9, opened)
+        assertTrue(!requested)
+        compose.onNodeWithText("Replace with plan times…").performClick()
+        assertTrue(requested)
+    }
+
+    private fun showRecordedPlan(start: Int, open: (Int) -> Unit, record: () -> Unit = {}) {
+        val date = LocalDate.now(java.time.ZoneId.of("Asia/Singapore")).minusDays(1)
+        val midnight = date.atStartOfDay(java.time.ZoneId.of("Asia/Singapore")).toInstant()
+        val plan = TimeBlock(
+            id = 4, lane = Lane.Planned, taskTypeId = 3, taskTypeName = "Design",
+            taskId = null, task = null, note = null, plannedBlockId = null, actualBlockIds = listOf(9),
+            startMinute = 720, endMinute = 780, name = "Design review",
+        )
+        val actual = ActualBlock(
+            id = 9, taskTypeId = 3, taskTypeName = "Design", taskId = null, task = null, note = null,
+            plannedBlockId = plan.id, startAt = midnight.plusSeconds(start * 60L), endAt = midnight.plusSeconds(780 * 60L),
+        )
+        showSavedBlock(date, plan, listOf(ActualBlockDayProjection(actual, date, start, 780, 780 - start)), open, record)
+    }
+
+    private fun showSavedBlock(
+        date: LocalDate, block: TimeBlock, actuals: List<ActualBlockDayProjection> = emptyList(),
+        open: (Int) -> Unit = {}, record: () -> Unit = {},
+    ) {
         compose.setContent {
             var state by remember {
                 mutableStateOf(
@@ -178,6 +221,7 @@ class BlockSheetTest {
                                 day = Day(
                                     date = date,
                                     blocks = listOf(block),
+                                    actualBlocks = actuals,
                                     timezone = "Asia/Singapore",
                                     today = date,
                                     serverNowMinute = 9 * 60,
@@ -205,6 +249,8 @@ class BlockSheetTest {
                     onDelete = {},
                     onConfirmTaskCompletion = {},
                     onReopenTask = {},
+                    onOpenActual = open,
+                    onRecordPlanned = record,
                     onOpenLinkedTask = {},
                 )
             }
