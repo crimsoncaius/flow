@@ -761,8 +761,16 @@ class TimeboxRepository private constructor(
     suspend fun deleteActualBlock(actualBlockId: Int): Result<Unit> =
         call { api().deleteActualBlock(actualBlockId) }
 
-    suspend fun recordPlanned(id: Int, preview: com.timebox.android.data.remote.PlannedRecordingDto? = null) = call {
-        api().recordPlanned(id, com.timebox.android.data.remote.PlannedRecordingRequest(preview?.endAt, preview?.fingerprint))
+    suspend fun recordPlanned(
+        id: Int,
+        preview: com.timebox.android.data.remote.PlannedRecordingDto? = null,
+        adjustment: ClosedRange<Instant>? = null,
+    ) = call {
+        val body = com.timebox.android.data.remote.PlannedRecordingRequest(
+            until = preview?.endAt, fingerprint = preview?.fingerprint,
+            adjustedStart = adjustment?.start?.toString(), adjustedEnd = adjustment?.endInclusive?.toString(),
+        )
+        if (adjustment == null) api().recordPlanned(id, body) else api().recordAdjusted(id, body)
     }
 
     suspend fun undoRecordPlanned(id: Int, token: String): Result<Unit> = call {

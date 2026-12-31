@@ -225,3 +225,68 @@ def test_delete_recording_then_add_independent_actual(client, recording, start, 
         assert plan['id'] == plan_id and plan['actual_block_ids'] == []
         assert projection['actual_block']['id'] == replacement['id']
         assert projection['actual_block']['planned_block_id'] is None
+
+
+@pytest.mark.parametrize("minute", [15, 30])
+def test_adjusted_confirmation_and_undo(client, recording, minute):
+    now, record, undo, actual, url = recording
+    now[0] = now[0].replace(hour=11)
+    original = actual("09:30", "10:30", "Test 123")
+    plan = client.get("/days/2026-08-30").json()["planned_blocks"][0]
+    url = url.replace("record-actual-as-planned", "record-adjusted-actual")
+    preview = record()
+    body = dict(until=preview["end_at"], fingerprint=preview["fingerprint"],
+                adjusted_start=f"2026-08-30T10:{minute}:00Z", adjusted_end="2026-08-30T11:00:00Z")
+    result = client.post(url, json=body).json()
+    assert result["status"] == "recorded"
+    day = client.get("/days/2026-08-30").json()
+    assert all(day["planned_blocks"][0][key] == value for key, value in plan.items() if not key.startswith("actual_"))
+    old, new = [p["actual_block"] for p in day["actual_blocks"]]
+    assert old["end_at"].startswith(f"2026-08-30T10:{minute}:00")
+    if minute == 30:
+        assert old == original
+    assert new["planned_block_id"] == plan["id"]
+    assert new["start_at"] == old["end_at"]
+    assert new["end_at"].startswith("2026-08-30T11:00:00")
+    assert undo(result).status_code == 204
+    assert [p["actual_block"] for p in client.get("/days/2026-08-30").json()["actual_blocks"]] == [original]
+
+
+def test_adjusted_bounds_and_stale_preserved_row(client, recording):
+    _, record, _, actual, url = recording
+    old = actual("10:20", "10:30")
+    url = url.replace("record-actual-as-planned", "record-adjusted-actual")
+    preview = record()
+    body = dict(until=preview["end_at"], fingerprint=preview["fingerprint"],
+                adjusted_start=preview["start_at"], adjusted_end="2026-08-30T10:20:00Z")
+    for change in [dict(adjusted_end=None), dict(fingerprint=None), dict(adjusted_end=preview["start_at"]),
+                   dict(adjusted_start="2026-08-30T09:55:00Z"), dict(adjusted_end="2026-08-30T10:31:00Z")]:
+        assert client.post(url, json=body | change).status_code == 422
+    client.patch(f"/actual-blocks/{old['id']}", json={"note": "Changed"})
+    refreshed = client.post(url, json=body).json()
+    assert refreshed["status"] == "confirmation_required" and refreshed["stale"]
+    assert len(client.get("/days/2026-08-30").json()["actual_blocks"]) == 1
+    body["fingerprint"] = refreshed["fingerprint"]
+    saved = client.post(url, json=body).json()
+    assert saved["actual_block"]["end_at"].startswith("2026-08-30T10:20:00")
+
+
+def test_adjusted_middle_leaves_disjoint_rows_and_undo_scope_alone(client, recording):
+    now, record, undo, actual, url = recording
+    now[0] = now[0].replace(hour=11)
+    first = actual("09:45", "10:10")
+    middle = actual("10:20", "10:40")
+    last = actual("10:50", "11:10")
+    preview = record()
+    adjusted = url.replace("record-actual-as-planned", "record-adjusted-actual")
+    result = client.post(adjusted, json=dict(until=preview["end_at"], fingerprint=preview["fingerprint"],
+                         adjusted_start="2026-08-30T10:25:00Z", adjusted_end="2026-08-30T10:35:00Z")).json()
+    assert result["conflicts"] == [middle]
+    saved = [p["actual_block"] for p in client.get("/days/2026-08-30").json()["actual_blocks"]]
+    assert len(saved) == 5 and saved[0] == first and saved[-1] == last
+    assert saved[1]["end_at"].startswith("2026-08-30T10:25:00")
+    assert saved[3]["start_at"].startswith("2026-08-30T10:35:00")
+    changed = client.patch(f"/actual-blocks/{first['id']}", json={"note": "Keep this later edit"}).json()
+    assert undo(result).status_code == 204
+    restored = [p["actual_block"] for p in client.get("/days/2026-08-30").json()["actual_blocks"]]
+    assert restored == [changed, middle, last]

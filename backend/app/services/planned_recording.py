@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 
 from app.models.activity import ActivityOperation, ActivityState, PlannedRecordingUndo
 from app.models.time_block import BlockLane, TimeBlock
-from app.schemas.time_block import ActualBlockRead
+from app.schemas.time_block import ActualBlockRead, AdjustedRecordingRequest
 from app.services import activity_reconciliation as rec
 from app.services import actual_block_service as actuals
 from app.services import planned_intervals
@@ -94,6 +94,17 @@ def record(db, planned_id, settings, now, body):
     result = dict(start_at=rec.stamp(start), end_at=rec.stamp(end), fingerprint=fingerprint,
                   conflicts=[facts(r) for r in conflicts], actual_block=None, undo_token=None,
                   replacement=copied, stale=body.fingerprint is not None and body.fingerprint != fingerprint)
+    # Recheck the entire frozen preview, including rows a trim would avoid.
+    # Only narrow the journal and Undo scope once that snapshot still matches.
+    if isinstance(body, AdjustedRecordingRequest) and not result["stale"]:
+        left, right = rec.instant(body.adjusted_start), rec.instant(body.adjusted_end)
+        if not start <= left < right <= end:
+            raise ValueError("Adjusted time must stay inside the preview")
+        start, end = left, right
+        conflicts = [row for row in conflicts if rec.instant(row.start_at) < end
+                     and (row.end_at is None or rec.instant(row.end_at) > start)]
+        result.update(start_at=rec.stamp(start), end_at=rec.stamp(end),
+                      conflicts=[facts(r) for r in conflicts])
     if len(conflicts) == 1:
         row = conflicts[0]
         if row.planned_block_id == plan.id and rec.instant(row.start_at) == start and row.end_at and rec.instant(row.end_at) == end:

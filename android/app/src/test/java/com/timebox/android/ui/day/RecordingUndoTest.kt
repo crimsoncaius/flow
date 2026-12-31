@@ -2,6 +2,8 @@ package com.timebox.android.ui.day
 
 import com.timebox.android.data.TimeboxRepository
 import com.timebox.android.data.remote.PlannedRecordingDto
+import com.timebox.android.data.remote.PlannedRecordingRequest
+import java.time.Instant
 import com.timebox.android.data.remote.RecordingReplacement
 import com.timebox.android.data.remote.RecordingUndoRequest
 import com.timebox.android.data.remote.TimeboxApi
@@ -21,6 +23,21 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecordingUndoTest {
+    @Test fun `adjustment sends both selected edges separately from frozen preview`() = runTest {
+        val preview = PlannedRecordingDto("confirmation_required", "2026-12-31T04:00:00Z",
+            "2026-12-31T05:00:00Z", "original", replacement = RecordingReplacement())
+        val start = Instant.parse("2026-12-31T04:30:00Z")
+        val end = Instant.parse("2026-12-31T04:55:00Z")
+        val api = Proxy.newProxyInstance(TimeboxApi::class.java.classLoader, arrayOf(TimeboxApi::class.java)) { _, method, args ->
+            assertEquals("recordAdjusted", method.name)
+            assertEquals(42, args!![0])
+            assertEquals(PlannedRecordingRequest(preview.endAt, "original", start.toString(), end.toString()), args[1])
+            preview.copy(stale = true)
+        } as TimeboxApi
+        val repository = TimeboxRepository(api, ioDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
+        assertEquals(true, repository.recordPlanned(42, preview, start..end).getOrThrow().stale)
+    }
+
     @Test fun `tokenless result preserves Undo and a new recording captures its own target`() = runTest {
         val calls = mutableListOf<Int>()
         val undone = mutableListOf<Pair<Int, String>>()

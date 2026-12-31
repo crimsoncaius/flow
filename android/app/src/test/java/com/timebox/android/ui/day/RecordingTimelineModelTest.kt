@@ -53,4 +53,29 @@ class RecordingTimelineModelTest {
         assertEquals(Instant.parse(source.startAt), model.after.first().end)
         assertEquals(600L, java.time.Duration.between(model.after[1].start, model.after[1].end).toMillis())
     }
+
+    @Test fun `trim keeps before fixed and only changes overlapping minutes`() {
+        val source = preview(row(1, "09:30", "10:30"))
+        val full = recordingTimelineModel(source)
+        val bounds = full.start..full.end
+        val draft = resizeRecording(bounds, bounds, true, 14f)
+        val partial = recordingTimelineModel(source, draft = draft)
+        assertEquals(full.before, partial.before)
+        assertEquals(at("10:15"), partial.after.first().end.toString())
+        assertEquals(15L, replacedRecordingMinutes(source.copy(startAt = draft.start.toString())))
+        val clear = recordingTimelineModel(source, draft = partial.suggestion())
+        assertEquals(full.before, clear.after.filterNot { it.fresh })
+        assertEquals(at("10:30"), clear.start.toString())
+        assertNull(clear.suggestion())
+        assertEquals(at("10:05"), resizeRecording(bounds, bounds, false, -80f).endInclusive.toString())
+    }
+
+    @Test fun `only unambiguous edge conflicts get a shortcut`() {
+        fun suggest(vararg rows: ActualBlockDto) = recordingTimelineModel(preview(*rows)).suggestion()
+        assertEquals(at("10:45"), suggest(row(1, "10:45", "11:30"))?.endInclusive.toString())
+        assertNull(suggest(row(1, "10:15", "10:45")))
+        assertNull(suggest(row(1, "09:30", "11:30")))
+        assertNull(suggest(row(1, "10:15", null)))
+        assertNull(suggest(row(1, "09:30", "10:15"), row(2, "10:30", "11:00")))
+    }
 }

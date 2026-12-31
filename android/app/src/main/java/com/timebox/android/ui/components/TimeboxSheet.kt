@@ -120,6 +120,7 @@ fun TimeboxSheet(
     dismissAllowed: Boolean = true,
     confirmDiscard: Boolean = false,
     compactHeader: Boolean = false,
+    fillBody: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = TimeboxTheme.colors
@@ -164,7 +165,7 @@ fun TimeboxSheet(
         ) {
             SheetHeader(lane, kicker, title, subtitle, meta, live, compactHeader)
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                Modifier.weight(1f, fill = fillBody).verticalScroll(rememberScrollState())
                     .padding(horizontal = SheetGutter).padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 content = content,
