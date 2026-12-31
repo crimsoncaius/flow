@@ -4,6 +4,38 @@ import XCTest
 final class AccountUITests: XCTestCase {
     private var fixturePort: String { ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_PORT"] ?? "18290" }
 
+    @MainActor func testSavedDayBeforeSessionVerification() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_SAVED_DAY_FIXTURE"] == "1")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["TIMEBOX_DEV_PORT"] = fixturePort
+        app.launchEnvironment["TIMEBOX_TEST_RUN"] = UUID().uuidString
+        app.launchArguments = ["-account-ui-tests"]
+        app.launch()
+        let alice = app.buttons["signin.alice"]
+        XCTAssertTrue(alice.waitForExistence(timeout: 8))
+        alice.tap()
+        let plan = app.buttons["day.pickDate"]
+        let planned = NSPredicate(format: "identifier BEGINSWITH %@", "day.plan.")
+        let plans = app.buttons.matching(planned)
+        XCTAssertTrue(plans.firstMatch.waitForExistence(timeout: 18))
+        let visible = try XCTUnwrap(plans.allElementsBoundByIndex.first(where: { $0.isHittable }))
+        let block = NSPredicate(format: "label == %@", visible.label)
+        let date = try XCTUnwrap(plan.value as? String)
+        app.terminate()
+        app.launch()
+        let saved = app.staticTexts["account.savedDay"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertFalse(plan.exists)
+        XCTAssertFalse(app.buttons["shortcut.more"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(block).firstMatch.waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons.matching(block).firstMatch.exists)
+        XCTAssertTrue(plan.waitForExistence(timeout: 12))
+        XCTAssertEqual(plan.value as? String, date)
+        XCTAssertFalse(saved.exists)
+        XCTAssertTrue(app.buttons.matching(block).firstMatch.exists)
+    }
+
     @MainActor func testStandaloneHabitSavesChecksAndUndoes() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["TIMEBOX_ACCOUNT_FIXTURE"] == "1")
         continueAfterFailure = false

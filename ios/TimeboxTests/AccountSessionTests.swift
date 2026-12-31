@@ -7,7 +7,7 @@ import TimeboxCore
 @MainActor
 private final class TestCredentialStore: AccountCredentialStore {
     var saved: StoredAccount?
-    var erasureMarker: AccountErasureMarker?
+    var erasureMarker: AccountStorageMarker?
     var writes = 0
     var locked = false
     var lockAfterRead = false
@@ -39,6 +39,8 @@ private let hostedInfo = [
 /// response in the token. This keeps concurrently running tests independent.
 private final class AccountFixture: URLProtocol, @unchecked Sendable {
     static let recovered = Mutex(false)
+    static let denied = Mutex(Set<String>())
+    static let refreshAttempts = Mutex(0)
     static let admissionAttempts = Mutex(0)
     static let held = AsyncStream<Void>.makeStream()
     static let stopped = AsyncStream<Void>.makeStream()
@@ -64,6 +66,7 @@ private final class AccountFixture: URLProtocol, @unchecked Sendable {
         let url = request.url!
         let bearer = request.value(forHTTPHeaderField: "Authorization")
         let key = request.value(forHTTPHeaderField: "apikey")
+        let fixtureRun = request.value(forHTTPHeaderField: "X-Timebox-Test-Run") ?? ""
         func send(_ status: Int, _ body: String = "{}") {
             let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -91,8 +94,17 @@ private final class AccountFixture: URLProtocol, @unchecked Sendable {
                 case "alice-rotate": token("renewed", "second")
                 case "new-rotate": token("new-renewed", "next")
                 case "wrong-owner": token("bob", "another")
+                case "interrupted":
+                    let count = Self.refreshAttempts.withLock { $0 += 1; return $0 }
+                    if count == 1 {
+                        client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+                        return
+                    }
+                    if count == 2 { return send(503) }
+                    token("alice", "alice-rotate")
                 case "offline": token("unavailable", "alice-rotate")
                 case "denied": token("denied", "another")
+                case "ambiguous": token("ambiguous", "still-stored")
                 case "deletion": token("deletion", "after-deletion")
                 case "invalid": send(400, #"{"error_code":"refresh_token_not_found"}"#)
                 default: send(500)
@@ -118,7 +130,10 @@ private final class AccountFixture: URLProtocol, @unchecked Sendable {
                 let count = Self.admissionAttempts.withLock { $0 += 1; return $0 }
                 if count == 1 { return send(503) }
             }
-            if bearer == "Bearer denied" { return send(403) }
+            if bearer == "Bearer denied" || Self.denied.withLock({ $0.remove(fixtureRun) != nil }) {
+                return send(403, #"{"detail":"Access denied"}"#)
+            }
+            if bearer == "Bearer ambiguous" { return send(401) }
             if bearer == "Bearer deletion", !Self.recovered.withLock({ $0 }) {
                 return send(403, #"{"detail":"Account pending deletion"}"#)
             }
@@ -127,7 +142,10 @@ private final class AccountFixture: URLProtocol, @unchecked Sendable {
         case "/expired": send(bearer == "Bearer renewed" ? 200 : 401)
         case "/rejected": send(401)
         case "/hold": Self.held.continuation.yield()
-        case "/forbidden": send(403)
+        case "/forbidden":
+            _ = Self.denied.withLock { $0.insert(fixtureRun) }
+            send(403, #"{"detail":"Access denied"}"#)
+        case "/scoped": send(403, #"{"detail":"Account data cannot be exported"}"#)
         case "/account/recover" where request.httpMethod == "POST" && bearer == "Bearer deletion":
             Self.recovered.withLock { $0 = true }
             send(200)
@@ -165,6 +183,7 @@ struct AccountSessionTests {
     private func session(_ store: TestCredentialStore, hosted: Bool = false) -> AccountSession {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [AccountFixture.self]
+        config.httpAdditionalHeaders = ["X-Timebox-Test-Run": UUID().uuidString]
         let deployment = hosted ? AccountDeployment(hosted: hostedInfo) : AccountDeployment(port: 18056)
         return AccountSession(deployment: deployment, storage: store, configuration: config)
     }
@@ -192,24 +211,26 @@ struct AccountSessionTests {
         #expect(erased == [aliceID, bobID, newID])
     }
 
+    @Test func launchStopsAfterTwoFailedRefreshRequestsAndAllowsManualRetry() async {
+        AccountFixture.refreshAttempts.withLock { $0 = 0 }
+        let store = TestCredentialStore(.credential(refresh: "interrupted", id: aliceID))
+        let app = session(store, hosted: true)
+        await app.restore()
+        #expect(app.phase == .retry && app.active == nil)
+        #expect(AccountFixture.refreshAttempts.withLock { $0 } == 2)
+        await app.retry()
+        #expect(app.active?.id == aliceID)
+    }
+
     @Test func admissionRetryUsesTheFreshGrantAfterRotationAnd503() async throws {
         AccountFixture.admissionAttempts.withLock { $0 = 0 }
         let store = TestCredentialStore(.credential(refresh: "offline", id: aliceID))
         let app = session(store, hosted: true)
         await app.restore()
-        #expect(app.phase == .retry)
-        #expect(app.active == nil)
-        guard case .credential(let refresh, let id) = store.saved else {
-            Issue.record("Transient failure discarded rotated credentials")
-            return
-        }
-        #expect(refresh == "alice-rotate")
-        #expect(id == aliceID)
-        await app.retry()
         #expect(app.active?.id == aliceID)
         #expect(AccountFixture.admissionAttempts.withLock { $0 } == 2)
-        guard case .credential(let saved, _) = store.saved else { Issue.record("Missing credential"); return }
-        #expect(saved == refresh)
+        guard case .credential(let saved, _, _) = store.saved else { Issue.record("Missing credential"); return }
+        #expect(saved == "alice-rotate")
     }
 
     @Test func retryAfterRejectedBearerAndFailedRefreshCannotReuseTheBearer() async throws {
@@ -219,9 +240,10 @@ struct AccountSessionTests {
         let account = try #require(app.active)
         // The fixture rejects this bearer and its next token rotation returns 500.
         await #expect(throws: (any Error).self) { try await account.data(.init(.get, "rejected")) }
-        try #require(app.phase == .retry && app.active == nil)
+        try #require(app.phase == .retry && app.active === account)
+        await #expect(throws: URLError.self) { try await account.data(.init(.get, "account")) }
         await app.retry()
-        #expect(app.phase == .retry && app.active == nil)
+        #expect(app.phase == .retry && app.active === account)
         #expect(store.saved != nil)
     }
 
@@ -262,6 +284,30 @@ struct AccountSessionTests {
         #expect(erased == [aliceID])
     }
 
+    @Test func ambiguousAdmissionPreservesTheRotatedCredentialWithoutErasingPlanner() async {
+        let verification = SavedDayVerification(date: .now, uptime: SavedDayVerification.uptime,
+                                                 zone: TimeZone(identifier: "Asia/Singapore")!)
+        let store = TestCredentialStore(.credential(refresh: "ambiguous", id: aliceID, verified: verification))
+        let app = session(store)
+        var erased = [UUID]()
+        app.onErase = { _, id in erased.append(id) }
+        await app.restore()
+        #expect(app.phase == .retry && app.active == nil && app.savedDay == nil)
+        #expect(erased.isEmpty)
+        guard case .credential(let refresh, let id, let savedVerification) = store.saved else {
+            Issue.record("Expected the rotated credential")
+            return
+        }
+        #expect(refresh == "still-stored" && id == aliceID && savedVerification == nil)
+    }
+
+    @Test func scopedForbiddenResponseLeavesTheAccountOpen() async throws {
+        let app = await syntheticAccountSession()
+        let account = try #require(app.active)
+        await #expect(throws: HTTPFailure.self) { try await account.data(.init(.get, "scoped")) }
+        #expect(app.active === account && app.phase == .active)
+    }
+
     @Test func concurrentReadFailuresShareOneRenewalThenRevocationPurges() async throws {
         let store = TestCredentialStore()
         let app = session(store)
@@ -274,7 +320,7 @@ struct AccountSessionTests {
         async let one = account.data(.init(.get, "expired"))
         async let two = account.data(.init(.get, "expired"))
         _ = try await (one, two)
-        #expect(store.writes == before + 1)
+        #expect(store.writes == before + 2)
         #expect(app.active === account)
         await #expect(throws: HTTPFailure.self) { try await account.data(.init(.get, "forbidden")) }
         #expect(app.active == nil)
@@ -354,7 +400,7 @@ struct AccountSessionTests {
         store.locked = false
         await app.retry()
         #expect(app.active?.id == aliceID)
-        guard case .credential(let refresh, let owner) = store.saved else { Issue.record("Lost credential"); return }
+        guard case .credential(let refresh, let owner, _) = store.saved else { Issue.record("Lost credential"); return }
         #expect(owner == aliceID)
         #expect(refresh == "second")
         #expect(erased.isEmpty)
@@ -383,7 +429,7 @@ struct AccountSessionTests {
     func interruptedErasureNeverRestoresAStillValidTokenAfterUnlock(forced: Bool) async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let marker = AccountErasureMarker(url: directory.appending(path: "pending"))
+        let marker = AccountStorageMarker(url: directory.appending(path: "pending"))
         let store = TestCredentialStore()
         store.erasureMarker = marker
         let app = session(store)
@@ -396,7 +442,7 @@ struct AccountSessionTests {
         } else { app.signOut() }
         #expect(app.phase == .eraseFailed)
         #expect(try Data(contentsOf: marker.url) == Data([1]))
-        guard case .credential(let token, let owner) = store.saved else {
+        guard case .credential(let token, let owner, _) = store.saved else {
             Issue.record("Expected the locked store to retain the original credential")
             return
         }
@@ -716,6 +762,7 @@ struct AccountSessionTests {
 func syntheticAccountSession(protocolClass: URLProtocol.Type = AccountFixture.self) async -> AccountSession {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [protocolClass]
+    config.httpAdditionalHeaders = ["X-Timebox-Test-Run": UUID().uuidString]
     let session = AccountSession(deployment: .init(port: 18056), storage: TestCredentialStore(), configuration: config)
     await session.restore()
     await session.signIn(.alice)
@@ -767,10 +814,11 @@ class AuthenticatedAccountFixture: URLProtocol, @unchecked Sendable {
               request.value(forHTTPHeaderField: "X-Timebox-Protocol") == "activity-online-v1" else {
             return respond(["detail": "Sign in required"], 401)
         }
-        if url.path == "/auth/session" {
-            return respond(["account_id": .string(UUID().uuidString), "timezone": "Asia/Singapore"])
-        }
+        if url.path == "/auth/session" { return respondToAdmission() }
         receive(url, body: input)
+    }
+    func respondToAdmission() {
+        respond(["account_id": .string(UUID().uuidString), "timezone": "Asia/Singapore"])
     }
     func receive(_ url: URL, body: JSON) { respond(["detail": "Missing stub"], 404) }
     override func stopLoading() {}

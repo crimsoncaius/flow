@@ -62,6 +62,30 @@ class AccountStorageTest {
         { key },
     )
 
+    @Test fun signOutClearsOnlyPlannerAndExplicitlyDiscardedWork() {
+        storage().use {
+            it.battlePlan.save("snapshot")
+            it.workouts.save("pending workout")
+            it.composerDraft.save("draft")
+            it.activity.save("recording")
+            it.localCommands.save("command")
+            it.clearPlannerForSignOut(discardPending = false)
+        }
+        storage().use {
+            assertNull(it.battlePlan.load())
+            assertEquals("recording", it.activity.load())
+            assertEquals("command", it.localCommands.load())
+            it.clearPlannerForSignOut(discardPending = true)
+        }
+        storage().use {
+            assertNull(it.activity.load())
+            assertNull(it.localCommands.load())
+            assertEquals("draft", it.composerDraft.load())
+            assertEquals("pending workout", it.workouts.load())
+        }
+        assertNull(storage(other).composerDraft.load())
+    }
+
     @Test fun localCommandsRetainIdentityAndRemoveAudio() = runTest {
         fun queue() = LocalCommands(storage().localCommands) { "Transcribed" }
         val id = UUID.randomUUID().toString()

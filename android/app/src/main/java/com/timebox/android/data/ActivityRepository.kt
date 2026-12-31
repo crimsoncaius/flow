@@ -73,6 +73,12 @@ class AndroidActivityStorage(context: Context) : ActivityStorage {
 )
 @Serializable private data class SwitchRestore(val start: String, val records: List<ActualBlockDto>, val provenance: Map<String, String>, val end: String? = null)
 
+internal fun ActivityStorage.hasSavedTrackingChanges(): Boolean {
+    val fields = load()?.let { ApiFactory.json.parseToJsonElement(it).jsonObject } ?: return false
+    return listOf("pending", "rejected", "retiredJournal").any { fields[it] != null && fields[it] != JsonNull } ||
+        listOf("outbox", "rejectedOutbox").any { (fields[it] as? JsonArray)?.isNotEmpty() == true }
+}
+
 // A bounded Quick Tracking Undo still names the synced running block. Never
 // detach a Stop from a live transition, running edit or open-ended Undo.
 private fun ActivityJournal.independentStop(latest: ActivitySnapshotDto?): ActivityCommandDto? {

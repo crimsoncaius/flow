@@ -43,7 +43,7 @@ class AccountProviderTest {
                 "session" -> {
                     assertEquals("""{"timezone":"Asia/Singapore"}""", body)
                     assertEquals(if (requests.size == 2) "Bearer initial" else "Bearer rotated", request.header("Authorization"))
-                    """{"account_id":"$account"}"""
+                    """{"account_id":"$account","timezone":"Asia/Singapore"}"""
                 }
                 "v1/logout?scope=local" -> {
                     assertEquals("Bearer rotated", request.header("Authorization"))

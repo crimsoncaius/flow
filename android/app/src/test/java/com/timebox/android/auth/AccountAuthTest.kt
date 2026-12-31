@@ -1,8 +1,11 @@
 package com.timebox.android.auth
 
+import com.timebox.android.data.Day
+import com.timebox.android.data.SavedDay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -27,6 +30,10 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.SocketException
 import java.security.MessageDigest
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -134,7 +141,135 @@ class AccountAuthTest {
         fixture.assertFinished()
     }
 
-    @Test fun `temporary admission responses preserve the rotated credential through retry and restart`() = runTest {
+    @Test fun `launch retries admission once without showing retry or rotating again`() = runTest {
+        val fixture = Fixture(this)
+        fixture.remember()
+        fixture.token("refresh_token", "refresh_token", "refresh-old", "rotated")
+        fixture.admit("rotated", 503)
+        fixture.admit("rotated")
+        val auth = fixture.auth()
+        auth.restore()
+        runCurrent()
+        assertTrue(auth.state.value is AccountAuthState.Checking)
+        advanceUntilIdle()
+        assertEquals(account, auth.lease().accountId)
+        fixture.assertFinished()
+    }
+
+    @Test fun `saved Day opens before retry and temporary admission failures do not extend access`() = runTest {
+        val fixture = Fixture(this)
+        val zone = ZoneId.of("Asia/Singapore")
+        val prior = AccountVerification(zone, AccountClock(1_000, 1_000, 1))
+        fixture.remember(prior)
+        fixture.token("refresh_token", "refresh_token", "refresh-old", "rotated")
+        fixture.admit("rotated", 503)
+        fixture.admit("rotated", 503)
+        val auth = fixture.auth(read = { owner, date, savedZone, instant ->
+            assertEquals(account, owner)
+            assertEquals(zone, savedZone)
+            assertEquals(instant.atZone(zone).toLocalDate(), date)
+            SavedDay(Day(date, emptyList(), timezone = zone.id, today = date, serverNowMinute = null,
+                elapsedRealtime = { 0L }), false)
+        })
+        auth.restore()
+        runCurrent()
+        assertTrue(auth.state.value is AccountAuthState.Checking)
+        assertTrue(auth.savedDay.value != null)
+        advanceUntilIdle()
+        assertTrue(auth.state.value is AccountAuthState.Retry)
+        assertEquals(prior, fixture.saved().verification)
+        assertEquals("refresh-rotated", fixture.saved().refreshToken)
+        // Compose can miss Checking entirely when the next 503 arrives before the next frame.
+        val firstFailure = auth.state.value
+        fixture.admit("rotated", 503)
+        auth.retry()
+        runCurrent()
+        assertTrue(auth.state.value is AccountAuthState.Retry)
+        assertFalse(firstFailure == auth.state.value)
+        assertEquals(prior, fixture.saved().verification)
+        assertTrue(auth.savedDay.value != null)
+        fixture.admit("rotated")
+        auth.retry()
+        runCurrent()
+        assertEquals(account, auth.lease().accountId)
+        assertEquals(fixture.now, fixture.saved().verification?.verifiedAt)
+        fixture.assertFinished()
+    }
+
+    @Test fun `expiry, restart and clock divergence close saved access`() {
+        val start = Instant.parse("2026-12-01T15:59:00Z").toEpochMilli()
+        val verification = AccountVerification(ZoneId.of("Asia/Singapore"), AccountClock(start, 0, 1))
+        val minute = Duration.ofMinutes(1).toMillis()
+        val expires = Duration.ofHours(72).toMillis()
+        assertEquals(LocalDate.of(2026, 12, 1), verification.eligibility(AccountClock(start, 0, 1))?.date)
+        assertEquals(minute, verification.eligibility(AccountClock(start, 0, 1))?.recheckIn)
+        assertEquals(LocalDate.of(2026, 12, 2), verification.eligibility(AccountClock(start + minute, minute, 1))?.date)
+        assertNull(verification.eligibility(AccountClock(start + expires, expires, 1)))
+        assertNull(verification.eligibility(AccountClock(start + minute, minute, 2)))
+        assertNull(verification.eligibility(AccountClock(start + 1L, minute, 1)))
+    }
+
+    @Test fun `a locked launch verifies automatically after unlock only once`() = runTest {
+        val fixture = Fixture(this)
+        fixture.remember()
+        var unlocked = false
+        val auth = fixture.auth(unlocked = { unlocked })
+        auth.restore()
+        runCurrent()
+        auth.onUnlock()
+        runCurrent()
+        assertTrue((auth.state.value as AccountAuthState.Retry).waitingForUnlock)
+        assertNull(auth.savedDay.value)
+        fixture.token("refresh_token", "refresh_token", "refresh-old", "first")
+        fixture.admit("first")
+        unlocked = true
+        auth.onUnlock()
+        auth.onUnlock()
+        runCurrent()
+        assertEquals(account, auth.lease().accountId)
+        fixture.assertFinished()
+    }
+
+    @Test fun `startup resumes interrupted erasure before verification or account access`() = runTest {
+        val fixture = Fixture(this)
+        val marker = StoredAccountAuth.Erasing(account.toString(), discardPending = true)
+        fixture.store.write(marker)
+        val first = fixture.auth(discard = { _, _ -> throw IOException("Disk unavailable") })
+        first.restore()
+        runCurrent()
+        assertEquals(AccountAuthState.EraseFailed, first.state.value)
+        assertEquals(marker, fixture.store.read())
+        val discarded = mutableListOf<UUID>()
+        val restarted = fixture.auth(discard = { owner, pending ->
+            assertTrue(pending)
+            discarded.add(owner)
+        })
+        restarted.restore()
+        runCurrent()
+        assertEquals(listOf(account), discarded)
+        assertEquals(AccountAuthState.SignedOut(), restarted.state.value)
+        assertNull(fixture.store.read())
+        fixture.assertFinished()
+    }
+
+    @Test fun `launch stops after two failed refresh requests and manual retry still works`() = runTest {
+        val fixture = Fixture(this)
+        fixture.remember()
+        fixture.reply { throw IOException("Connection lost") }
+        fixture.reply { Reply(503) }
+        val auth = fixture.auth()
+        auth.restore()
+        advanceUntilIdle()
+        assertTrue(auth.state.value is AccountAuthState.Retry)
+        fixture.token("refresh_token", "refresh_token", "refresh-old", "rotated")
+        fixture.admit("rotated")
+        auth.retry()
+        advanceUntilIdle()
+        assertEquals(account, auth.lease().accountId)
+        fixture.assertFinished()
+    }
+
+    @Test fun `ambiguous admission keeps the credential and retries without reusing the rejected grant`() = runTest {
         val fixture = Fixture(this)
         fixture.remember()
         fixture.token("refresh_token", "refresh_token", "refresh-old", "rotated")
@@ -146,13 +281,14 @@ class AccountAuthTest {
         assertEquals("refresh-rotated", fixture.saved().refreshToken)
         assertEquals(account, fixture.saved().accountId)
 
-        fixture.admit("rotated", 503)
+        fixture.token("refresh_token", "refresh_token", "refresh-rotated", "retried")
+        fixture.admit("retried", 503)
         original.retry()
         original.retry()
         runCurrent()
         assertTrue(original.state.value is AccountAuthState.Retry)
 
-        fixture.token("refresh_token", "refresh_token", "refresh-rotated", "after-restart")
+        fixture.token("refresh_token", "refresh_token", "refresh-retried", "after-restart")
         fixture.admit("after-restart")
         val restarted = fixture.auth()
         restarted.restore()
@@ -222,7 +358,7 @@ class AccountAuthTest {
         fixture.assertFinished()
     }
 
-    @Test fun `stale recovery requires a fresh sign in and clears credentials`() = runTest {
+    @Test fun `stale recovery requires a fresh sign in and keeps protected work`() = runTest {
         val fixture = Fixture(this)
         fixture.remember()
         fixture.token("refresh_token", "refresh_token", "refresh-old", "first")
@@ -233,8 +369,9 @@ class AccountAuthTest {
         runCurrent()
         auth.recover()
         runCurrent()
-        assertEquals(AccountAuthState.SignedOut(AccountAuthFailure.RECENT_SIGN_IN.text), auth.state.value)
-        assertNull(fixture.store.value)
+        assertEquals(AccountAuthState.RecoveryNeedsSignIn, auth.state.value)
+        assertEquals(account, fixture.saved().accountId)
+        assertNull(fixture.saved().verification)
         fixture.assertFinished()
     }
 
@@ -268,13 +405,26 @@ class AccountAuthTest {
         }
     }
 
-    @Test fun `planner refusal closes the active session without waiting for token expiry`() = runTest {
+    @Test fun `an operation refusal does not close the account`() = runTest {
         PlannerServer { _, _ -> 403 }.use { planner ->
             val fixture = Fixture(this, planner.origin)
             val auth = fixture.restoreActive()
+            assertEquals(403, auth.lease().get(planner.origin))
+            assertTrue(auth.lease().active)
+            assertEquals(account, fixture.saved().accountId)
+            fixture.assertFinished()
+        }
+    }
+
+    @Test fun `account denial pauses access before requiring new sign in`() = runTest {
+        PlannerServer(body = """{"detail":"Access denied"}""") { _, _ -> 403 }.use { planner ->
+            val fixture = Fixture(this, planner.origin)
+            val auth = fixture.restoreActive()
             val lease = auth.lease()
+            fixture.admit("first", 403)
             assertThrows(IOException::class.java) { lease.get(planner.origin) }
             assertFalse(lease.active)
+            runCurrent()
             assertTrue(auth.state.value is AccountAuthState.SignedOut)
             assertNull(fixture.store.value)
             fixture.assertFinished()
@@ -434,7 +584,12 @@ class AccountAuthTest {
                 .body(response.body.toResponseBody()).build()
         }.build()
 
-        fun auth() = AccountAuth(scope, store, AccountAuthHttp(planner, project, publishableKey, server), dispatcher, dispatcher, { now }, { "Asia/Singapore" })
+        fun auth(
+            read: ((UUID, LocalDate, ZoneId, Instant) -> SavedDay?)? = null,
+            discard: (UUID, Boolean) -> Unit = { _, _ -> },
+            unlocked: () -> Boolean = { true },
+        ) = AccountAuth(scope, store, AccountAuthHttp(planner, project, publishableKey, server), dispatcher, dispatcher,
+            { now }, { "Asia/Singapore" }, discard, { AccountClock(now, now, 1) }, unlocked, read)
 
         fun restoreActive(): AccountAuth {
             remember()
@@ -446,7 +601,8 @@ class AccountAuthTest {
             }
         }
 
-        fun remember() = store.write(StoredAccountAuth.Credential("refresh-old", account.toString()))
+        fun remember(verification: AccountVerification? = null) =
+            store.write(StoredAccountAuth.Credential("refresh-old", account.toString(), verification))
 
         fun saved() = store.value as StoredAccountAuth.Credential
 
@@ -473,7 +629,11 @@ class AccountAuthTest {
                 assertEquals("Bearer access-$label", request.header("Authorization"))
                 assertNull(request.header("apikey"))
                 assertEquals("Asia/Singapore", Json.parseToJsonElement(request.bodyText()).jsonObject.getValue("timezone").jsonPrimitive.content)
-                if (status == 200) Reply(status, """{"account_id":"$admittedAccount","analytics":$analytics}""") else Reply(status)
+                when (status) {
+                    200 -> Reply(status, """{"account_id":"$admittedAccount","analytics":$analytics,"timezone":"Asia/Singapore"}""")
+                    403 -> Reply(status, """{"detail":"Access denied"}""")
+                    else -> Reply(status)
+                }
             }
         }
 
@@ -504,7 +664,7 @@ class AccountAuthTest {
 
     private class Reply(val code: Int, val body: String = "{}")
 
-    private class PlannerServer(redirect: String? = null, respond: (String, String) -> Int) : AutoCloseable {
+    private class PlannerServer(redirect: String? = null, body: String = "", respond: (String, String) -> Int) : AutoCloseable {
         private val executor = Executors.newCachedThreadPool()
         private val server = ServerSocket().apply { bind(InetSocketAddress("127.0.0.1", 0)) }
         val origin = "http://127.0.0.1:${server.localPort}/".toHttpUrl()
@@ -527,7 +687,7 @@ class AccountAuthTest {
                                 ?.substringAfter(':')?.trim().orEmpty()
                             val status = respond(path, authorization)
                             val location = redirect?.let { "Location: $it\r\n" }.orEmpty()
-                            val reply = "HTTP/1.1 $status Test response\r\nContent-Length: 0\r\nConnection: close\r\n$location\r\n"
+                            val reply = "HTTP/1.1 $status Test response\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n$location\r\n$body"
                             connection.getOutputStream().apply { write(reply.toByteArray()); flush() }
                         }
                     }

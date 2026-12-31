@@ -176,8 +176,10 @@ It installs beside the ordinary app. It cannot connect to a production planner.
   that the planner and Quick Tracking tile require sign-in. Sign in as B. The theme
   should remain, but A's tasks, drafts, Calendar events, Assistant thread and Quick
   Tracking failures should not appear. Sign back in as A to recover the draft.
-- On a cold start without connectivity, check that the planner stays closed.
-  Restore connectivity and retry. A refused account must not open Day.
+- Check [saved Day on mobile](../docs/agents/battle-plan-sync.md#saved-day-on-mobile) on a cold start without connectivity.
+- [Compare cold starts](../docs/agents/battle-plan-sync.md#measure-saved-day-startup) with normal and delayed verification. Measure the first visible block and the first enabled Plan action separately.
+  An eligible account can view the saved schedule. Otherwise the planner stays closed.
+  Restore connectivity and verify that only the confirmed account can edit Day.
 - Change the device zone across midnight without changing the reporting day.
   Explicitly change the planner zone in **Settings → Day & time** and verify that
   historical days regroup on both clients, preserving elapsed time across DST.

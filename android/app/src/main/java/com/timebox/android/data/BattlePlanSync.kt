@@ -698,7 +698,12 @@ internal class BattlePlanSync(
         }
     }
 
-    fun eraseRevokedAccount() = synchronized(lock) { erase() }
+    suspend fun canSignOut(): Boolean = attempt {
+        transaction {
+            load()
+            !_view.value.hasUnresolvedWork
+        }
+    }.getOrDefault(false)
 
     private fun erase() {
         accessStorage { storage.clear() }

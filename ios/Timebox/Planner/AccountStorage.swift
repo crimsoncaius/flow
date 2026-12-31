@@ -5,7 +5,6 @@ import SQLite3
 
 /// One writer per signed-in account. Values, including the outbox, are sealed before SQLite
 /// sees them. Bind the schema, account and slot to each ciphertext to prevent row swaps.
-@MainActor
 final class AccountStorage {
     enum Failure: LocalizedError {
         case storage, locked, newerVersion
@@ -59,32 +58,39 @@ final class AccountStorage {
     private var key: SymmetricKey?
     private var db: OpaquePointer?
 
-    init(origin: URL, id: UUID, namespace: AccountNamespace = .current) throws {
+    init(origin: URL, id: UUID, namespace: AccountNamespace = .current, readOnly: Bool = false) throws {
         scope = Self.scope(origin: origin, id: id, namespace: namespace)
         var directory = Self.directory(scope)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
-                                                attributes: [.protectionKey: FileProtectionType.complete])
-        var flags = URLResourceValues()
-        flags.isExcludedFromBackup = true
-        try directory.setResourceValues(flags)
+        if !readOnly {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                    attributes: [.protectionKey: FileProtectionType.complete])
+            var flags = URLResourceValues()
+            flags.isExcludedFromBackup = true
+            try directory.setResourceValues(flags)
+        }
         let path = directory.appending(path: "store.sqlite").path
-        key = try Self.key(for: scope, existing: FileManager.default.fileExists(atPath: path))
+        key = try Self.key(for: scope, existing: readOnly || FileManager.default.fileExists(atPath: path))
         do {
-            guard sqlite3_open_v2(path, &db, SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE, nil) == SQLITE_OK
-            else { throw Failure.storage }
+            let flags = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE
+            guard sqlite3_open_v2(path, &db, flags, nil) == SQLITE_OK else { throw Failure.storage }
             let version = try statement("PRAGMA user_version") { stmt in
                 guard sqlite3_step(stmt) == SQLITE_ROW else { throw Failure.storage }
                 return sqlite3_column_int(stmt, 0)
             }
             guard version <= 1 else { throw Failure.newerVersion }
-            try execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
-            if version == 0 {
-                try execute("BEGIN; CREATE TABLE slots (name TEXT PRIMARY KEY, bytes BLOB NOT NULL); PRAGMA user_version=1; COMMIT;")
+            if readOnly {
+                guard version == 1 else { throw Failure.storage }
+                try execute("BEGIN DEFERRED")
+            } else {
+                try execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
+                if version == 0 {
+                    try execute("BEGIN; CREATE TABLE slots (name TEXT PRIMARY KEY, bytes BLOB NOT NULL); PRAGMA user_version=1; COMMIT;")
+                }
             }
         } catch { close(); throw error }
     }
 
-    isolated deinit { close() }
+    deinit { close() }
 
     func close() {
         if let db { sqlite3_close_v2(db) }

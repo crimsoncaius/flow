@@ -106,7 +106,7 @@ struct PlannerDayView: View {
             if model.planning && !planningGrid { session }
             TimelineView(.periodic(from: .now, by: 30)) { _ in
                 let now = axis.clock.now
-                DaySchedule(model: model, date: $date, now: now, items: model.items(date, now: now),
+                DaySchedule(model: model, axis: axis, scrollMemory: model.scrollRelay, date: $date, now: now, items: model.items(date, now: now),
                             scale: $model.scale,
                             showApps: (showAppActivity || previewApps) && authorization.authorizationStatus.allowsAppActivity,
                             showAppHour: { panel = .appHour($0) },
@@ -336,39 +336,7 @@ struct PlannerDayView: View {
     }
 
     private var week: some View {
-        HStack(spacing: 0) {
-            ForEach(axis.week(date), id: \.self) { day in
-                let selected = axis.day(date) == day
-                Button { date = day } label: {
-                    let today = axis.day(axis.clock.now) == day
-                    VStack(spacing: 0) {
-                        Text(day, format: .dateTime.weekday(.narrow))
-                            .font(.timeboxBody(10.5, weight: .medium))
-                        Text(day, format: .dateTime.day())
-                            .font(.timeboxBody(12, weight: selected ? .medium : .regular))
-                    }
-                    .foregroundStyle(today ? Color.onAccent : selected ? Color.ink : Color.muted)
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(today ? Color.planned : Color.clear, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay {
-                        if selected && !today { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.ink, lineWidth: 1.5) }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(day, format: .dateTime.weekday(.wide).month(.wide).day()))
-                .accessibilityIdentifier("date.\(model.key(day))")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
-        .gesture(DragGesture(minimumDistance: 30).onEnded { value in
-            if let days = DayViewport.swipe(horizontal: value.translation.width,
-                                             vertical: value.translation.height, editing: false) {
-                date = axis.shift(date, by: days * 7)
-            }
-        })
+        DayWeekStrip(axis: axis, date: date) { date = $0 }
     }
 
     private var display: some View {
@@ -575,5 +543,51 @@ struct PlannerDayView: View {
         } else {
             panel = .editor(nil, slot)
         }
+    }
+}
+
+
+struct DayWeekStrip: View {
+    let axis: DayAxis
+    let date: Date
+    var select: ((Date) -> Void)? = nil
+
+    var body: some View {
+        let format = Date.FormatStyle(timeZone: axis.zone)
+        HStack(spacing: 0) {
+            ForEach(axis.week(date), id: \.self) { day in
+                let selected = axis.day(date) == day
+                let today = axis.day(axis.clock.now) == day
+                let cell = VStack(spacing: 0) {
+                    Text(day, format: format.weekday(.narrow))
+                        .font(.timeboxBody(10.5, weight: .medium))
+                    Text(day, format: format.day())
+                        .font(.timeboxBody(12, weight: selected ? .medium : .regular))
+                }
+                .foregroundStyle(today ? Color.onAccent : selected ? Color.ink : Color.muted)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(today ? Color.planned : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    if selected && !today {
+                        RoundedRectangle(cornerRadius: 12).strokeBorder(Color.ink, lineWidth: 1.5)
+                    }
+                }
+                .contentShape(Rectangle())
+                if let select {
+                    Button { select(day) } label: { cell }.buttonStyle(.plain)
+                        .accessibilityLabel(Text(day, format: format.weekday(.wide).month(.wide).day()))
+                        .accessibilityIdentifier("date.\(axis.clock.dateKey(for: day))")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                } else { cell }
+            }
+        }
+        .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
+        .gesture(DragGesture(minimumDistance: 30).onEnded { value in
+            if let select, let days = DayViewport.swipe(horizontal: value.translation.width,
+                                                        vertical: value.translation.height, editing: false) {
+                select(axis.shift(date, by: days * 7))
+            }
+        }, including: select == nil ? .none : .all)
     }
 }

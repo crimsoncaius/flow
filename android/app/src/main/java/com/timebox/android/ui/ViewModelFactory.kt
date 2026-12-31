@@ -82,6 +82,7 @@ internal fun timeboxViewModelFactory(
     activityRepository: com.timebox.android.data.ActivityRepository?,
     undoLifecycle: UndoLifecycle?,
     accountStorage: AccountStorage?,
+    startupDay: com.timebox.android.data.Day? = null,
 ): ViewModelProvider.Factory =
     viewModelFactory {
         initializer {
@@ -94,6 +95,7 @@ internal fun timeboxViewModelFactory(
                 readinessCoordinator = readinessCoordinator,
                 activityRepository = activityRepository,
                 injectedUndoLifecycle = undoLifecycle,
+                startupDay = startupDay,
             )
         }
         initializer { ChronicleViewModel(repository, accountStorage?.calendarTrackers) }

@@ -3,6 +3,7 @@ package com.timebox.android
 import android.app.Application
 import com.timebox.android.data.plannerAccountStorage
 import com.timebox.android.auth.AccountAuth
+import com.timebox.android.auth.AccountAuthState
 import com.timebox.android.data.assistantIdentity
 import kotlinx.coroutines.runBlocking
 import com.timebox.android.data.AppPreferences
@@ -43,6 +44,7 @@ class TimeboxApplication : Application() {
     internal lateinit var accountAuth: AccountAuth
         private set
     private val activePlanner = MutableStateFlow<AccountPlanner?>(null)
+    private val plannerLock = Any()
     internal val accountPlanner = activePlanner.asStateFlow()
     private val assistantScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var taskJournal: com.timebox.android.data.AssistantTaskJournal
@@ -151,20 +153,22 @@ class TimeboxApplication : Application() {
                     android.util.Log.w("Flow", "Could not remove unused legacy connection settings.")
                 }
             }
-            accountAuth = AccountAuth(this, applicationScope) { accountId ->
-                com.timebox.android.ui.assistant.clearPush(this, accountId)
-                if (BuildConfig.BATTLE_PLAN_SYNC || BuildConfig.BUILD_TYPE == "dev") {
-                    val sync = activePlanner.value?.takeIf { it.lease.accountId == accountId }?.battlePlanSync
-                    val liveCleared = sync != null && runCatching { sync.eraseRevokedAccount() }.isSuccess
-                    if (!liveCleared) runCatching {
-                        plannerAccountStorage(accountId).use { it.battlePlan.clear() }
-                    }.onFailure { android.util.Log.w("Flow", "Could not erase local task data.") }
+            accountAuth = AccountAuth(this, applicationScope) { accountId, discardPending ->
+                synchronized(plannerLock) {
+                    activePlanner.value?.takeIf { it.lease.accountId == accountId }?.storage?.close()
+                    com.timebox.android.ui.assistant.clearPush(this, accountId)
+                    plannerAccountStorage(accountId).use { it.clearPlannerForSignOut(discardPending) }
                 }
             }
             applicationScope.launch(Dispatchers.Main.immediate) {
-                accountAuth.state.map { it.lease }.distinctUntilChanged().collect { lease ->
-                    activePlanner.value?.close()
-                    activePlanner.value = lease?.let { AccountPlanner(this@TimeboxApplication, it) }
+                accountAuth.state.collect { state ->
+                    synchronized(plannerLock) {
+                        val lease = state.lease
+                        if (activePlanner.value?.lease === lease) return@collect
+                        activePlanner.value?.close()
+                        activePlanner.value = (state as? AccountAuthState.Active)?.lease
+                            ?.takeIf { it.active }?.let { AccountPlanner(this@TimeboxApplication, it) }
+                    }
                 }
             }
             return

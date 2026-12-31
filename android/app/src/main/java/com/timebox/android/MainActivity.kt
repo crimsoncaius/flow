@@ -2,15 +2,29 @@ package com.timebox.android
 
 import android.Manifest
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,6 +37,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -38,7 +56,15 @@ import com.timebox.android.reminders.deliverDueReminders
 import com.timebox.android.ui.TimeboxApp
 import com.timebox.android.ui.AccountSignInScreen
 import com.timebox.android.ui.LocalAccountPlanner
+import com.timebox.android.ui.LocalAccountVerified
+import com.timebox.android.ui.components.DialogTone
+import com.timebox.android.ui.components.SheetPrimary
+import com.timebox.android.ui.components.TimeboxDialog
+import com.timebox.android.ui.day.LocalSavedDayPromotion
+import com.timebox.android.ui.day.SavedDayPromotion
+import com.timebox.android.ui.day.SavedDayScreen
 import com.timebox.android.ui.theme.TimeboxTheme
+import com.timebox.android.ui.theme.TimeboxShapes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -47,6 +73,7 @@ class MainActivity : ComponentActivity() {
 
     private var notificationsAllowed by mutableStateOf(false)
     private var exactAlarmsAllowed by mutableStateOf(true)
+    private var accountForeground by mutableStateOf(false)
     private val shownReminderIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -57,6 +84,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (BuildConfig.MULTI_USER) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
+            else if (BuildConfig.SAVED_DAY_PREVIEW) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             showAccountPlanner()
             return
         }
@@ -157,9 +185,18 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         notificationsAllowed = canDisplayNotifications()
-        if (BuildConfig.MULTI_USER) return
+        if (BuildConfig.MULTI_USER) {
+            accountForeground = true
+            (application as TimeboxApplication).accountAuth.refreshSavedDay()
+            return
+        }
         exactAlarmsAllowed = canScheduleExactAlarms(this)
         (application as TimeboxApplication).plannedBlockReminders.launch { reconcile() }
+    }
+
+    override fun onPause() {
+        accountForeground = false
+        super.onPause()
     }
 
     private fun showAccountPlanner() {
@@ -172,6 +209,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by auth.state.collectAsState()
             val planner by app.accountPlanner.collectAsState()
+            val saved by auth.savedDay.collectAsState()
             val settings by devicePreferences.settings.collectAsState(initial = null)
             val dark = settings?.darkTheme ?: isSystemInDarkTheme()
             val scope = rememberCoroutineScope()
@@ -182,11 +220,105 @@ class MainActivity : ComponentActivity() {
                 }
             }
             TimeboxTheme(darkTheme = dark) {
-                val graph = planner?.takeIf { it.lease === (state as? AccountAuthState.Active)?.lease }
+                val active = state as? AccountAuthState.Active
+                val retry = state as? AccountAuthState.Retry
+                val renewal = retry?.verification ?: (state as? AccountAuthState.Checking)?.verification
+                val verification = if (active == null) saved?.verification ?: renewal else null
+                var clockRevision by remember { mutableStateOf(0) }
+                val waitingForUnlock = retry?.waitingForUnlock == true
+                DisposableEffect(verification != null, waitingForUnlock, accountForeground) {
+                    if (!accountForeground || (verification == null && !waitingForUnlock)) return@DisposableEffect onDispose {}
+                    val changes = object : BroadcastReceiver() {
+                        override fun onReceive(context: Context, intent: Intent) {
+                            if (intent.action == Intent.ACTION_USER_PRESENT) auth.onUnlock()
+                            clockRevision++
+                        }
+                    }
+                    val filter = IntentFilter().apply {
+                        addAction(Intent.ACTION_TIME_CHANGED)
+                        addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                        addAction(Intent.ACTION_SCREEN_OFF)
+                        addAction(Intent.ACTION_USER_PRESENT)
+                    }
+                    ContextCompat.registerReceiver(this@MainActivity, changes, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                    if (waitingForUnlock) auth.onUnlock()
+                    onDispose { unregisterReceiver(changes) }
+                }
+                var eligibility by remember(verification, accountForeground, clockRevision) {
+                    mutableStateOf(verification?.takeIf { accountForeground }?.let(auth::previewEligibility))
+                }
+                LaunchedEffect(verification, accountForeground, clockRevision) {
+                    if (verification == null || !accountForeground) return@LaunchedEffect
+                    while (true) {
+                        val current = auth.previewEligibility(verification).also { eligibility = it } ?: break
+                        auth.refreshSavedDay()
+                        delay(current.recheckIn.coerceAtLeast(1))
+                    }
+                }
+                val frame = saved?.takeIf {
+                    accountForeground && auth.previewEligibility(it.verification)?.date == it.saved.day.date
+                }
+                val promotion = remember(saved) { saved?.let { SavedDayPromotion(it.saved.day) } }
+                var automaticRetries by remember { mutableStateOf(0) }
+                val canAutoRetry = accountForeground && eligibility != null && (frame != null || renewal != null)
+                DisposableEffect(canAutoRetry) {
+                    if (!canAutoRetry) return@DisposableEffect onDispose {}
+                    val connectivity = getSystemService(ConnectivityManager::class.java)
+                    var connected = connectivity.activeNetwork != null
+                    val observer = object : ConnectivityManager.NetworkCallback() {
+                        override fun onLost(network: Network) { connected = false }
+                        override fun onAvailable(network: Network) {
+                            if (!connected) lifecycleScope.launch {
+                                if (accountForeground && verification?.let(auth::previewEligibility) != null) auth.retry()
+                            }
+                            connected = true
+                        }
+                    }
+                    connectivity.registerDefaultNetworkCallback(observer)
+                    onDispose { connectivity.unregisterNetworkCallback(observer) }
+                }
+                LaunchedEffect(active, retry, accountForeground, eligibility?.date, frame) {
+                    if (active != null) automaticRetries = 0
+                    if (retry != null && canAutoRetry) {
+                        val base = (1_000L shl automaticRetries.coerceAtMost(5))
+                        delay(maxOf(auth.retryAfter(retry), base + kotlin.random.Random.nextLong(base / 3)))
+                        automaticRetries++
+                        if (verification?.let(auth::previewEligibility) != null) auth.retry()
+                    }
+                }
+                var confirmSignOut by remember { mutableStateOf(false) }
+                val retained = state.lease != null && active == null && accountForeground && eligibility != null && renewal != null
+                if (confirmSignOut && active == null && accountForeground &&
+                    (frame != null || retained || retry != null || state == AccountAuthState.PendingDeletion ||
+                        state == AccountAuthState.RecoveryNeedsSignIn)) {
+                    TimeboxDialog(
+                        title = "Discard local changes and sign out?",
+                        body = "Stay signed in to let changes sync, or discard the changes saved on this device.",
+                        onDismiss = { confirmSignOut = false },
+                        primary = SheetPrimary.Action("Discard and sign out") {
+                            confirmSignOut = false
+                            auth.signOut()
+                        },
+                        tone = DialogTone.Destructive,
+                    )
+                }
+                LaunchedEffect(active, accountForeground) {
+                    if (active != null || !accountForeground) confirmSignOut = false
+                }
+                val graph = planner?.takeIf { it.lease === state.lease && (active != null || retained) }
                 if (graph != null) key(graph) {
                     val registry = remember(graph) { graph.restoreUi() }
+                    val startup = remember(graph) { promotion?.takeIf { frame != null } }
+                    LaunchedEffect(graph, saved) {
+                        saved?.let {
+                            androidx.compose.runtime.withFrameNanos { }
+                            auth.consumeSavedDay(it)
+                        }
+                    }
                     CompositionLocalProvider(
                         LocalAccountPlanner provides graph,
+                        LocalAccountVerified provides (active != null),
+                        LocalSavedDayPromotion provides startup,
                         LocalViewModelStoreOwner provides graph,
                         LocalSaveableStateRegistry provides registry,
                     ) {
@@ -207,8 +339,25 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    if (retained && !confirmSignOut) {
+                        Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
+                            Column(Modifier.background(TimeboxTheme.colors.raised, TimeboxShapes.group).padding(22.dp)) {
+                                Text("Waiting for connection", color = TimeboxTheme.colors.on, style = TimeboxTheme.type.screenTitle)
+                                Row {
+                                    if (retry != null) TextButton(onClick = auth::retry) { Text("Retry") }
+                                    TextButton(onClick = { confirmSignOut = true }) { Text("Sign out") }
+                                }
+                            }
+                        }
+                    }
+                } else if (frame != null && promotion != null) {
+                    SavedDayScreen(frame.saved, promotion, onRetry = if (retry != null) auth::retry else null) {
+                        confirmSignOut = true
+                    }
+                } else if (!accountForeground && saved != null) {
+                    Box(Modifier.fillMaxSize().background(TimeboxTheme.colors.bg))
                 } else {
-                    AccountSignInScreen(state, auth) {
+                    AccountSignInScreen(state, auth, onSignOut = { confirmSignOut = true }) {
                         auth.beginSignIn { url ->
                             lifecycleScope.launch {
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)

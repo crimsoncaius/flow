@@ -1,5 +1,7 @@
 package com.timebox.android.ui.settings
 
+import com.timebox.android.data.hasSavedTrackingChanges
+
 import com.timebox.android.ui.components.TimeboxDialog
 import com.timebox.android.ui.components.DialogTone
 import com.timebox.android.ui.components.SheetPrimary
@@ -93,21 +95,21 @@ internal fun AccountSettings(
                 label = "Discard and sign out",
                 tone = DialogTone.Destructive,
             ) {
-                check(planner.localCommands.discard())
                 onSignOut()
             }
             return
         }
         val sync = planner.battlePlanSync
-        if (sync == null) {
-            onSignOut()
-        } else scope.launch {
-            if (sync.eraseForSignOut(discard = false).isSuccess) {
+        scope.launch {
+            val pendingTracking = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { planner.storage.activity.hasSavedTrackingChanges() }.getOrDefault(true)
+            }
+            if (!pendingTracking && (sync == null || sync.canSignOut())) {
                 onSignOut()
             } else {
                 confirmation = Confirmation(
-                    "Discard local Task changes and sign out?",
-                    "Stay signed in to let changes sync, or discard the task changes saved on this device.",
+                    "Discard local changes and sign out?",
+                    "Stay signed in to let changes sync, or discard the changes saved on this device.",
                     label = "Discard and sign out",
                     tone = DialogTone.Destructive,
                 ) { onSignOut() }

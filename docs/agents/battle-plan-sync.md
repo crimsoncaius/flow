@@ -1,5 +1,23 @@
 # Battle Plan sync review and rollout
 
+## Saved Day on mobile
+
+[ADR 0043](../adr/0043-saved-day-before-session-verification.md) permits a read-only schedule during verification. Dev enables it by default. For hosted Android account builds, use `-PsavedDayPreview=true` with planner sync enabled. For hosted iPhone builds, add `TIMEBOX_SAVED_DAY_PREVIEW` to the active Swift compilation conditions. Omit both switches for the online baseline.
+
+1. Use the [Dev account fixture](../../ios/Testing/README.md) with a free pair of ports. Use the same proxy port for Android `-PdevApiPort=PORT` and iPhone `-TIMEBOX_DEV_PORT PORT`. From the repository root, run `backend/.venv/bin/python ios/Testing/fixture.py --port PORT serve`. Keep that process running. Use `review-day` in place of `serve` in a second terminal to populate Alice's schedule.
+2. Sign in as Alice on both devices. Wait for Planned and Actual to sync. Use the same command with `hold-session`. Relaunch one app at a time. Check the proxy log for a held `/auth/session`. The schedule should be readable and scrollable while that request waits. Verify that editing, tracking and Assistant actions are unavailable.
+3. Switch to `healthy` before the request times out. Check that editing becomes available without losing the current time slot. Repeat with `offline-session` to return 503. After the short retry, check the offline status. Return to `healthy` and verify recovery. Compare both lanes across devices.
+4. Sign out and repeat with Bob. Alice's schedule must never appear. Test a fresh install and an expired verification record. Both require online verification. Lock the device and check the app switcher for exposed schedule details.
+
+For the automated iPhone check, seed Alice as in step 1 and select `delay-session` on the fixture. Run this from the repository root with the proxy port and an isolated simulator. Return the fixture to `healthy` afterwards.
+
+```sh
+TEST_RUNNER_TIMEBOX_ACCOUNT_PORT="$PORT" TEST_RUNNER_TIMEBOX_SAVED_DAY_FIXTURE=1 \
+  xcodebuild -project ios/Timebox.xcodeproj -scheme TimeboxDev \
+  -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO \
+  test -only-testing:TimeboxUITests/AccountUITests/testSavedDayBeforeSessionVerification
+```
+
 ## Production status, December 21, 2026
 
 **Planner sync is live in owner-only production.** The [account cutover](https://github.com/crimsoncaius/timebox/issues/366) completed December 13. The [owner trial](https://github.com/crimsoncaius/timebox/issues/367) remains open. Invitations require separate approval.
@@ -31,7 +49,7 @@ Release operators must explicitly pause admissions for a read-only rehearsal. Bu
 - The window spans yesterday, Today and six following dates in the Reporting Time Zone. The server loads one active Task graph, selects recurring representatives for each date and includes crossing exact intervals. An unchanged revision omits the window. The client projects ordinary Planned Block creation, movement, resize and deletion. A Plan session inside the window has one command, one transaction and one receipt containing every new Block ID. The server checks the zone, readiness, conflicts and overlap again before commit.
 - Task Type path creation and branch rename use the same queue. Each new ancestor gets a provisional ID. Rename verifies the observed descendant set before applying the branch change. Usage counts, merge previews, merges and cascading deletes require the server.
 - Archive Completed checks the whole selection under lock. Moving active Tasks and Subtasks to Trash is replayable. Undo references the original deletion receipt and rejects a subsequent deletion. Pending pairs cancel in the local view. Once removal is confirmed, restoration waits for the refreshed row. Focus uses planner commands for ordinary Task completion and Subtask checks. A Focus check may include the title the person saw in `expected.title`. A rename before delivery then sends the check to review. Requests with only `expected.checked` keep working. Deploy the server before clients that send the title, because older servers reject the extra field.
-- Browsing Archive or Trash, manual recovery from these collections, permanent deletion, destructive Project actions, recurrence administration, habits, goals, imports, uncached dates and exact interval editing retain online paths. Connected changes that can affect the planner wait for outstanding work to clear or ask the user to resolve it first. Keep Activity Tracking on its journal. A projected completion does not rewrite local Actual history. Server-confirmed effects appear on reconciliation. Offline access still depends on account admission. The web build does not cache the app shell for a cold offline launch.
+- Browsing Archive or Trash, manual recovery from these collections, permanent deletion, destructive Project actions, recurrence administration, habits, goals, imports, uncached dates and exact interval editing retain online paths. Connected changes that can affect the planner wait for outstanding work to clear or ask the user to resolve it first. Keep Activity Tracking on its journal. A projected completion does not rewrite local Actual history. Server-confirmed effects appear on reconciliation. Editing still depends on account admission. See [saved Day on mobile](#saved-day-on-mobile) for local viewing. The web build does not cache the app shell for a cold offline launch.
 - Day edits share the same negative ID allocator and dependency ordering as Tasks. An upload awaiting retry blocks writes sharing its references or date. Unrelated work can continue. Review rejected edits in Battle Plan before discarding. Discarding does not undo any acknowledged server work.
 
 ### Queued completion after Reopen or Undo
@@ -644,6 +662,18 @@ The following traces pair device checks with proxy events and independent server
 | Delayed account switch | Alice, Bob and Alice saw their own rows at revisions 504, 2 and 504 respectively. Retired projections were empty. |
 
 Android unit suites passed (578 Dev, 577 Debug), including 11 sync cases. These cover failed storage before dispatch and after commit, interrupted reconciliation, expired checkpoints, reporting midnight, retired accounts and overlapping writes. Seven disposable PostgreSQL tests and 136 focused backend regression tests passed. The full backend suite stalled and was stopped. It is not counted as passing.
+
+## Measure saved Day startup
+
+Use the [saved Day fixture](#saved-day-on-mobile) with Alice signed in and planner sync enabled. To simulate a 1.5 second check, start the fixture with `TIMEBOX_SESSION_DELAY_SECONDS=1.5`. This setting only affects `delay-session`, which defaults to six seconds. Use `healthy` for the normal connection.
+
+Build two Dev variants from `android/` with `./gradlew -PbattlePlanBenchmark=true -PdevApiPort=PORT -PsavedDayPreview=true assembleDev assembleDevAndroidTest`. Set `-PsavedDayPreview=false` for the control. Save both APKs for each variant and use the [installation commands and bench function](#run-the-proof) below. Keep the account and app data between installs. After the first sync, choose a Planned Block ID visible near the current time in both variants.
+
+Run `bench coldDay -e blockId ID` once per fresh process. Alternate variants in batches of ten and collect at least 50 runs per variant and network condition. Repeat with 500 Tasks and 1,000 Subtasks after syncing the large fixture. Restore `healthy` afterwards.
+
+Report nearest-rank p50 and p95 from activity launch to the first observed frame containing the block (`readableUs`) and the first with the block and an enabled Plan button (`us`). Both are in microseconds. Save each condition to a separate log and use `backend/.venv/bin/python scripts/review-battle-plan.py summarize LOG` to compute both pairs. Exclude `processMs`, which includes test runner setup before activity launch. These Dev measurements do not measure launcher tap to first display.
+
+`saved` records whether the block was visible in the read-only view. Investigate any `signIn=true`, failed test or `lostDay=true`. The last flag means a frame callback lost the block during handoff. The callback can precede layout. Check `missingAtDraw` for the first gap. A value of `false` means the block returned before the next draw. A value of `null` means there was no pre-draw observation.
 
 ## Measure Day startup without sync
 

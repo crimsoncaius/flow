@@ -178,6 +178,7 @@ private const val AmbientBackDate = "ambientBackDate"
 private const val AmbientTrends = "ambientTrends"
 private data class AmbientOrigin(val navigationVersion: Int, val date: String?, val server: String)
 internal val LocalDayPlanningAssistant = compositionLocalOf<(@Composable () -> Unit)?> { null }
+internal val LocalAccountVerified = compositionLocalOf { true }
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -198,14 +199,17 @@ fun TimeboxApp(
 ) {
     val application = LocalContext.current.applicationContext as TimeboxApplication
     val accountPlanner = LocalAccountPlanner.current
+    val accountVerified = LocalAccountVerified.current
     val activityRepository = plannerActivityRepository()
     val workoutStore = rememberWorkoutStore(repository)
     val workoutState = workoutStore?.state?.collectAsState()?.value ?: WorkoutState()
     val workoutsEnabled = workoutState.snapshot?.enabled == true
-    WorkoutAlerts(workoutStore, workoutState)
+    if (accountVerified) WorkoutAlerts(workoutStore, workoutState)
     val undoLifecycle = plannerUndoLifecycle()
+    val startup = com.timebox.android.ui.day.LocalSavedDayPromotion.current
     val factory = remember(repository, taskCompletion, readinessCoordinator, activityRepository, undoLifecycle, accountPlanner) {
-        timeboxViewModelFactory(repository, taskCompletion, readinessCoordinator, activityRepository, undoLifecycle, accountPlanner?.storage)
+        timeboxViewModelFactory(repository, taskCompletion, readinessCoordinator, activityRepository, undoLifecycle,
+            accountPlanner?.storage, startup?.day)
     }
     val navController = rememberNavController()
     val reviewRequests = accountPlanner?.reviewRequested ?: application.reviewRequested
@@ -270,9 +274,10 @@ fun TimeboxApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route ?: AppRoutes.DayPattern
     val lifecycleOwner = LocalLifecycleOwner.current
-    var appResumed by remember(lifecycleOwner) {
+    var lifecycleResumed by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
+    val appResumed = lifecycleResumed && accountVerified
     DisposableEffect(lifecycleOwner) {
         var stoppedEntry: String? = null
         var stoppedDate: LocalDate? = null
@@ -285,7 +290,7 @@ fun TimeboxApp(
                 if (stoppedEntry != null && stoppedEntry == entry?.id) dayViewModel.resumeDay(stoppedDate)
                 stoppedEntry = null
             }
-            appResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            lifecycleResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -304,8 +309,8 @@ fun TimeboxApp(
     }
     val workoutSnapshot = workoutState.snapshot
     val workoutIntervals = workoutSnapshot?.workouts?.values?.associate { it.id to it.intervals }.orEmpty()
-    LaunchedEffect(workoutIntervals, workoutSnapshot?.current, workoutState.pending) {
-        if (workoutsEnabled && workoutState.pending == 0 && workoutIntervals.isNotEmpty()) {
+    LaunchedEffect(workoutIntervals, workoutSnapshot?.current, workoutState.pending, accountVerified) {
+        if (accountVerified && workoutsEnabled && workoutState.pending == 0 && workoutIntervals.isNotEmpty()) {
             activityRepository.refresh()
         }
     }
@@ -392,11 +397,12 @@ fun TimeboxApp(
                     if (dayViewModel.state.value.date == assistantDate) dayViewModel.load(assistantDate)
                     else dayViewModel.goToDate(assistantDate)
                 } else {
-                    if (firstOpen) {
+                    val fromSavedDay = firstOpen && startup?.open(dayViewModel.state.value.date) == true
+                    if (firstOpen && !fromSavedDay) {
                         routeDate?.let(dayViewModel::goToDate)
                         if (routeBlockId != null) dayViewModel.noteBlockLanding()
                     }
-                    dayViewModel.start(selectToday = firstOpen && routeDateArgument == AppRoutes.TodayArg)
+                    dayViewModel.start(selectToday = firstOpen && !fromSavedDay && routeDateArgument == AppRoutes.TodayArg)
                 }
                 // Navigation can reuse the admitted snapshot. Explicit refreshes
                 // after a type mutation still read the complete hierarchy.

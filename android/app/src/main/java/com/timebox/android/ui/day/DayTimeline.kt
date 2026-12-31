@@ -162,6 +162,7 @@ fun DayTimeline(
     onReturnPlanningDraft: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
     apps: (@Composable (Modifier) -> Unit)? = null,
+    readOnly: Boolean = false,
 ) {
     val colors = TimeboxTheme.colors
     val slotHeight = timelineSlotHeight()
@@ -207,6 +208,7 @@ fun DayTimeline(
                 onPlanningDraftResize = onPlanningDraftResize,
                 onReturnPlanningDraft = onReturnPlanningDraft,
                 modifier = Modifier.weight(1f).fillMaxSize(),
+                readOnly = readOnly,
             )
             if (showActual) {
                 LaneColumn(
@@ -223,6 +225,7 @@ fun DayTimeline(
                     onTapSlot = onTapSlot,
                     onSelectBlock = onSelectBlock,
                     modifier = Modifier.weight(1f).fillMaxSize(),
+                    readOnly = readOnly,
                 )
                 apps?.invoke(Modifier.weight(APP_LANE_WEIGHT).fillMaxSize())
             }
@@ -373,6 +376,7 @@ private fun LaneColumn(
     onPlanningDraftResize: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onReturnPlanningDraft: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
 ) {
     val colors = TimeboxTheme.colors
     val surface = if (lane == Lane.Planned) colors.plannedSurface else colors.actualSurface
@@ -405,13 +409,13 @@ private fun LaneColumn(
                     Modifier
                 }
             )
-            .pointerInput(day.visibleStart, day.visibleEnd, lane, slotHeight) {
+            .then(if (readOnly) Modifier else Modifier.pointerInput(day.visibleStart, day.visibleEnd, lane, slotHeight) {
                 detectTapGestures { offset ->
                     val rawMinute = day.visibleStart + offset.y / slotPx * SLOT_MINUTES
                     val minute = initialBlockStart(rawMinute, day.visibleStart, day.visibleEnd)
                     onTapSlot(lane, minute)
                 }
-            },
+            }),
     ) {
         // Slot rules, matching the gutter's hour/half-hour weighting.
         for (index in (if (continuous) 1 else 0) until day.slotCount) {
@@ -453,6 +457,7 @@ private fun LaneColumn(
                 durationMinutes = clockLabel?.minutes ?: blockDurationMinutes(block, day, block.startMinute, end),
                 onTap = { onSelectBlock(block.id) },
                 onDrag = onBlockDrag?.takeIf { !running && block.googleCalendar == null },
+                readOnly = readOnly,
             )
         }
 
@@ -734,6 +739,7 @@ private fun BlockCard(
     durationMinutes: Int,
     onTap: () -> Unit,
     onDrag: ((BlockDragEvent) -> Unit)?,
+    readOnly: Boolean,
 ) {
     val colors = TimeboxTheme.colors
     val haptics = LocalHapticFeedback.current
@@ -786,7 +792,7 @@ private fun BlockCard(
             // handler owns all of them. Edge presses resize immediately; a body press
             // still arms movement with a long press. Movement before body arming remains
             // available to the surrounding timeline scroll and day pager.
-            .pointerInput(block.id, block.startMinute, block.endMinute, editable, startEdge, endEdge, slotHeight) {
+            .then(if (readOnly) Modifier else Modifier.pointerInput(block.id, block.startMinute, block.endMinute, editable, startEdge, endEdge, slotHeight) {
                 var dragging = false
                 fun report(event: BlockDragEvent) = currentDrag?.invoke(event)
                 try {
@@ -815,7 +821,7 @@ private fun BlockCard(
                     // A recomposition can restart this handler mid-drag; the column must not keep holding the block.
                     if (dragging) report(BlockDragEvent.Cancel)
                 }
-            },
+            }),
     ) {
         BlockFace(
             block = block,

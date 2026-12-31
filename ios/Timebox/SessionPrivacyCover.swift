@@ -3,11 +3,18 @@ import SwiftUI
 /// SwiftUI sheets are presented above the root content. Cover the account's
 /// window synchronously when its scene loses focus, including open editors.
 struct SessionPrivacyCover: UIViewRepresentable {
+    var protectedDataUnavailable = false
+
     func makeUIView(context: Context) -> Anchor { Anchor() }
-    func updateUIView(_ uiView: Anchor, context: Context) {}
+    func updateUIView(_ uiView: Anchor, context: Context) {
+        uiView.protectedDataUnavailable = protectedDataUnavailable
+        if protectedDataUnavailable { uiView.conceal() }
+        else if uiView.window?.windowScene?.activationState == .foregroundActive { uiView.reveal() }
+    }
 
     final class Anchor: UIView {
         private let cover = UIView()
+        var protectedDataUnavailable = false
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -18,7 +25,8 @@ struct SessionPrivacyCover: UIViewRepresentable {
             center.addObserver(self, selector: #selector(conceal), name: UIScene.willDeactivateNotification, object: scene)
             center.addObserver(self, selector: #selector(conceal), name: UIScene.didEnterBackgroundNotification, object: scene)
             center.addObserver(self, selector: #selector(reveal), name: UIScene.didActivateNotification, object: scene)
-            if scene.activationState != .foregroundActive { conceal() }
+            center.addObserver(self, selector: #selector(lock), name: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil)
+            if scene.activationState != .foregroundActive || protectedDataUnavailable { conceal() }
         }
 
         @objc func conceal() {
@@ -32,6 +40,15 @@ struct SessionPrivacyCover: UIViewRepresentable {
             window.addSubview(cover)
         }
 
-        @objc func reveal() { cover.removeFromSuperview() }
+        @objc func lock() {
+            protectedDataUnavailable = true
+            conceal()
+        }
+
+        @objc func reveal() {
+            if !protectedDataUnavailable && UIApplication.shared.isProtectedDataAvailable {
+                cover.removeFromSuperview()
+            }
+        }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,6 +90,7 @@ internal fun DayCalendarHeader(
     onSetPlanningMode: (Boolean) -> Unit,
     onSelectDate: (LocalDate) -> Unit,
     onNavigateToday: (LocalDate) -> Unit,
+    readOnly: Boolean = false,
 ) {
     val colors = TimeboxTheme.colors
     val arrival = LocalArrivalLayout.current
@@ -113,10 +115,10 @@ internal fun DayCalendarHeader(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
-                modifier = Modifier.align(Alignment.CenterVertically),
+                modifier = Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                com.timebox.android.ui.components.ScreenBackButton()
+                if (!readOnly) com.timebox.android.ui.components.ScreenBackButton()
                 Text(
                     text = "Day",
                     style = TimeboxTheme.type.screenTitle,
@@ -124,7 +126,7 @@ internal fun DayCalendarHeader(
                     modifier = Modifier.padding(end = 12.dp),
                 )
             }
-            Row(
+            if (!readOnly) Row(
                 modifier = Modifier.align(Alignment.CenterVertically),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -163,7 +165,7 @@ internal fun DayCalendarHeader(
                         color = colors.on,
                     )
                 }
-                CurrentRangeAction(
+                if (!readOnly) CurrentRangeAction(
                     state = when {
                         today == null -> CurrentRangeState.Resolving
                         selectedDate == today -> CurrentRangeState.Current
@@ -180,6 +182,7 @@ internal fun DayCalendarHeader(
                 selectedDate = selectedDate,
                 today = today,
                 onSelectDate = onSelectDate,
+                readOnly = readOnly,
             )
         }
         Spacer(Modifier.height(7.dp))
@@ -231,6 +234,7 @@ private fun WeekRow(
     selectedDate: LocalDate,
     today: LocalDate?,
     onSelectDate: (LocalDate) -> Unit,
+    readOnly: Boolean,
 ) {
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var settling by remember { mutableStateOf(false) }
@@ -271,7 +275,7 @@ private fun WeekRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .pointerInput(selectedDate, pageWidthPx) {
+                .then(if (readOnly) Modifier else Modifier.pointerInput(selectedDate, pageWidthPx) {
                 detectHorizontalDragGestures(
                     onDragStart = {
                         if (!isSettling.value) dragOffsetPx = 0f
@@ -286,9 +290,9 @@ private fun WeekRow(
                         }
                     },
                 )
-                },
+                }),
         ) {
-            (-1..1).forEach { pagePosition ->
+            (if (readOnly) 0..0 else -1..1).forEach { pagePosition ->
                 val pageSelectedDate = selectedDate.plusDays(pagePosition * 7L)
                 val interactive = pagePosition == 0 && !settling
                 Row(
@@ -310,6 +314,7 @@ private fun WeekRow(
                             selected = date == pageSelectedDate,
                             today = date == today,
                             enabled = interactive,
+                            readOnly = readOnly,
                             onClick = { selectDate.value(date) },
                             modifier = Modifier.weight(1f),
                         )
@@ -326,6 +331,7 @@ private fun WeekDateCell(
     selected: Boolean,
     today: Boolean,
     enabled: Boolean,
+    readOnly: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
@@ -355,7 +361,7 @@ private fun WeekDateCell(
                     else -> ""
                 }
             }
-            .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+            .then(if (readOnly) Modifier else Modifier.selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick))
             .padding(vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

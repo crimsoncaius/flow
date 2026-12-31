@@ -104,7 +104,7 @@ private class Jump(val date: LocalDate) {
 
 /** The lane totals for the shown date, held above the column while dates scroll beneath. */
 @Composable
-internal fun DayLaneHeader(state: DayUiState, onRetry: (LocalDate) -> Unit, appLane: DayUsage? = null) {
+internal fun DayLaneHeader(state: DayUiState, onRetry: (LocalDate) -> Unit, appLane: DayUsage? = null, actualAwaitingSync: Boolean = false) {
     val colors = TimeboxTheme.colors
     val totals = state.day?.laneTotals()
     Row(
@@ -118,7 +118,8 @@ internal fun DayLaneHeader(state: DayUiState, onRetry: (LocalDate) -> Unit, appL
         Spacer(Modifier.width(TimeboxDimens.gutterWidth))
         if (appLane == null) {
             Kicker(laneHeader("Planned", totals?.planned ?: 0), colors.planned, Modifier.weight(1f))
-            Kicker(laneHeader("Actual", totals?.actual ?: 0), colors.actual, Modifier.weight(1f))
+            Kicker(if (actualAwaitingSync) "Actual · Awaiting sync" else laneHeader("Actual", totals?.actual ?: 0),
+                colors.actual, Modifier.weight(1f))
         } else {
             @Composable fun header(label: String, total: String, tint: Color, weight: Float = 1f) {
                 Column(Modifier.weight(weight), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -153,7 +154,10 @@ internal fun DayColumn(
     val density = LocalDensity.current
     val zoom = LocalTimelineZoom.current
     val scope = rememberCoroutineScope()
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = dayColumnIndex(state.date))
+    val startup = LocalSavedDayPromotion.current
+    val initialOffset = startup?.takeIf { it.minute != null && it.day.date == state.date }
+        ?.let { it.scrollOffset + with(density) { 2.dp.roundToPx() } } ?: 0
+    val list = rememberLazyListState(dayColumnIndex(state.date), initialOffset)
     val slotPx = with(density) { TimeboxDimens.slotHeight.toPx() }
     val gridPx: (Float) -> Float = { scale -> slotPx * scale * GRID_SLOTS }
     val headroomPx = with(density) { 24.dp.roundToPx() }
@@ -211,7 +215,9 @@ internal fun DayColumn(
         val current = latestState
         val day = current.page(target.date).day
         val destination = latestLanding?.takeIf { it.date == target.date }
+        val savedAnchor = startup?.takeIf { it.day.date == target.date && it.day.timezone == day?.timezone }?.takeMinute()
         val opening = destination?.let { InitialScroll(it.minute, oneThirdDown = !it.draft) }
+            ?: savedAnchor?.let { InitialScroll(it, oneThirdDown = true) }
             ?: day?.let { if (current.skipScrollToNow) InitialScroll(current.selectedBlock?.startMinute ?: DEFAULT_SCROLL_MINUTE, false) else initialScroll(it, null) }
             ?: InitialScroll(DEFAULT_SCROLL_MINUTE, oneThirdDown = false)
         val headroom = if (destination?.draft == true) {

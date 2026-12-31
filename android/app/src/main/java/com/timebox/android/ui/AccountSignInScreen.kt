@@ -75,6 +75,7 @@ private val SignInHeadingFamily = FontFamily(
 internal fun AccountSignInScreen(
     state: AccountAuthState,
     auth: AccountAuth,
+    onSignOut: () -> Unit,
     onSignIn: () -> Unit,
 ) {
     val colors = TimeboxTheme.colors
@@ -84,10 +85,12 @@ internal fun AccountSignInScreen(
         is AccountAuthState.Retry -> state.message
         AccountAuthState.WaitingForBrowser -> "Finish signing in with Google in your browser."
         AccountAuthState.PendingDeletion -> com.timebox.android.auth.AccountAuthFailure.PENDING_DELETION.text
+        AccountAuthState.RecoveryNeedsSignIn -> "Sign out on this device, then sign in again to recover your account."
+        AccountAuthState.EraseFailed -> "Could not remove saved account data. Retry to finish signing out."
         is AccountAuthState.Checking, is AccountAuthState.Active -> {
             // The verified planner can arrive one frame after the Active state.
             Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
-                Text(
+                if (!com.timebox.android.BuildConfig.SAVED_DAY_PREVIEW) Text(
                     "Checking your session…",
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     color = colors.onVariant,
@@ -119,7 +122,7 @@ internal fun AccountSignInScreen(
             content = {
                 SignInPlanner(artWidth, wide, topInsets)
                 SignInForm(
-                    state, auth, onSignIn, compact, headingSize, message,
+                    state, auth, onSignOut, onSignIn, compact, headingSize, message,
                     modifier = if (wide) Modifier.windowInsetsPadding(topInsets) else Modifier,
                 )
             },
@@ -164,6 +167,7 @@ private fun SignInPlanner(imageWidth: Dp, wide: Boolean, topInsets: WindowInsets
 private fun SignInForm(
     state: AccountAuthState,
     auth: AccountAuth,
+    onSignOut: () -> Unit,
     onSignIn: () -> Unit,
     compact: Boolean,
     headingSize: TextUnit,
@@ -225,17 +229,21 @@ private fun SignInForm(
                     Spacer(Modifier.height(if (compact) 18.dp else 22.dp))
                     SignInActions(auth, onSignIn)
                 }
-                is AccountAuthState.Retry, AccountAuthState.PendingDeletion -> {
+                is AccountAuthState.Retry, AccountAuthState.PendingDeletion, AccountAuthState.RecoveryNeedsSignIn -> {
                     Spacer(Modifier.height(if (compact) 18.dp else 22.dp))
                     if (state == AccountAuthState.PendingDeletion) SignInButton("Recover account", auth::recover)
-                    else SignInButton("Retry", auth::retry)
+                    else if (state is AccountAuthState.Retry) SignInButton("Retry", auth::retry)
                     TextButton(
-                        onClick = auth::signOut,
+                        onClick = onSignOut,
                         modifier = Modifier.padding(top = 8.dp),
                         contentPadding = PaddingValues(0.dp),
                     ) {
                         Text("Sign out", color = colors.on, style = type.body, textDecoration = TextDecoration.Underline)
                     }
+                }
+                AccountAuthState.EraseFailed -> {
+                    Spacer(Modifier.height(18.dp))
+                    SignInButton("Retry", auth::retryErase)
                 }
                 else -> Unit
             }

@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 
 /** Snapshot and outbox commit together. Local edits never re-encrypt the Task list. */
 internal class BattlePlanDatabase(
@@ -84,7 +85,18 @@ internal class BattlePlanDatabase(
 
     // Decode directly from each encrypted record without materializing the
     // entire Task graph as an intermediate JSON tree.
-    fun loadState(): BattlePlanDiskState? = readRecords()?.let { (snapshot, queue) ->
+    fun loadState(): BattlePlanDiskState? = decodeState(readRecords())
+
+    fun readExistingState(): BattlePlanDiskState? {
+        if (!path.isFile || File(path.path + "-journal").exists()) return null
+        if (File(path.path + "-wal").exists() && !File(path.path + "-shm").exists()) return null
+        val flags = SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+        return SQLiteDatabase.openDatabase(path.path, null, flags, { throw IOException("Task storage is damaged.") }).use { db ->
+            if (db.version != 1) null else decodeState(readRecords(db))
+        }
+    }
+
+    private fun decodeState(records: Pair<String, String>?): BattlePlanDiskState? = records?.let { (snapshot, queue) ->
         val base = Json.decodeFromString<BattlePlanDiskState>(snapshot)
         Json.decodeFromString<BattlePlanDiskState>(queue).copy(
             tasks = base.tasks, projects = base.projects, taskTypes = base.taskTypes,
@@ -93,8 +105,9 @@ internal class BattlePlanDatabase(
         )
     }
 
-    @Synchronized private fun readRecords(): Pair<String, String>? {
-        val db = open()
+    @Synchronized private fun readRecords(): Pair<String, String>? = readRecords(open())
+
+    private fun readRecords(db: SQLiteDatabase): Pair<String, String>? {
         val snapshot = record(db, "snapshot").load()
         val queue = record(db, "queue").load()
         if (snapshot == null && queue == null) return null

@@ -159,6 +159,7 @@ class DayViewModel(
     private val readinessCoordinator: ReadyToPlanCoordinator,
     private val activityRepository: ActivityRepository? = null,
     injectedUndoLifecycle: UndoLifecycle? = null,
+    startupDay: Day? = null,
 ) : ViewModel() {
 
     private val launchScope: CoroutineScope get() = injectedScope ?: viewModelScope
@@ -166,7 +167,9 @@ class DayViewModel(
     private val bridgeScope: CoroutineScope =
         if (injectedScope == null) viewModelScope else CoroutineScope(injectedScope.coroutineContext + Job())
 
-    private val _state = MutableStateFlow(DayUiState())
+    private val _state = MutableStateFlow(startupDay?.let {
+        DayUiState(date = it.date, today = it.date, pages = mapOf(it.date to DayPageState(it, loading = false)))
+    } ?: DayUiState())
     val state: StateFlow<DayUiState> = _state.asStateFlow()
     private var typesLoaded = false
     private var appActivityRequestId = 0L

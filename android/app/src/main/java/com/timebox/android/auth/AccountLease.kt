@@ -7,6 +7,9 @@ import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
@@ -20,6 +23,7 @@ internal class AccountLease(
     private val now: () -> Long,
     private val refresh: (AccountLease) -> Unit,
     private val denied: (AccountLease) -> Unit,
+    private val rejected: (AccountLease) -> Unit = denied,
 ) {
     @Volatile var installation: String? = null
     @Volatile var revokeBody: String? = null
@@ -73,13 +77,13 @@ internal class AccountLease(
         val initial = getBearer(call)
         val response = chain.proceed(request.newBuilder().header("Authorization", "Bearer ${initial.token}").build())
         if (response.code != 401 || request.body?.isOneShot() == true || request.body?.isDuplex() == true) {
-            return validate(call, response)
+            return validate(call, response, initial)
         }
 
         response.close()
         val replacement = getBearer(call, initial)
         val retried = chain.proceed(request.newBuilder().header("Authorization", "Bearer ${replacement.token}").build())
-        return validate(call, retried)
+        return validate(call, retried, replacement)
     }
 
     private fun getBearer(call: Call, rejected: AccountBearer? = null): AccountBearer = refreshLock.withLock {
@@ -100,8 +104,16 @@ internal class AccountLease(
         ) throw IOException("The planner request is outside the Flow server origin.")
     }
 
-    private fun validate(call: Call, response: Response): Response {
-        if (response.code == 401 || response.code == 403) denied(this)
+    private fun validate(call: Call, response: Response, sent: AccountBearer): Response {
+        if (sent === bearer.get() && !call.isCanceled()) {
+            if (response.code == 401) rejected(this)
+            if (response.code == 403) {
+                val detail = runCatching {
+                    Json.parseToJsonElement(response.peekBody(4096).string()).jsonObject["detail"]?.jsonPrimitive?.content
+                }.getOrNull()
+                if (detail == "Access denied" || detail == "Account pending deletion") denied(this)
+            }
+        }
         if (active && !call.isCanceled()) return response
         response.close()
         throw closedAccountLease()

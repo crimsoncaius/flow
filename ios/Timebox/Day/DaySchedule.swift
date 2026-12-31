@@ -4,21 +4,24 @@ import TimeboxCore
 /// One elapsed-time axis for three reporting dates keeps overnight cards intact.
 /// Recenter only after a scroll settles so a midnight crossing cannot interrupt a pan.
 struct DaySchedule: View {
-    let model: DayModel
+    let model: DayModel?
+    let axis: DayAxis
+    let scrollMemory: DayScrollRelay
     @Binding var date: Date
     let now: Date
     let items: [DayItem]
     @Binding var scale: Double
-    let showApps: Bool
-    let showAppHour: (DateInterval) -> Void
+    var showApps = false
+    var showAppHour: (DateInterval) -> Void = { _ in }
     let listMode: Bool
-    let todayRequest: Int
-    let open: (DayItem) -> Void
-    let add: (Date, Bool, JSON?) -> Void
-    let chooseTask: () -> Void
-    let setTime: (JSON) -> Void
+    var todayRequest = 0
+    var actualAwaitingSync = false
+    var open: (DayItem) -> Void = { _ in }
+    var add: (Date, Bool, JSON?) -> Void = { _, _, _ in }
+    var chooseTask: () -> Void = {}
+    var setTime: (JSON) -> Void = { _ in }
 
-    @Environment(DayAssistant.self) private var assistant
+    @Environment(DayAssistant.self) private var assistant: DayAssistant?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -65,10 +68,11 @@ struct DaySchedule: View {
         let symbol: String
     }
 
-    private var axis: DayAxis { model.axis }
+    private var readOnly: Bool { model == nil }
+    private var planning: Bool { model?.planning == true }
     private var selected: Date { axis.day(date) }
-    private var first: Date { axis.shift(date, by: -1) }
-    private var last: Date { axis.shift(date, by: 2) }
+    private var first: Date { axis.shift(date, by: readOnly ? 0 : -1) }
+    private var last: Date { axis.shift(date, by: readOnly ? 1 : 2) }
     private var hour: CGFloat { DayViewport.defaultHour * DayViewport.zoom(scale) }
     private var viewport: DayViewport {
         DayViewport(axis: axis, selected: selected, scale: scale, height: anchor.height)
@@ -82,7 +86,7 @@ struct DaySchedule: View {
     private var focusY: CGFloat { viewport.readingLine }
 
     private var draft: DayItem? {
-        guard let item = assistant.range?.card(axis), item.interval.start < last,
+        guard let item = assistant?.range?.card(axis), item.interval.start < last,
               item.interval.end > first else { return nil }
         return item
     }
@@ -91,8 +95,8 @@ struct DaySchedule: View {
         VStack(spacing: 0) {
             if listMode || typeSize.isAccessibilitySize || voiceOver {
                 list
-            } else if model.planning {
-                planningWorkspace
+            } else if let model, planning {
+                planningWorkspace(model)
             } else {
                 HStack(spacing: gap) {
                     Color.clear.frame(width: gutter, height: 1)
@@ -114,15 +118,15 @@ struct DaySchedule: View {
             }
         }
         .foregroundStyle(Color.ink)
-        .keyframeAnimator(initialValue: CGFloat.zero, trigger: assistant.answerVisit?.flight?.id) { view, offset in
+        .keyframeAnimator(initialValue: CGFloat.zero, trigger: assistant?.answerVisit?.flight?.id) { view, offset in
             view.offset(x: offset).opacity(1 - abs(offset) / 40)
         } keyframes: { _ in
-            MoveKeyframe(18 * (assistant.answerVisit?.flight?.direction ?? 0))
+            MoveKeyframe(18 * (assistant?.answerVisit?.flight?.direction ?? 0))
             CubicKeyframe(0, duration: 0.41)
         }
     }
 
-    private var planningWorkspace: some View {
+    private func planningWorkspace(_ model: DayModel) -> some View {
         GeometryReader { geometry in
             let remaining = geometry.size.width - 24 - gutter - gap * 2
             let railWidth = min(152, max(112, remaining * 0.38))
@@ -173,12 +177,14 @@ struct DaySchedule: View {
         }
         let name = actual ? "Actual" : "Planned"
         let length = DayAxis.length(duration)
-        return Text((duration > 0 ? "\(name) \(length)" : name).uppercased())
+        let awaiting = actual && actualAwaitingSync
+        let title = awaiting ? "Actual · Awaiting sync" : duration > 0 ? "\(name) \(length)" : name
+        return Text(title.uppercased())
             .font(.timeboxBody(10.5, weight: .medium)).tracking(0.94)
             .lineLimit(showApps ? 2 : 1).minimumScaleFactor(0.75)
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(actual ? Color.actual : Color.planned)
-            .accessibilityLabel("\(name), \(length)").accessibilityAddTraits(.isHeader)
+            .accessibilityLabel(awaiting ? title : "\(name), \(length)").accessibilityAddTraits(.isHeader)
     }
 
     @GestureState private var previewX: CGFloat = 0
@@ -188,7 +194,7 @@ struct DaySchedule: View {
             HStack(spacing: gap) {
                 Color.clear.frame(width: gutter)
                 background(false)
-                if !model.planning {
+                if !planning {
                     background(true)
                     if showApps { Color.card.frame(width: appWidth) }
                 }
@@ -197,14 +203,14 @@ struct DaySchedule: View {
             HStack(alignment: .top, spacing: gap) {
                 Color.clear.frame(width: gutter)
                 lane(false)
-                if !model.planning {
+                if !planning {
                     lane(true)
                     if showApps { appLane }
                 }
             }
         }
         .overlay(alignment: .topLeading) { if now >= first && now < last { nowLine } }
-        .frame(height: y(last)).padding(.horizontal, model.planning ? 0 : 12)
+        .frame(height: y(last)).padding(.horizontal, planning ? 0 : 12)
     }
 
     private var appLane: some View {
@@ -269,10 +275,13 @@ struct DaySchedule: View {
                 if previousHeight == 0 {
                     jump()
                 } else if !anchor.scrolled, let opening = anchor.openingTop,
-                          axis.day(now) == selected, model.scroll.top(on: selected, axis: axis) == opening {
-                    model.scroll.clear(on: selected, axis: axis)
+                          axis.day(now) == selected, scrollMemory.memory.top(on: selected, axis: axis) == opening {
+                    scrollMemory.memory.clear(on: selected, axis: axis)
                     jump()
                 }
+            }
+            if readOnly && anchor.scrolled && size.height > 0 {
+                scrollMemory.memory.remember(top: instant(size.width), on: selected, axis: axis)
             }
             updateCue()
         }
@@ -285,16 +294,16 @@ struct DaySchedule: View {
             anchor.nextTop = nil
             jump()
         }
-        .onChange(of: assistant.range, initial: true) { _, _ in updateCue() }
-        .onChange(of: assistant.highlights) { _, _ in updateCue() }
-        .onChange(of: assistant.landing, initial: true) { _, landing in
-            guard let landing else { return }
+        .onChange(of: assistant?.range, initial: true) { _, _ in updateCue() }
+        .onChange(of: assistant?.highlights) { _, _ in updateCue() }
+        .onChange(of: assistant?.landing, initial: true) { _, landing in
+            guard let assistant, let landing else { return }
             let answer = assistant.answerVisit
             if answer?.selected != nil { answer?.originTop = instant(anchor.y) }
             visit(landing.instant, restoring: answer?.selected == nil ? answer?.originTop : nil)
             assistant.consume(landing)
         }
-        .onChange(of: model.loaded(date)) { _, loaded in
+        .onChange(of: (model?.loaded(date) ?? true)) { _, loaded in
             if loaded && !anchor.scrolled { jump() }
         }
         .onChange(of: scale) { old, _ in
@@ -302,11 +311,11 @@ struct DaySchedule: View {
             let point = pinch?.y ?? focusY
             let held = pinch?.instant ?? previous.instant(anchor.y + point)
             let top = viewport.top(showing: held, at: point)
-            model.scroll.remember(top: top, on: selected, axis: axis)
+            scrollMemory.memory.remember(top: top, on: selected, axis: axis)
             scroll.scrollTo(y: y(top))
         }
         .onChange(of: todayRequest) { _, _ in
-            model.scroll.clear(on: selected, axis: axis)
+            scrollMemory.memory.clear(on: selected, axis: axis)
             anchor.nextTop = nil
             jump()
         }
@@ -322,7 +331,7 @@ struct DaySchedule: View {
         }
         .onDisappear {
             if anchor.scrolled && anchor.height > 0 {
-                model.scroll.remember(top: instant(anchor.y), on: selected, axis: axis)
+                scrollMemory.memory.remember(top: instant(anchor.y), on: selected, axis: axis)
             }
         }
         .accessibilityIdentifier("day.timeline")
@@ -332,11 +341,11 @@ struct DaySchedule: View {
         let start: Date
         let end: Date
         let title: String
-        if let range = assistant.range, let item = range.card(axis) {
+        if let range = assistant?.range, let item = range.card(axis) {
             start = item.interval.start
             end = item.interval.end
             title = range.name
-        } else if let target = assistant.arrivals.first(where: { assistant.highlights.contains($0.id) }) {
+        } else if let assistant, let target = assistant.arrivals.first(where: { assistant.highlights.contains($0.id) }) {
             start = target.instant
             end = target.end ?? start
             title = target.name
@@ -355,7 +364,7 @@ struct DaySchedule: View {
 
     private func visit(_ instant: Date, restoring savedTop: Date? = nil) {
         let top = savedTop ?? viewport.top(showing: instant)
-        model.scroll.remember(top: top, on: instant, axis: axis)
+        scrollMemory.memory.remember(top: top, on: instant, axis: axis)
         if axis.day(instant) == selected {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.26)) { scroll.scrollTo(y: y(top)) }
         } else {
@@ -365,7 +374,7 @@ struct DaySchedule: View {
     }
 
     @ViewBuilder private var offscreenCue: some View {
-        if let cue, drag == nil {
+        if let cue, let assistant, drag == nil {
             Button { visit(cue.date) } label: {
                 Label("\(cue.title) · \(axis.label(cue.date, relativeTo: selected))", systemImage: cue.symbol)
                     .font(.timeboxBody(13, weight: .semibold)).lineLimit(1)
@@ -381,12 +390,13 @@ struct DaySchedule: View {
     private func jump() {
         guard anchor.height > 0 else { return }
         anchor.scrolled = false
-        let saved = anchor.nextTop ?? model.scroll.top(on: selected, axis: axis)
-        let target = saved ?? viewport.opening(now: now, items: items)
+        let saved = anchor.nextTop ?? scrollMemory.memory.top(on: selected, axis: axis)
+        let opening = saved ?? viewport.opening(now: now, items: items)
+        let target = readOnly ? instant(min(max(0, y(opening)), max(0, y(last) - anchor.height))) : opening
         if saved == nil { anchor.openingTop = target }
         else if saved != anchor.openingTop { anchor.openingTop = nil }
-        if anchor.nextTop != nil || model.loaded(date) {
-            model.scroll.remember(top: target, on: selected, axis: axis)
+        if anchor.nextTop != nil || (model?.loaded(date) ?? true) {
+            scrollMemory.memory.remember(top: target, on: selected, axis: axis)
         }
         anchor.nextTop = nil
         scroll.scrollTo(y: y(target))
@@ -396,8 +406,8 @@ struct DaySchedule: View {
     private func settle() {
         let top = instant(anchor.y)
         let center = axis.day(instant(anchor.y + focusY))
-        model.scroll.remember(top: top, on: center, axis: axis)
-        if center != selected {
+        scrollMemory.memory.remember(top: top, on: center, axis: axis)
+        if !readOnly && center != selected {
             anchor.nextTop = top
             date = center
         }
@@ -405,7 +415,7 @@ struct DaySchedule: View {
 
     private var zoom: some Gesture {
         MagnifyGesture().onChanged { value in
-            guard drag == nil else { return }
+            guard !readOnly, drag == nil else { return }
             let point = value.startLocation.y
             if pinch == nil { pinch = (scale, instant(anchor.y + point), point) }
             if let pinch { scale = DayViewport.zoom(pinch.scale * value.magnification) }
@@ -419,7 +429,7 @@ struct DaySchedule: View {
         DragGesture(minimumDistance: 30)
             .updating($previewX) { value, offset, _ in
                 let delta = value.translation
-                guard !reduceMotion, !anchor.suppressSwipe, drag == nil, !holding, pinch == nil,
+                guard !readOnly, !reduceMotion, !anchor.suppressSwipe, drag == nil, !holding, pinch == nil,
                       abs(delta.width) > abs(delta.height) * 1.5 else { return }
                 offset = delta.width
             }
@@ -427,6 +437,7 @@ struct DaySchedule: View {
             if drag != nil || holding || pinch != nil { anchor.suppressSwipe = true }
         }.onEnded { gesture in
             defer { anchor.suppressSwipe = false }
+            guard !readOnly else { return }
             let delta = gesture.translation
             guard let days = DayViewport.swipe(horizontal: delta.width, vertical: delta.height,
                 editing: anchor.suppressSwipe || drag != nil || holding || pinch != nil) else { return }
@@ -483,11 +494,11 @@ struct DaySchedule: View {
             .overlay(alignment: .trailing) { (actual ? Color.actualBorder : Color.planBorder).frame(width: 1) }
             .contentShape(Rectangle())
             .onTapGesture { point in
-                guard acceptsTap else { return }
+                guard !readOnly, acceptsTap else { return }
                 add(instant(point.y), actual, nil)
             }
             .dropDestination(for: String.self) { tokens, point in
-                guard !actual, model.planning,
+                guard let model, !actual, planning,
                       let task = model.available(date).first(where: { "timebox.day.\($0.id)" == tokens.first })
                 else { return false }
                 add(instant(point.y), false, task)
@@ -503,21 +514,21 @@ struct DaySchedule: View {
                 let span = active ? drag?.interval ?? item.interval : item.interval
                 let top = max(0, y(span.start))
                 let height = max(1, min(y(last), y(span.end)) - top)
-                let layout = DayCardLayout(height: height, editable: !item.running && !item.imported,
+                let layout = DayCardLayout(height: height, editable: !readOnly && !item.running && !item.imported,
                                            resizing: active && drag?.edge != .move)
                 Group {
                     if item.kind == .assistant {
                         AssistantDraftCard(item: item, axis: axis, interval: span, layout: layout,
-                                           conflict: assistant.conflict != nil)
+                                           conflict: assistant?.conflict != nil)
                     } else {
                         DayCard(item: item, axis: axis, interval: span, layout: layout,
-                                dragging: active, planning: model.planning)
+                                dragging: active, planning: planning)
                     }
                 }
                     .rotationEffect(.degrees(active && drag?.edge == .move && !reduceMotion ? -1 : 0))
                     .shadow(color: .black.opacity(active ? 0.18 : 0), radius: active ? 8 : 0, y: active ? 4 : 0)
                     .overlay {
-                        if assistant.highlights.contains(item.id) {
+                        if assistant?.highlights.contains(item.id) == true {
                             if layout.useStartMarker(running: item.running) {
                                 Circle().fill(Color.actual).frame(width: 10, height: 10)
                             } else {
@@ -526,18 +537,17 @@ struct DaySchedule: View {
                             }
                         }
                     }
-                    .modifier(TrackingReveal(started: item.running && assistant.trackingArrival?.id == item.id
-                        && !reduceMotion ? assistant.trackingArrival?.started : nil))
+                    .modifier(TrackingReveal(started: item.running && assistant?.trackingArrival?.id == item.id
+                        && !reduceMotion ? assistant?.trackingArrival?.started : nil))
                     .padding(.horizontal, 3)
-                    .answerTarget(item, visit: assistant.answerVisit)
+                    .answerTarget(item, visit: assistant?.answerVisit)
                     .contentShape(Rectangle())
-                    .onTapGesture { if acceptsTap { open(item) } }
+                    .onTapGesture { if !readOnly && acceptsTap { open(item) } }
                     .simultaneousGesture(hold(item, layout: layout))
                     .offset(y: top).zIndex(active ? 3 : item.kind == .assistant ? 2 : 1)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(item.title), \(axis.spokenRange(span, on: selected)), \(DayAxis.length(span.duration))")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { open(item) }
+                    .modifier(DayCardAction(action: readOnly ? nil : { open(item) }))
                     .accessibilityIdentifier("day.\(item.id)")
             }
         }
@@ -550,7 +560,7 @@ struct DaySchedule: View {
                 if case .second(true, _) = sequence { state = true }
             }
             .onChanged { sequence in
-                guard !item.running, !item.imported, !model.saving, pinch == nil,
+                guard let model, !item.running, !item.imported, !model.saving, pinch == nil,
                       case .second(true, let finger?) = sequence else { return }
                 if drag == nil {
                     let origin = instant(anchor.y + finger.startLocation.y)
@@ -561,7 +571,7 @@ struct DaySchedule: View {
                 updateDrag(finger.location.y)
             }
             .onEnded { _ in
-                guard let current = drag else { return }
+                guard let model, let current = drag else { return }
                 drag = nil
                 guard current.item.kind != .assistant else { return }
                 Task { await model.move(current.item, to: current.interval) }
@@ -575,7 +585,7 @@ struct DaySchedule: View {
         let delta = instant(anchor.y + finger).timeIntervalSince(current.origin)
         if current.item.kind == .assistant, let original = DayAssistantRange(current.item.record, axis: axis) {
             let next = original.shift(current.edge, by: Int((delta / 300).rounded()) * 5)
-            assistant.change(next)
+            assistant?.change(next)
             current.interval = next.card(axis)?.interval ?? current.interval
         } else { current.interval = current.item.dragged(current.edge, seconds: delta) }
         drag = current
@@ -608,7 +618,7 @@ struct DaySchedule: View {
             LazyVStack(alignment: .leading, spacing: 6) {
                 listLane(false)
                 listLane(true)
-                if showApps && !model.planning {
+                if showApps && !planning {
                     Text("App Activity").font(.timeboxBody(17, weight: .semibold))
                         .padding(.top, 12).accessibilityAddTraits(.isHeader)
                     ScreenTimeReport(surface: .timeline, interval: axis.clock.dayInterval(containing: selected))
@@ -620,21 +630,21 @@ struct DaySchedule: View {
         }
         .scrollPosition(id: $listID, anchor: .top)
         .onChange(of: selected, initial: true) { _, _ in
-            listID = model.scroll.listID(on: selected, axis: axis) ?? "planned"
+            listID = scrollMemory.memory.listID(on: selected, axis: axis) ?? "planned"
         }
         .onChange(of: listID) { _, id in
-            if let id, model.loaded(selected) { model.scroll.remember(listID: id, on: selected, axis: axis) }
+            if let id, (model?.loaded(selected) ?? true) { scrollMemory.memory.remember(listID: id, on: selected, axis: axis) }
         }
         .onChange(of: todayRequest) { _, _ in
-            model.scroll.clear(on: selected, axis: axis)
+            scrollMemory.memory.clear(on: selected, axis: axis)
             listID = "planned"
         }
-        .onChange(of: assistant.landing, initial: true) { _, arrival in
-            guard let arrival else { return }
+        .onChange(of: assistant?.landing, initial: true) { _, arrival in
+            guard let assistant, let arrival else { return }
             if let visit = assistant.answerVisit {
                 if visit.selected != nil { visit.originListID = listID }
                 let target = visit.selected?.id ?? visit.originListID ?? "planned"
-                model.scroll.remember(listID: target, on: arrival.instant, axis: axis)
+                scrollMemory.memory.remember(listID: target, on: arrival.instant, axis: axis)
                 listID = target
             } else {
                 listID = draft?.id ?? assistant.highlights.first ?? "planned"
@@ -652,7 +662,7 @@ struct DaySchedule: View {
         let total = entries.reduce(0) { $0 + ($1.interval.intersection(with: day)?.duration ?? 0) }
         let answer = !actual && draft?.interval.intersection(with: day) != nil ? draft : nil
         let rows = (entries + [answer].compactMap { $0 }).sorted { $0.interval.start < $1.interval.start }
-        Text("\(actual ? "Actual" : "Planned") · \(DayAxis.length(total))")
+        Text(actual && actualAwaitingSync ? "Actual · Awaiting sync" : "\(actual ? "Actual" : "Planned") · \(DayAxis.length(total))")
             .font(.timeboxBody(17, weight: .semibold))
             .foregroundStyle(actual ? Color.actual : Color.planned)
             .padding(.top, 12)
@@ -661,8 +671,7 @@ struct DaySchedule: View {
         ForEach(rows) { item in
             let duration = DayAxis.length(item.interval.duration)
             let prefix = item.running ? "Running, " : item.kind == .assistant || item.kind == .draft ? "Draft, " : ""
-            Button { open(item) } label: {
-                VStack(alignment: .leading, spacing: 4) {
+            let card = VStack(alignment: .leading, spacing: 4) {
                     Text(prefix + item.title).font(.timeboxBody(16, weight: .semibold))
                     Text("\(axis.range(item.interval)) · \(duration)").font(.timeboxBody(14))
                     if let change = axis.change(item.interval) { Text(change) }
@@ -674,23 +683,40 @@ struct DaySchedule: View {
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(actual ? Color.actualTint : Color.planTint, in: RoundedRectangle(cornerRadius: 10))
                 .overlay {
-                    if assistant.highlights.contains(item.id) {
+                    if assistant?.highlights.contains(item.id) == true {
                         RoundedRectangle(cornerRadius: 10).stroke(actual ? Color.actual : Color.planned, lineWidth: 3)
                     }
                 }
+            Group {
+                if readOnly { card.accessibilityElement(children: .ignore) }
+                else {
+                    Button { open(item) } label: { card }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(item.kind == .assistant
+                            ? "Edit this draft with the time controls below." : "Open block details and time controls.")
+                }
             }
-            .buttonStyle(.plain)
-            .answerTarget(item, visit: assistant.answerVisit)
+            .answerTarget(item, visit: assistant?.answerVisit)
             .accessibilityLabel("\(prefix)\(item.title), \(axis.spokenRange(item.interval, on: selected)), \(duration)")
-            .accessibilityHint(item.kind == .assistant ? "Edit this draft with the time controls below." : "Open block details and time controls.")
             .accessibilityIdentifier("day.\(item.id)")
             .id(item.id)
         }
-        Button(actual ? "Add Actual Block" : model.planning ? "Place Task" : "Add Planned Block") {
-            add(selected == axis.day(now) ? now : axis.gridTime(480, on: date), actual, nil)
+        if !readOnly {
+            Button(actual ? "Add Actual Block" : planning ? "Place Task" : "Add Planned Block") {
+                add(selected == axis.day(now) ? now : axis.gridTime(480, on: date), actual, nil)
+            }
+            .frame(minHeight: 44).id(id + ".add")
+            .accessibilityIdentifier("day.\(id).add")
         }
-        .frame(minHeight: 44).id(id + ".add")
-        .accessibilityIdentifier("day.\(id).add")
+    }
+}
+
+private struct DayCardAction: ViewModifier {
+    let action: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let action { content.accessibilityAddTraits(.isButton).accessibilityAction { action() } }
+        else { content }
     }
 }
 

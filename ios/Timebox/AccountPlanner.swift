@@ -53,12 +53,13 @@ struct AccountPlanner: View {
     @State private var noticeDate = Date()
     @State private var voice: VoiceCapture
 
-    init(session: AccountSession, planner: PlannerStore, tracking: TrackingStore) {
+    init(session: AccountSession, planner: PlannerStore, tracking: TrackingStore,
+         scrollRelay: DayScrollRelay = DayScrollRelay()) {
         self.session = session
         self.planner = planner
         self.tracking = tracking
         _workouts = State(initialValue: WorkoutStore(account: planner.account, storage: planner.storage, tracking: tracking))
-        _dayModel = State(initialValue: DayModel(planner: planner, tracking: tracking))
+        _dayModel = State(initialValue: DayModel(planner: planner, tracking: tracking, scrollRelay: scrollRelay))
         let day = DayAssistant(planner: planner)
         _assistant = State(initialValue: AssistantSession(planner: planner, tracking: tracking, day: day))
         _voice = State(initialValue: VoiceCapture(planner: planner, tracking: tracking))
@@ -98,7 +99,7 @@ struct AccountPlanner: View {
     private func updateContext() { assistant.updateScreen(pages.selection, date: pages.day, extras: extras) }
 
     private var activeAccount: Bool {
-        phase == .active && unlocked && !session.endingAccount && session.active === planner.account
+        phase == .active && unlocked && session.phase == .active && !session.endingAccount && session.active === planner.account
     }
 
     private var canOpenQuick: Bool {
@@ -269,7 +270,7 @@ struct AccountPlanner: View {
         .environment(dayModel)
         .environment(pages)
         .onChange(of: planner.clock.calendar.timeZone, initial: true) { _, zone in
-            pages.useReportingZone(zone)
+            if zone == planner.account.timeZone { pages.useReportingZone(zone) }
         }
         .onChange(of: planner.types) { old, next in
             pages.updateTaskTypes(from: old, to: next, resolve: planner.resolved)
@@ -312,7 +313,7 @@ struct AccountPlanner: View {
         .sheet(isPresented: $customizing) { ShortcutEditor(layout: layout) }
         .sheet(isPresented: $reviewing) { NavigationStack { PlannerSyncView(planner: planner) } }
         .sheet(isPresented: $quick) { QuickTrackingView(voice: voice, activation: quickActivation) }
-        .trackingSheets(store: tracking, planner: planner)
+        .trackingSheets(store: tracking, planner: planner, enabled: activeAccount)
         .environment(\.workoutStore, workouts)
         .environment(\.workoutTracking, tracking)
         .environment(\.openWorkout, WorkoutNavigation { openWorkout($0) })
@@ -360,6 +361,9 @@ struct AccountPlanner: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
             unlocked = true
         }
+        .onChange(of: activeAccount) { _, available in
+            if !available && session.phase != .active { voice.cancel() }
+        }
         .onChange(of: canOpenQuick, initial: true) { _, ready in
             guard ready else { return }
             QuickTrackingLaunch.shared.pending = false
@@ -390,12 +394,12 @@ struct AccountPlanner: View {
             if phase == .background { pages.background(clock: planner.clock) }
             if phase == .active { pages.resume(clock: planner.clock) }
         }
-        .task(id: phase) { if phase == .active { await assistant.decisions.recover() } }
+        .task(id: activeAccount) { if activeAccount { await assistant.decisions.recover() } }
         .environment(\.calendar, planner.clock.calendar)
         .environment(\.timeZone, planner.clock.calendar.timeZone)
         .task(id: activeAccount) {
             if activeAccount { await AssistantDelivery.shared.resume(assistant) }
-            else { await AssistantDelivery.shared.change("away") }
+            else if session.phase == .active { await AssistantDelivery.shared.change("away") }
         }
         .task(id: activeAccount ? AssistantDelivery.shared.pending : nil) {
             if activeAccount, let tap = AssistantDelivery.shared.pending { await assistant.handle(tap) }
@@ -406,9 +410,8 @@ struct AccountPlanner: View {
                 do { try await Task.sleep(for: .milliseconds(2300)) } catch { return }
             }
         }
-        .task(id: phase) {
-            guard phase == .active else { return }
-            await planner.observeChanges()
+        .task(id: activeAccount) {
+            if activeAccount { await planner.observeChanges() }
         }
     }
 
@@ -421,7 +424,8 @@ struct AccountPlanner: View {
     }
 
     @ViewBuilder private var destination: some View {
-        if !planner.ready && pages.selection != .settings {
+        if (!planner.ready && pages.selection != .settings) ||
+            (pages.selection == .day && planner.clock.calendar.timeZone != planner.account.timeZone) {
             if let issue = planner.issue {
                 ContentUnavailableView {
                     Label("Waiting for your planner", systemImage: "icloud.slash")

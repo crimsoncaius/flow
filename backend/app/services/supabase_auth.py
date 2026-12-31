@@ -11,6 +11,11 @@ import httpx
 from app.services.accounts import AccessDenied, GoogleIdentity
 
 
+class VerificationUnavailable(Exception):
+    def __init__(self, retry_after: str | None = None):
+        self.retry_after = retry_after
+
+
 def authenticate_google(token: str, *, url: str, publishable_key: str) -> GoogleIdentity:
     """Trust the session's OAuth AMR only after GoTrue verifies this exact token."""
     if (
@@ -52,10 +57,17 @@ def authenticate_google(token: str, *, url: str, publishable_key: str) -> Google
             trust_env=False,
             timeout=5,
         )
+        if response.status_code in (408, 429) or response.is_server_error:
+            delay = response.headers.get("Retry-After", "")
+            if re.fullmatch(r"[0-9]{1,5}", delay) and int(delay) <= 86400:
+                raise VerificationUnavailable(delay)
+            raise VerificationUnavailable
         if response.status_code != 200:
             raise AccessDenied
         user = response.json()
-    except (ValueError, RecursionError, httpx.HTTPError) as error:
+    except httpx.HTTPError as error:
+        raise VerificationUnavailable from error
+    except (ValueError, RecursionError) as error:
         raise AccessDenied from error
 
     if not isinstance(user, dict) or user.get("is_anonymous") is not False:
