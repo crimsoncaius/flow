@@ -142,7 +142,6 @@ private struct UsageReport: View {
     let summary: Summary
     @State private var selected: ApplicationToken?
     @State private var selectedHour: Date?
-    @State private var expandedHours: Set<Date> = []
     @State private var sortByPickups = false
     @State private var showAll = false
 
@@ -152,15 +151,27 @@ private struct UsageReport: View {
     }
 
     var body: some View {
+        if surface == .timeline {
+            ZStack {
+                UsageTimeline(summary: summary,
+                              icon: { Label($0).labelStyle(.iconOnly) },
+                              name: { Label($0).labelStyle(.titleOnly) },
+                              openApp: { selected = $0 })
+                    .opacity(selected == nil ? 1 : 0)
+                    .allowsHitTesting(selected == nil)
+                    .accessibilityHidden(selected != nil)
+                if selected != nil { reportRows }
+            }.padding(.vertical, 6)
+        } else {
+            reportRows
+        }
+    }
+
+    private var reportRows: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if let selected {
                     detail(selected)
-                } else if surface == .timeline {
-                    UsageTimeline(summary: summary, expanded: $expandedHours,
-                                  icon: { Label($0).labelStyle(.iconOnly) },
-                                  name: { Label($0).labelStyle(.titleOnly) },
-                                  openApp: { selected = $0 })
                 } else {
                     if surface == .overview {
                         overview

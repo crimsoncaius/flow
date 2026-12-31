@@ -87,11 +87,10 @@ struct UsageSummaryTests {
         #expect(summary.total == 225)
         #expect(summary.buckets[summary.hourStarts[1]] == ["A": 30])
         #expect(summary.buckets[summary.hourStarts[2]] == ["A": 150, "B": 45])
-        let night = try #require(summary.timeline(calendar: clock.calendar).first)
-        #expect(night.period == .night)
-        #expect(night.hours.map(\.interval.start) == [summary.hourStarts[2], summary.hourStarts[1]])
-        #expect(night.hours.allSatisfy { $0.gapAfter == nil })
-        #expect(night.hours.map { UsageWindow.hourLabel($0.interval.start, calendar: clock.calendar) } == ["01:00²", "01:00"])
+        let timeline = try #require(UsageTimelineLayout(summary: summary, zoom: 1))
+        #expect(timeline.hours.map(\.interval.start) == [summary.hourStarts[2], summary.hourStarts[1]])
+        #expect(timeline.hours.map(\.offset) == [0, 240])
+        #expect(timeline.hours.map { UsageWindow.hourLabel($0.interval.start, calendar: clock.calendar) } == ["01:00²", "01:00"])
         let secondHour = UsageWindow.hour(at: start.addingTimeInterval(7500), in: day)
         #expect(secondHour.start == summary.hourStarts[2])
         #expect(secondHour.end == summary.hourStarts[3])
@@ -99,7 +98,7 @@ struct UsageSummaryTests {
         #expect(UsageSummary<String>.duration(3690) == "1h 1m")
     }
 
-    @Test func timelineGroupsHoursWithUsageAndShowsOnlyGapsBetweenReportedHours() throws {
+    @Test func timelineIncludesOnlyTheElapsedHoursBetweenFirstAndLastUsage() throws {
         let calendar = ReportingClock(timeZone: .gmt).calendar
         let day = Date(timeIntervalSince1970: 0)
         func at(_ hour: Int) -> Date { day.addingTimeInterval(Double(hour) * 3600) }
@@ -109,18 +108,59 @@ struct UsageSummaryTests {
         summary.record("Photos", at: at(21).addingTimeInterval(300), duration: 1920)
         summary.record("Phone", at: at(10), duration: 120)
 
-        let sections = summary.timeline(calendar: calendar)
-        #expect(sections.map(\.period) == [.evening, .morning])
-        #expect(sections.map(\.total) == [2040, 120])
-        let evening = try #require(sections.first)
-        #expect(evening.hours.map(\.interval) == [DateInterval(start: at(23), end: at(24)),
-                                                 DateInterval(start: at(21), end: at(22))])
-        let mixed = try #require(evening.hours.first)
+        let layout = try #require(UsageTimelineLayout(summary: summary, zoom: 1))
+        #expect(layout.interval == DateInterval(start: at(10), end: at(24)))
+        #expect(layout.height == 14 * 240)
+        #expect(layout.hours.map(\.id) == (10...23).reversed().map(at))
+        #expect(layout.hours.filter { $0.entries.isEmpty }.count == 11)
+        #expect(layout.hours.filter(\.isGapStart).map(\.id) == [at(22), at(20)])
+        let mixed = try #require(layout.hours.first)
         #expect(mixed.entries.map(\.key) == ["Maps", "Clock"])
         #expect(mixed.entries.map(\.value) == [90, 30])
-        #expect(mixed.gapAfter == DateInterval(start: at(22), end: at(23)))
-        #expect(evening.hours.last?.gapAfter == DateInterval(start: at(11), end: at(21)))
-        #expect(sections.last?.hours.last?.gapAfter == nil)
+        #expect(mixed.height == 240)
+        #expect(mixed.usageHeight == 8)
+        #expect(mixed.density == .compact)
+        let long = try #require(layout.hours.first { $0.id == at(21) })
+        #expect(long.offset == 480)
+        #expect(long.usageHeight == 16 * mixed.usageHeight)
+        #expect(long.density == .detailed)
+        let oldest = try #require(layout.hours.last)
+        #expect(oldest.offset == 13 * 240)
+    }
+
+    @Test func shortChecksStayProportionalAndRevealDetailsWithZoom() throws {
+        let start = Date(timeIntervalSince1970: 0)
+        var summary = UsageSummary<String>(window: DateInterval(start: start, duration: 7200))
+        #expect(UsageTimelineLayout(summary: summary, zoom: 1) == nil)
+        summary.record("Clock", at: start.addingTimeInterval(3000), duration: 15)
+        summary.record("Maps", at: start.addingTimeInterval(3620), duration: 30)
+
+        let standard = try #require(UsageTimelineLayout(summary: summary, zoom: 1))
+        #expect(standard.hours.map(\.usageHeight) == [2, 1])
+        #expect(standard.hours.allSatisfy { $0.density == .marker })
+        let minimum = try #require(UsageTimelineLayout(summary: summary, zoom: 0.25))
+        #expect(minimum.hours.map(\.usageHeight) == [1, 0.5])
+        #expect(minimum.hours.map(\.height) == [120, 120])
+        let maximum = try #require(UsageTimelineLayout(summary: summary, zoom: 15))
+        #expect(maximum.hours.map(\.usageHeight) == [24, 12])
+        #expect(maximum.hours.allSatisfy { $0.density == .compact })
+        #expect(maximum.hours.map(\.height) == [2880, 2880])
+    }
+
+    @Test func zoomKeepsTheSameElapsedTimeUnderTheViewportAnchor() throws {
+        let start = Date(timeIntervalSince1970: 0)
+        var summary = UsageSummary<String>(window: DateInterval(start: start, duration: 10_800))
+        summary.record("Clock", at: start, duration: 15)
+        summary.record("Maps", at: start.addingTimeInterval(7200), duration: 1200)
+
+        let standard = try #require(UsageTimelineLayout(summary: summary, zoom: 1))
+        let focus = standard.elapsedTime(at: 180 + 120)
+        #expect(focus == 4500)
+        let zoomed = try #require(UsageTimelineLayout(summary: summary, zoom: 2))
+        #expect(zoomed.scrollOffset(keeping: focus, at: 120, viewportHeight: 480) == 480)
+        #expect(zoomed.scrollOffset(keeping: 0, at: 120, viewportHeight: 480) == 0)
+        #expect(zoomed.scrollOffset(keeping: 10_800, at: 120, viewportHeight: 480) == 960)
+        #expect(standard.scrollOffset(keeping: focus, at: 120, viewportHeight: 730) == 0)
     }
 
     @Test func reportingZoneAndClockChangesKeepTheDayAligned() throws {

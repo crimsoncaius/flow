@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +112,7 @@ internal fun AppActivityScreen(
             }
         }
     }
+    val contentState = rememberSaveableStateHolder()
     val data = report
     val selected = detail
     val identity = selected?.let { data?.identities?.get(it) }
@@ -182,8 +184,10 @@ internal fun AppActivityScreen(
                         journal.snapshot?.copy(serverAt = activity.now().toString())?.projectDay(date, null)
                     }
                     val gaps = remember(day, data) { day?.let { reviewableSessions(it, data.usage.sessions) }.orEmpty() }
-                    UsageContent(data, tab, gaps, onApp = { detail = it }, onOpenDay = openDay,
-                        onAll = { tab = UsageTab.Apps }, onDate = { selectedDay = it.takeIf { it < today } })
+                    contentState.SaveableStateProvider("usage") {
+                        UsageContent(data, tab, gaps, onApp = { detail = it }, onOpenDay = openDay,
+                            onAll = { tab = UsageTab.Apps }, onDate = { selectedDay = it.takeIf { it < today } })
+                    }
                 }
             }
         }

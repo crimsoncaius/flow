@@ -66,25 +66,6 @@ struct UsageSummary<App: Hashable> {
         stride(from: 0.0, to: interval.duration, by: 3600).map { interval.start.addingTimeInterval($0) }
     }
 
-    func timeline(calendar: Calendar = .current) -> [UsageTimelineSection<App>] {
-        let starts = buckets.keys.sorted(by: >)
-        var sections: [UsageTimelineSection<App>] = []
-        for (index, start) in starts.enumerated() {
-            let interval = UsageWindow.hour(at: start, in: self.interval)
-            let older = starts.dropFirst(index + 1).first.map { UsageWindow.hour(at: $0, in: self.interval) }
-            let gap = older.flatMap { $0.end < start ? DateInterval(start: $0.end, end: start) : nil }
-            let entries = buckets[start, default: [:]].sorted { $0.value > $1.value }
-            let hour = UsageHourBlock(interval: interval, entries: entries, gapAfter: gap)
-            let period = UsageDayPeriod(hour: calendar.component(.hour, from: start))
-            if sections.last?.period == period {
-                sections[sections.count - 1].hours.append(hour)
-            } else {
-                sections.append(UsageTimelineSection(id: start, period: period, hours: [hour]))
-            }
-        }
-        return sections
-    }
-
     init(window: DateInterval, calendar: Calendar = .current, excludedTokens: Set<App> = []) {
         self.excludedTokens = excludedTokens
         // Only a full week in the device zone can be split into local days inside the sandbox.
@@ -133,32 +114,68 @@ struct UsageSummary<App: Hashable> {
     }
 }
 
-enum UsageDayPeriod: String {
-    case night = "Night", morning = "Morning", afternoon = "Afternoon", evening = "Evening"
+struct UsageTimelineLayout<App: Hashable> {
+    struct Hour: Identifiable {
+        enum Density {
+            case marker, compact, standard, detailed
+        }
 
-    init(hour: Int) {
-        switch hour {
-        case ..<6: self = .night
-        case ..<12: self = .morning
-        case ..<18: self = .afternoon
-        default: self = .evening
+        let interval: DateInterval
+        let entries: [(key: App, value: TimeInterval)]
+        let offset: Double
+        let height: Double
+        let isGapStart: Bool
+
+        var id: Date { interval.start }
+        var total: TimeInterval { entries.reduce(0) { $0 + $1.value } }
+        var usageHeight: Double { height * min(1, total / interval.duration) }
+        var density: Density {
+            if total < 60 && usageHeight < 10 { return .marker }
+            if usageHeight < 28 { return .compact }
+            if usageHeight < 64 { return .standard }
+            return .detailed
         }
     }
-}
 
-struct UsageTimelineSection<App: Hashable>: Identifiable {
-    let id: Date
-    let period: UsageDayPeriod
-    var hours: [UsageHourBlock<App>]
-    var total: TimeInterval { hours.reduce(0) { $0 + $1.total } }
-}
+    static var zoomRange: ClosedRange<Double> { 0.5...12 }
+    static var defaultZoom: Double { 1 }
 
-struct UsageHourBlock<App: Hashable>: Identifiable {
     let interval: DateInterval
-    let entries: [(key: App, value: TimeInterval)]
-    let gapAfter: DateInterval?
-    var id: Date { interval.start }
-    var total: TimeInterval { entries.reduce(0) { $0 + $1.value } }
+    let hours: [Hour]
+    private let zoom: Double
+
+    var height: Double { interval.duration * Self.pointsPerSecond(zoom) }
+
+    init?(summary: UsageSummary<App>, zoom: Double) {
+        let reported = summary.buckets.keys.sorted()
+        guard let first = reported.first, let last = reported.last else { return nil }
+        self.zoom = Self.clamp(zoom)
+        let end = UsageWindow.hour(at: last, in: summary.interval).end
+        interval = DateInterval(start: first, end: end)
+        let scale = Self.pointsPerSecond(zoom)
+        hours = summary.hourStarts.lazy.filter { first <= $0 && $0 <= last }.reversed().map { start in
+            let hour = UsageWindow.hour(at: start, in: summary.interval)
+            let entries = summary.buckets[start, default: [:]].sorted { $0.value > $1.value }
+            return Hour(interval: hour, entries: entries, offset: end.timeIntervalSince(hour.end) * scale,
+                        height: hour.duration * scale,
+                        isGapStart: entries.isEmpty && summary.buckets[hour.end] != nil)
+        }
+    }
+
+    static func clamp(_ zoom: Double) -> Double {
+        min(zoomRange.upperBound, max(zoomRange.lowerBound, zoom))
+    }
+
+    func elapsedTime(at offset: Double) -> TimeInterval {
+        min(interval.duration, max(0, offset / Self.pointsPerSecond(zoom)))
+    }
+
+    func scrollOffset(keeping elapsed: TimeInterval, at point: Double, viewportHeight: Double) -> Double {
+        let target = elapsed * Self.pointsPerSecond(zoom) - point
+        return min(max(0, height - viewportHeight), max(0, target))
+    }
+
+    private static func pointsPerSecond(_ zoom: Double) -> Double { 4 * clamp(zoom) / 60 }
 }
 
 enum UsageWindow {

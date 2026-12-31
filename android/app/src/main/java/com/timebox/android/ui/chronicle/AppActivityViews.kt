@@ -157,16 +157,16 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
     onApp: (String) -> Unit, onOpenDay: (Int, Boolean) -> Unit, onAll: () -> Unit, onDate: (LocalDate) -> Unit) {
     var sort by rememberSaveable { mutableStateOf(AppSort.Time) }
     var selectedHour by remember(data.date) { mutableStateOf<Int?>(null) }
-    var selectedSession by remember(data.date) { mutableStateOf<AppSession?>(null) }
     val colors = TimeboxTheme.colors
     val type = TimeboxTheme.type
     val order = if (tab == UsageTab.Apps) sort else AppSort.Time
     val apps = remember(data, order) { data.sortedApps(order) }
     val sessions = data.usage.sessions
-    val timeline = if (tab == UsageTab.Timeline) remember(data) { appSessionBlocks(sessions, data.zone) } else emptyMap()
     val insets = PaddingValues(start = 19.dp, end = 19.dp, bottom = LocalNavigationDockInset.current + 30.dp)
     key(tab, data.date) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = insets) {
+        if (tab == UsageTab.Timeline) {
+            AppActivityTimeline(data, gaps, onApp, onOpenDay)
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = insets) {
             when (tab) {
                 UsageTab.Overview -> {
                     item {
@@ -231,7 +231,7 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
                         AppRow(data.identities.getValue(name), data.usage.apps.getValue(name), note, sparkline = week) { onApp(name) }
                     }
                 }
-                UsageTab.Timeline -> usageTimeline(timeline, data, gaps, onApp, onOpenDay) { selectedSession = it }
+                UsageTab.Timeline -> Unit
             }
         }
     }
@@ -247,15 +247,6 @@ internal fun UsageContent(data: UsageReport, tab: UsageTab, gaps: Map<AppSession
             SheetRowLink("Show in Day", { selectedHour = null; onOpenDay(h * 60, false) })
         }
     }
-    selectedSession?.let { session ->
-        val name = session.packageName
-        UsageSheet(data.identities[name]?.label ?: name, { selectedSession = null }) {
-            Text(sessionRange(session, data), style = type.sectionTitle)
-            Text(usageDuration(session.durationMillis), style = type.body)
-            SheetRowLink("App history", { selectedSession = null; onApp(name) })
-            SheetRowLink("Show in Day", { selectedSession = null; onOpenDay(sessionMinute(session.startMillis, data.zone), false) })
-        }
-    }
 }
 
 internal fun sessionRange(session: AppSession, data: UsageReport) =
@@ -263,7 +254,7 @@ internal fun sessionRange(session: AppSession, data: UsageReport) =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UsageSheet(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun UsageSheet(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     HideNavigate()
     ModalBottomSheet(onDismissRequest = dismiss, containerColor = TimeboxTheme.colors.sheet, contentColor = TimeboxTheme.colors.on,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {

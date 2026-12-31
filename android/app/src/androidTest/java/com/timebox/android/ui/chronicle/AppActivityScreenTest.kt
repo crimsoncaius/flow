@@ -1,6 +1,13 @@
 package com.timebox.android.ui.chronicle
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -113,15 +120,63 @@ class AppActivityScreenTest {
                     { minute, review -> visits.add(minute to review) }, {}, {})
             }
         }
-        compose.onNodeWithText("2 opens · 2 apps").assertIsDisplayed()
         compose.onNodeWithText("View 2 sessions").assertDoesNotExist()
-        compose.onNodeWithText("Maps & Clock").performClick()
+        compose.onNodeWithTag("appActivity.timeline.block.$start").assertIsDisplayed().performClick()
         compose.onNodeWithText("View 2 sessions").performClick()
         compose.onNodeWithText("14:35:00–14:36:00").assertIsDisplayed()
         compose.onNodeWithText("14:36:00–14:37:00").performClick()
         compose.runOnIdle { assertTrue(visits.isEmpty()) }
         compose.onNodeWithText("Show in Day").performClick()
         compose.runOnIdle { assertEquals(listOf(876 to false), visits) }
+    }
+
+    @Test fun nearbyTinyChecksRemainIndividuallyReachable() {
+        val checks = listOf(
+            AppSession("maps", start, start + 15_000),
+            AppSession("maps", start + 180_000, start + 195_000),
+        )
+        val data = report.copy(week = mapOf(date to usageForDay(date, ZoneOffset.UTC, checks, true)))
+        val visits = mutableListOf<Int>()
+        compose.setContent {
+            TimeboxTheme {
+                UsageContent(data, UsageTab.Timeline, emptyMap(), {}, { minute, _ -> visits.add(minute) }, {}, {})
+            }
+        }
+        compose.onNodeWithContentDescription("2 nearby blocks", substring = true).performClick()
+        compose.onNodeWithText("Nearby activity").assertIsDisplayed()
+        compose.onNodeWithText("14:35", substring = true).performClick()
+        compose.onNodeWithText("14:35:00–14:35:15").assertIsDisplayed()
+        compose.onNodeWithText("Show in Day").performClick()
+        compose.runOnIdle { assertEquals(listOf(875), visits) }
+    }
+
+    @Test fun pinchAndAccessibleZoomResizeTheSameSessionWithoutOpeningIt() {
+        val halfHour = session.copy(endMillis = start + 1_800_000)
+        val data = report.copy(week = mapOf(date to usageForDay(date, ZoneOffset.UTC, listOf(halfHour), true)))
+        compose.setContent {
+            TimeboxTheme {
+                UsageContent(data, UsageTab.Timeline, emptyMap(), {}, { _, _ -> error("Unexpected Day link") }, {}, {})
+            }
+        }
+        val block = compose.onNodeWithTag("appActivity.timeline.block.$start")
+        fun height() = block.getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        val initial = height()
+        compose.onNodeWithTag("appActivity.timeline").performTouchInput {
+            down(0, Offset(100f, 110f))
+            down(1, Offset(100f, 190f))
+            moveTo(0, Offset(100f, 70f))
+            moveTo(1, Offset(100f, 230f))
+            up(0)
+            up(1)
+        }
+        assertTrue(height() > initial)
+        compose.onNodeWithText("Show in Day").assertDoesNotExist()
+        compose.onNodeWithText("Zoom").performClick()
+        compose.onNodeWithTag("appActivity.timeline.zoomSlider")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
+        assertEquals(3f * initial, height(), 1f)
+        compose.onNodeWithText("Reset zoom").performClick()
+        assertEquals(initial, height(), 1f)
     }
 
     @Test fun sessionPreviewAndGapReviewAreDistinctDayActions() {
@@ -132,10 +187,11 @@ class AppActivityScreenTest {
                     {}, { minute, review -> visits.add(minute to review) }, {}, {})
             }
         }
-        compose.onNodeWithText("Maps").performClick()
+        compose.onNodeWithTag("appActivity.timeline.block.$start").performClick()
         compose.onNodeWithText("14:35:00–14:45:00").assertIsDisplayed()
         compose.runOnIdle { assertTrue(visits.isEmpty()) }
         compose.onNodeWithText("Show in Day").performClick()
+        compose.onNodeWithTag("appActivity.timeline.block.$start").performClick()
         compose.onNodeWithText("Review").performClick()
         compose.runOnIdle { assertEquals(listOf(875 to false, 875 to true), visits) }
     }
