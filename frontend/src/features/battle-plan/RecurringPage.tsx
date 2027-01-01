@@ -61,7 +61,7 @@ export function RecurringPage() {
     const linkedStatus = searchParams.get('status')
     return linkedStatus === 'paused' || linkedStatus === 'ended' ? linkedStatus : 'active'
   })
-  const initialStatus = useRef(status)
+  const selectedStatus = useRef(status)
   const [templates, setTemplates] = useState<RecurringTemplate[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([])
@@ -82,7 +82,9 @@ export function RecurringPage() {
   const visibleTemplates = templates.filter((template) => template.status === status)
   const formApplicationToday = editing?.start_date ?? applicationToday
 
-  const load = useCallback(async (nextStatus: RecurrenceStatus) => {
+  const load = useCallback(async (nextStatus = selectedStatus.current) => {
+    selectedStatus.current = nextStatus
+    setStatus(nextStatus)
     const requestId = ++latestLoadRequest.current
     setLoading(true)
     setError(null)
@@ -105,7 +107,7 @@ export function RecurringPage() {
   }, [])
 
   useEffect(() => {
-    void load(initialStatus.current)
+    void load()
     return () => { latestLoadRequest.current += 1 }
   }, [load])
 
@@ -129,7 +131,7 @@ export function RecurringPage() {
         await api.endRecurringTemplate(template.id)
       }
       setSearchParams({ view: 'recurring' })
-      await load(status)
+      await load()
     } catch (cause) {
       setError(errorMessage(cause, 'Recurring action failed'))
     }
@@ -186,7 +188,7 @@ export function RecurringPage() {
 
           <div role="group" aria-label="Recurring task status" className="mt-4 flex w-fit flex-wrap gap-1 rounded-lg bg-surface-container-low p-1 dark:bg-dark-surface-container-low">
             {(['active', 'paused', 'ended'] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={status === value} onClick={() => { setStatus(value); setSearchParams({ view: 'recurring' }); void load(value) }} className="min-h-11 rounded-md px-3 text-sm font-medium text-on-surface-variant hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-accent aria-pressed:bg-surface-container-lowest aria-pressed:text-on-surface dark:hover:bg-dark-surface-container dark:aria-pressed:bg-dark-surface-container-high">
+              <button key={value} type="button" aria-pressed={status === value} onClick={() => { setSearchParams({ view: 'recurring' }); void load(value) }} className="min-h-11 rounded-md px-3 text-sm font-medium text-on-surface-variant hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-accent aria-pressed:bg-surface-container-lowest aria-pressed:text-on-surface dark:hover:bg-dark-surface-container dark:aria-pressed:bg-dark-surface-container-high">
                 {value[0].toUpperCase() + value.slice(1)}
               </button>
             ))}
@@ -225,7 +227,7 @@ export function RecurringPage() {
         </section>
       </div>
 
-      {selected && !editing ? <TemplateDetail template={selected} today={applicationToday} onChanged={() => load(status)} onHabitTrackingChanged={(saved) => setTemplates((rows) => rows.map((row) => row.id === saved.id ? saved : row))} onClose={() => setSearchParams({ view: 'recurring' })} onEdit={() => setEditing(selected)} /> : null}
+      {selected && !editing ? <TemplateDetail template={selected} today={applicationToday} onChanged={() => load()} onHabitTrackingChanged={(saved) => setTemplates((rows) => rows.map((row) => row.id === saved.id ? saved : row))} onClose={() => setSearchParams({ view: 'recurring' })} onEdit={() => setEditing(selected)} /> : null}
       {(creating || editing) && formApplicationToday ? (
         <TemplateForm
           initialMode={editing?.mode ?? 'scheduled'}
@@ -241,7 +243,6 @@ export function RecurringPage() {
           onSaved={async (saved) => {
             setCreating(false)
             setEditing(null)
-            setStatus(saved.status)
             setSearchParams({ view: 'recurring', recurring: String(saved.id) })
             await load(saved.status)
           }}

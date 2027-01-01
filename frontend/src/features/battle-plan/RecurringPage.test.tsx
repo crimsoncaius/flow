@@ -474,6 +474,34 @@ describe('RecurringPage', () => {
     })
   })
 
+  it.each([
+    { action: 'Pause', from: 'active', to: 'paused', filter: 'Paused' },
+    { action: 'Resume', from: 'paused', to: 'active', filter: 'Active' },
+  ] as const)('refreshes $filter when $action finishes after switching lists', async ({ action, from, to, filter }) => {
+    if (from === 'paused') {
+      active = []
+      paused = [{ ...template, status: from }]
+    }
+    const user = userEvent.setup()
+    render(<MemoryRouter initialEntries={[`/battle-plan?view=recurring&status=${from}`]}><RecurringPage /></MemoryRouter>)
+    await user.click(await screen.findByLabelText('Actions for Gym'))
+    const mutation = deferred<Response>()
+    vi.mocked(globalThis.fetch).mockImplementationOnce(() => mutation.promise)
+    await user.click(screen.getByRole('button', { name: action }))
+    const destination = screen.getByRole('button', { name: filter })
+    await user.click(destination)
+    await screen.findByText(`No ${to} recurring tasks`)
+
+    const saved = { ...template, status: to }
+    active = to === 'active' ? [saved] : []
+    paused = to === 'paused' ? [saved] : []
+    await act(async () => mutation.resolve(response(saved)))
+
+    const list = await screen.findByRole('list', { name: `${to} recurring tasks` })
+    expect(destination).toHaveAttribute('aria-pressed', 'true')
+    expect(within(list).getAllByText('Gym')).toHaveLength(1)
+  })
+
   it('keeps a loaded status visible without progress until fresh rows arrive', async () => {
     render(<MemoryRouter><RecurringPage /></MemoryRouter>)
     await screen.findByText('3 times per week')
