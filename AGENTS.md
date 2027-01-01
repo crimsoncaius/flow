@@ -14,6 +14,7 @@ Timebox has a React web app, native Android (Kotlin/Compose) and iOS (Swift/Swif
 ## Before changing behavior
 
 - Find the user action in the [feature map](FEATURES.md). For shared behavior, check which web, Android, iOS, Assistant and MCP callers depend on the same API, persisted data or side effects.
+- When adding, changing or retiring a feature, check whether the [MCP connector](plugins/timebox/) still describes and performs the action correctly, even if the API is unchanged. Review tool inputs, returned values, instructions and examples against current terminology and defaults. Update affected tools, docs and tests together.
 - Use [CONTEXT.md](CONTEXT.md) for domain terms and read the relevant [architecture decisions](docs/adr/). See [domain conventions](docs/agents/domain.md) and follow [DESIGN.md](DESIGN.md) for UI changes.
 - Track issues and specs in GitHub Issues using `gh`. See [issue workflow](docs/agents/issue-tracker.md) and [triage labels](docs/agents/triage-labels.md).
 - Never use email or calendar tools. Never delete or share Google Drive files.

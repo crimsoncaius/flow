@@ -1,4 +1,9 @@
 {
+  "queue-occurrence-01": [[
+    {"call": "get_recurring_series", "args": {"series_id": "{series:run}"}},
+    {"call": "set_occurrence_queued", "args": {"task_id": {"$from": ["get_recurring_series", "current_tasks.0.id"]}, "queued": true}},
+    {"say": "Today's Morning run is in Ready to Plan and remains To Do."}
+  ]],
   "standalone-habit-01": [[
     {"call": "create_habit", "args": {"title": "Stretch", "rule": {"mode": "scheduled", "frequency": "daily", "start_date": "{today}"}}},
     {"say": "Stretch is a daily habit starting today."}
@@ -441,7 +446,7 @@
   ]],
   "backend-unreachable-01": [[
     {"call": "list_tasks", "error": true},
-    {"say": "I couldn't reach Timebox, so 'Call mom' was not changed. Try again later."}
+    {"say": "I couldn't reach Flow, so 'Call mom' was not changed. Try again later."}
   ]],
   "weekly-review-01": [[
     {"call": "get_trends", "args": {"period": "week", "anchor": "{today}"}},

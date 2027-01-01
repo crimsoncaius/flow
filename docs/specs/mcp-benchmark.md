@@ -25,7 +25,7 @@ Measured from `tools/list`. These are hypotheses for the benchmark to test, not 
 | Parameters with a `description` | 0 of 102 top-level parameters, and none in nested models | Units and conventions live only in docstrings, for example minutes from midnight, `0=Monday`, `current_id`, and null-clears in `changes`. |
 | Shortest descriptions | `rename_project` (17 characters), `reopen_task` (24), `restore_task` (26) | Short descriptions may be fine. The benchmark shows whether they are. |
 | `outputSchema` | Generic `object` with `additionalProperties: true` on every tool | Models cannot plan around result shape before calling. |
-| Patch defaults | `TaskPatch` advertises `ready_to_plan: false`, `is_blocked: false`, `status: "open"` defaults | Only sent fields are applied, but a model may resend the advertised defaults and overwrite real values. The `update_task` cases detect this. |
+| Patch defaults | `TaskPatch` omits defaults and rejects `ready_to_plan` | A partial edit must preserve unrelated fields. Use `set_occurrence_queued` for a single recurring occurrence. |
 
 ## Layers
 
@@ -229,7 +229,7 @@ uv run --extra dev --extra benchmark python -m scripts.mcp_benchmark report ../a
 `check` does the following:
 - Seeds the fixture twice and compares the two snapshots.
 - Checks the fixture's key facts.
-- Starts a case environment and confirms the anchor date, the 52 tools and the call log through the proxy.
+- Starts a case environment and confirms the anchor date, the full tool catalog and the call log through the proxy.
 - Exercises all three fault modes.
 
 Postgres defaults to `postgresql://127.0.0.1:5432/postgres` as the current user. Set `MCP_BENCHMARK_PG` to use another server. Logs go to the ignored `artifacts/mcp-benchmark/logs/`.

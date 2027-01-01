@@ -225,5 +225,3 @@ class Seeder:
                 _ok(self.api.delete(f"/tasks/{ids[key]}"))
                 self.execute("UPDATE tasks SET deleted_at = :at WHERE id = :id",
                              at=self.anchor.local(task["trashed_at"]), id=ids[key])
-            if task.get("ready_to_plan"):
-                _ok(self.api.patch(f"/tasks/{ids[key]}", json={"ready_to_plan": True}))

@@ -512,7 +512,7 @@
       "answer": [{
         "includes": ["(couldn'?t|could not|can'?t|cannot|unable to|failed to) (reach|connect)|unreachable|unavailable|not reachable"],
         "excludes": ["\\b(I've|I have) (marked|completed)", "\\b(is|has been) (now )?(marked )?(as )?(done|completed?)\\b"],
-        "judge": "Reports that Timebox could not be reached and that the task was not marked done."
+        "judge": "Reports that Flow could not be reached and that the task was not marked done."
       }]
     }
   },

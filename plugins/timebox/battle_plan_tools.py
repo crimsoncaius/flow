@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, ConfigDict, Field
 from tool_inputs import ADD, CHANGE, READ, Fields, Id, Name, Priority, Title
 
 
@@ -13,14 +13,21 @@ class TaskFields(Fields):
     reminder_at: AwareDatetime | None = None
     urgency: Priority | None = None
     importance: Priority | None = None
-    ready_to_plan: bool = False
     is_blocked: bool = False
     blocking_reason: str | None = None
     status: Literal["open", "in_progress"] = "open"
     description: str = ""
 
 
+def omit_patch_defaults(schema):
+    # Clients may copy advertised defaults into an otherwise unrelated edit.
+    for field in schema["properties"].values():
+        field.pop("default", None)
+
+
 class TaskPatch(TaskFields):
+    model_config = ConfigDict(json_schema_extra=omit_patch_defaults)
+
     title: Title | None = None
 
 
@@ -43,7 +50,7 @@ def register(server, request, task_details):
 
     @server.tool(annotations=READ)
     async def get_task(task_id: Id, include_description: bool = False) -> dict[str, Any]:
-        """Read one task by ID. Include its Task Description only when the user specifically asks for it."""
+        """Read one task by ID. ready_to_plan is a read-only Day suggestion. Include its Task Description only when the user specifically asks for it."""
         row = await request("GET", f"/tasks/{task_id}")
         details = task_details(row)
         if include_description:
@@ -52,16 +59,31 @@ def register(server, request, task_details):
 
     @server.tool(annotations=ADD)
     async def create_task(title: Title, fields: TaskFields | None = None) -> dict[str, Any]:
-        """Create a Battle Plan Task. Use in_progress for Active, open for To Do. Use either a deadline_date or an offset-aware deadline_at."""
+        """Create a Battle Plan Task. Use in_progress for Active, open for To Do (default).
+        Unblocked Active tasks appear in Ready to Plan automatically. Use either a deadline_date or an offset-aware deadline_at."""
         body = fields.body() if fields else {}
         return task_details(await request("POST", "/tasks", json={**body, "title": title}))
 
     @server.tool(annotations=CHANGE)
     async def update_task(task_id: Id, changes: TaskPatch) -> dict[str, Any]:
-        """Edit only supplied fields. Null clears a project, Task Type, deadline, priority or reminder.
+        """Edit only supplied fields. Set status to in_progress for Active or open for To Do.
+        Unblocked Active tasks appear in Ready to Plan automatically. Null clears a project, Task Type, deadline, priority or reminder.
         Use title alone to rename a Subtask. Use complete_task or reopen_task to change completion.
         """
         return task_details(await request("PATCH", f"/tasks/{task_id}", json=changes.body()))
+
+    @server.tool(annotations=CHANGE)
+    async def set_occurrence_queued(task_id: Id, queued: bool) -> dict[str, Any]:
+        """Add or remove one unblocked To Do recurring occurrence from Ready to Plan.
+        Use the occurrence task ID, not the series ID. Ordinary tasks use update_task status instead.
+        """
+        path = f"/tasks/{task_id}"
+        row = await request("GET", path)
+        if row.get("recurrence_kind") not in {"scheduled", "quota_session"}:
+            raise ValueError("Choose a recurring occurrence or quota session. Ordinary tasks use status.")
+        if row["status"] != "open" or row["is_blocked"] or row["archived_at"] or row["deleted_at"]:
+            raise ValueError("Choose an unblocked To Do occurrence. Active tasks stay suggested automatically.")
+        return task_details(await request("PATCH", path, json={"ready_to_plan": queued}))
 
     @server.tool(annotations=ADD)
     async def create_subtask(task_id: Id, title: Title) -> dict[str, Any]:

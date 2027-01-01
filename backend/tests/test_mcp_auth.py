@@ -394,11 +394,40 @@ def test_shared_host_exchanges_tokens_and_routes_tools_under_rls(monkeypatch):
             assert restored["ready_to_plan"] and restored["status"] == "in_progress"
             assert not call(writer, "create_planned_block", **booking).json()["result"]["isError"]
 
+            scheduled = call(writer, "get_task", task_id=task_id).json()["result"]["structuredContent"]
+            assert scheduled["ready_to_plan"] and scheduled["status"] == "in_progress"
+            for changes, expected in [
+                ({"is_blocked": True, "blocking_reason": "Waiting", "description": "Keep this"}, False),
+                ({"title": "Call the pool"}, False),
+                ({"is_blocked": False}, True),
+                ({"status": "open"}, False),
+                ({"status": "in_progress"}, True),
+            ]:
+                updated = call(writer, "update_task", task_id=task_id, changes=changes)
+                assert updated.json()["result"]["structuredContent"]["ready_to_plan"] is expected
+                if "title" in changes:
+                    saved = call(writer, "get_task", task_id=task_id, include_description=True)
+                    renamed = saved.json()["result"]["structuredContent"]
+                    assert renamed["status"] == "in_progress" and renamed["is_blocked"]
+                    assert renamed["description"] == "Keep this" and renamed["title"] == changes["title"]
+
             series = call(
                 writer, "create_recurring_series", title="Practice",
                 rule={"mode": "scheduled", "frequency": "daily", "start_date": today},
-                options={"track_as_habit": True, "task_type_id": None, "checklist_titles": ["Stretch"]},
+                options={"track_as_habit": True, "task_type_id": None, "checklist_titles": ["Stretch"],
+                         "preplanning_mode": "ready_to_plan"},
             ).json()["result"]["structuredContent"]
+            occurrence = call(writer, "get_task", task_id=series["current_tasks"][0]["id"])
+            queued = occurrence.json()["result"]["structuredContent"]
+            assert queued["status"] == "open" and queued["ready_to_plan"]
+            assert call(writer, "set_occurrence_queued", task_id=task_id, queued=True).json()["result"]["isError"]
+            for value in (False, True):
+                result = call(writer, "set_occurrence_queued", task_id=queued["id"], queued=value)
+                assert result.json()["result"]["structuredContent"]["ready_to_plan"] is value
+            placement = dict(day=today, task_id=queued["id"], start_minute=360, end_minute=390)
+            assert not call(writer, "create_planned_block", **placement).json()["result"]["isError"]
+            planned = call(writer, "get_task", task_id=queued["id"]).json()["result"]["structuredContent"]
+            assert planned["status"] == "open" and not planned["ready_to_plan"]
             tick = {"series_id": series["id"], "day": today, "tick": True}
             assert "Read-only" in call(reader, "record_habit", **tick).text
             item = series["checklist_items"][0]["id"]

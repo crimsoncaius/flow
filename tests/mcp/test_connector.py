@@ -292,6 +292,22 @@ class HostedConnectorTests(unittest.TestCase):
         return {"id": id, "name": name, "task_type": {"name": task_type}, "task_type_id": 3, "task": None,
                 "task_id": None, "start_at": start, "end_at": end}
 
+    def test_task_readiness_is_not_writable(self):
+        catalog = {t["name"]: t["inputSchema"] for t in self.rpc("tools/list", {}).json()["result"]["tools"]}
+        for name, model, args in (
+            ("create_task", "TaskFields", {"title": "Run", "fields": {"ready_to_plan": True}}),
+            ("update_task", "TaskPatch", {"task_id": 1, "changes": {"ready_to_plan": False}}),
+        ):
+            fields = catalog[name]["$defs"][model]["properties"]
+            self.assertNotIn("ready_to_plan", fields)
+            self.assertEqual(fields["status"]["enum"], ["open", "in_progress"])
+            if model == "TaskPatch":
+                for key, field in fields.items():
+                    self.assertNotIn("default", field, key)
+            self.assertTrue(self.call(name, **args)["isError"])
+        self.assertEqual(self.backend_calls, [])
+        self.assertIn("ready_to_plan", json.dumps(catalog["create_recurring_series"]))
+
     def test_capture_preserves_omission_null_and_id(self):
         self.backend_response = httpx.Response(200, json={
             "date": "2026-12-02", "meta": {"timezone": "UTC"}, "planned_minutes": 60,

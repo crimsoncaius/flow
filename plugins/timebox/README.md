@@ -10,7 +10,7 @@ Change History labels MCP changes **External agent** and puts them in **Needs re
 
 | Area | Read tools | Write tools |
 | --- | --- | --- |
-| Battle Plan Tasks | `list_tasks`, `get_task` | `create_task`, `update_task`, `create_subtask`, `set_subtask_checked`, `complete_task`, `undo_task_completion`, `reopen_task`, `trash_task`, `restore_task`, `archive_completed_tasks`, `unarchive_task` |
+| Battle Plan Tasks | `list_tasks`, `get_task` | `create_task`, `update_task`, `set_occurrence_queued`, `create_subtask`, `set_subtask_checked`, `complete_task`, `undo_task_completion`, `reopen_task`, `trash_task`, `restore_task`, `archive_completed_tasks`, `unarchive_task` |
 | Projects | `list_projects` | `create_project`, `rename_project`, `delete_project` |
 | Task Types | `list_task_types`, `preview_task_type_merge`, `get_classification_questions` | `create_task_type`, `rename_task_type`, `answer_classification_question` |
 | Day Planning | `get_day`, `get_day_summary` | `create_planned_block`, `update_planned_block`, `delete_planned_block`, `commit_plan` |
@@ -19,10 +19,12 @@ Change History labels MCP changes **External agent** and puts them in **Needs re
 | Habits | `list_habits`, `get_habits` | `create_habit`, `update_habit`, `archive_habit`, `record_habit`. Only scheduled series support individual Checklist Items. Quotas track sessions. |
 | Time Goals | `get_time_goals`, `get_goal_period` | `create_time_goal`, `change_goal_target`, `replace_time_goal`, `delete_time_goal` |
 | Activity Tracking | `get_activity`, `get_day` | `change_tracking`, `undo_tracking_switch`, `record_actual_block`, `update_actual_block`, `delete_actual_block` |
+| Workouts | `read_workouts` | `record_workout` |
 | Shared settings | `get_shared_settings` | `set_reporting_timezone` |
 
 ### Calling the tools
 
+- **Plan a task.** For ordinary tasks, `ready_to_plan` is a read-only suggestion. Use `status: "in_progress"` for Active or `"open"` for To Do in `create_task.fields` or `update_task.changes`. Unblocked Active tasks stay suggested after scheduling. You can schedule an unblocked To Do task directly by ID without changing its status. Use `set_occurrence_queued` with an unblocked To Do occurrence’s task ID to add or remove it without changing the series. Scheduling it removes the suggestion.
 - **Review a week.** Pass any date in the week to `get_habits` and `get_time_goals` as `week`. For recorded time by Task Type, call `get_trends` with `{"period":"week","anchor":"2026-12-02"}`, or `{"period":"custom","start":"2026-11-26","end":"2026-12-02"}` for the last seven days. Its `by_task_type` lists every recorded path; `parent_totals` are rollups. Calendar Weeks start on Monday in the Reporting Time Zone. Progress and totals are calculated from the underlying records.
 - **Create a Habit.** Give `create_habit` a title and recurrence rule. An optional `linked_template_id` pairs it with a series. Confirm different schedules before linking. Use `update_habit` with `unlink=true` to keep both histories separate.
 - **Record a Habit.** Read the signed `template_id`, eligible dates and Checklist Item IDs from `get_habits`. Pass the signed value unchanged as `series_id`. Call `record_habit` with `{"series_id":12,"day":"2026-12-02","tick":true}`. Supply `item_id` to check just one item. For a quota Habit, each tick adds one session and each untick removes one. Read the week after a lost response before retrying.
@@ -138,7 +140,7 @@ Linked Planned Blocks inherit the Task Type. Change it on the Task to update fut
 
 Give tasks and recurring series descriptive titles. Use `name` for a standalone plan and `selection.name` for starts, switches and backfills. Omit `task_type_id` to inherit a link or let Flow classify after saving. The immediate result may still show null or `unspecified`. Flow can create one broad root when no saved path fits, including on the first capture. Never list or create categories just to classify. Pass an existing ID for an explicit choice, or null to leave unclassified. Omission on an edit preserves the current value. An adopted plan keeps its category.
 
-Use `get_classification_questions` on request. Only with the user's explicit permission, call `answer_classification_question` with the offered name and ID to remember it for future matching names. To create an offered root, pass its exact path as `new_root` with a null ID. Leave both null to skip. Answers do not edit previous entries. See [ADR 0034](../../docs/adr/0035-agent-task-type-inference.md).
+Use `get_classification_questions` on request. Only with the user's explicit permission, call `answer_classification_question` with the offered name and ID to remember it for future matching names. To create an offered root, pass its exact path as `new_root` with a null ID. Leave both null to skip. Answers do not edit previous entries. See [ADR 0035](../../docs/adr/0035-agent-task-type-inference.md).
 
 ### Workouts
 

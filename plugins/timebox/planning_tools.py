@@ -32,7 +32,8 @@ def register(server, request, day_details, resolve_days):
 
     @server.tool(annotations=ADD)
     async def commit_plan(placements: list[Placement]) -> dict[str, Any]:
-        """Schedule incomplete, unblocked tasks atomically, including To Do tasks. For tomorrow use {"day_offset": 1} as each placement's date."""
+        """Schedule incomplete, unblocked tasks atomically, including To Do tasks.
+        Active tasks stay suggested. Scheduled To Do occurrences leave Ready to Plan. For tomorrow use {"day_offset": 1} as each placement's date."""
         days = await resolve_days(*(placement.date for placement in placements))
         body = [{**placement.body(), "date": day.isoformat()} for placement, day in zip(placements, days, strict=True)]
         data = await request("POST", "/days/plan", json={"placements": body})
@@ -41,6 +42,7 @@ def register(server, request, day_details, resolve_days):
     @server.tool(annotations=CHANGE)
     async def update_planned_block(day: Day, block_id: Id, changes: BlockChanges) -> dict[str, Any]:
         """Move, resize, rename, or relink a Flow-managed Planned Block. day identifies its original day.
+        Linked blocks display the task title. Rename the task to change it.
         changes.day moves it to another date. Null name or task_id clears that field. Returns the original day.
         """
         original_day, new_day = await resolve_days(day, changes.day)

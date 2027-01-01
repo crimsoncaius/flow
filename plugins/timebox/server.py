@@ -350,7 +350,10 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
         project_id: Id | None = None,
         planning_date: Day | None = None,
     ) -> dict[str, Any]:
-        """Read Battle Plan Tasks with their project names and IDs, Subtasks, deadlines and recurring Series IDs."""
+        """Read Battle Plan Tasks with their project names and IDs, Subtasks, deadlines and recurring Series IDs.
+        State active includes To Do and completed tasks. For Active work, look for status in_progress in the results.
+        ready_to_plan is read-only and includes unblocked Active tasks and queued recurring occurrences.
+        """
         resolved_day, = await resolve_days(planning_date)
         result = await request("GET", "/tasks", params={"state": state, "planning_date": resolved_day})
         tasks = result["items"]
@@ -375,8 +378,9 @@ def create_server(*, port=8765, hosted=False, local_http=False, planner_app=None
             description="Linked plans always inherit the Task Type. For standalone plans omit to infer, send null to leave unclassified or use an existing ID."),
     ) -> dict[str, Any]:
         """Add a Planned Block and return the updated day. Use minutes from local midnight (09:00 = 540).
-        For an existing task, link its task_id so the block counts toward that task's plan.
-        Linking a task clears its Ready to Plan flag. Check the day before retrying an uncertain write.
+        For an existing task, link its task_id and omit name and task_type_id. The task supplies both.
+        Scheduling an unblocked To Do or Active task preserves its status. Active tasks stay suggested.
+        Scheduled To Do occurrences leave Ready to Plan. Check the day before retrying an uncertain write.
         """
         if end_minute <= start_minute:
             raise ValueError("Choose an end after the start on the same day.")

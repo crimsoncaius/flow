@@ -64,7 +64,10 @@ def run_check(anchor: Anchor) -> int:
     check("completion backdated", (tasks[str(ids["task"]["pricing"])]["completion_local_date"] == yesterday.isoformat()))
     check("archived and trashed tasks", tasks[str(ids["task"]["taxes"])]["archived_at"] is not None
           and tasks[str(ids["task"]["gym_cancel"])]["deleted_at"] is not None)
-    check("Ready to Plan restored after planning", tasks[str(ids["task"]["checkout"])]["ready_to_plan"])
+    check("Active tasks suggested for planning", {
+        key for key, task_id in ids["task"].items()
+        if tasks[str(task_id)]["status"] == "in_progress" and not tasks[str(task_id)]["is_blocked"]
+    } == {"checkout", "groceries", "mom", "rfc"})
     check("paused series", snap["series"][str(ids["series"]["journal"])]["status"] == "paused")
     check("time goals", len(snap["goal"]) == 2)
 
@@ -73,9 +76,15 @@ def run_check(anchor: Anchor) -> int:
         health = env.api("GET", "/health")
         check("backend reports the anchor date", health["today"] == today, str(health))
         tools = rpc(env.mcp_url, "tools/list", {})["tools"]
-        check("52 tools through the proxy", len(tools) == 52, str(len(tools)))
+        expected = {tool["name"] for tool in catalog()["tools"]}
+        actual = {tool["name"] for tool in tools}
+        check("proxy exposes the full tool catalog", bool(expected) and actual == expected, str(actual ^ expected))
         day = call(env.mcp_url, "get_day")["structuredContent"]
-        check("get_day through the proxy", {b["name"] for b in day["planned_blocks"]} == blocks)
+        display_names = {
+            tasks[str(row["task_id"])]["title"] if row["task_id"] else row["name"]
+            for row in snap["planned_block"].values() if row["day"] == today
+        }
+        check("get_day through the proxy", {b["name"] for b in day["planned_blocks"]} == display_names)
         activity = call(env.mcp_url, "get_activity")["structuredContent"]
         check("Current Activity ID matches the fixture map", activity["current"]["id"] == ids["activity"]["current"])
         check("calls recorded", [c["tool"] for c in env.calls] == ["get_day", "get_activity"])

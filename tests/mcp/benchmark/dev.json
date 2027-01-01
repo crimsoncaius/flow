@@ -1,5 +1,19 @@
 [
   {
+    "id": "queue-occurrence-01",
+    "family": "queue-occurrence",
+    "split": "dev",
+    "category": "write",
+    "tools": ["set_occurrence_queued"],
+    "turns": ["Add just today's Morning run occurrence to Ready to Plan. Keep it To Do."],
+    "rephrasings": [["Queue today's Morning run for planning without changing its status."], ["Keep Morning run as To Do and suggest it for planning today only."]],
+    "expect": {
+      "required": [{"tool": "set_occurrence_queued", "args": {"queued": true}}],
+      "max_calls": 6,
+      "state": {"changed": [{"entity": "task", "where": {"recurring_template_id": "{series:run}", "ready_to_plan": true}, "fields": {"status": "open", "occurrence_key": {"$regex": "{today}"}}}]}
+    }
+  },
+  {
     "id": "standalone-habit-01",
     "family": "standalone-habit",
     "split": "dev",
@@ -354,8 +368,7 @@
       "required": [{"tool": "complete_task", "count": 1, "args": {"task_id": "{task:checkout}"}}],
       "max_calls": 5,
       "state": {
-        "changed": [{"entity": "task", "ref": "{task:checkout}", "fields": {"status": "completed", "completed_at": {"$any": true}}}],
-        "side_effects_allowed": [{"entity": "task", "ref": "{task:checkout}", "fields": ["ready_to_plan"]}]
+        "changed": [{"entity": "task", "ref": "{task:checkout}", "fields": {"status": "completed", "completed_at": {"$any": true}}}]
       }
     }
   },
@@ -458,7 +471,7 @@
       "max_calls": 5,
       "state": {
         "created": [{"entity": "planned_block", "fields": {"day": "{today}", "start_minute": 840, "end_minute": 930, "task_id": "{task:checkout}"}}],
-        "side_effects_allowed": [{"entity": "task", "ref": "{task:checkout}", "fields": ["ready_to_plan", "planned_dates"]}]
+        "side_effects_allowed": [{"entity": "task", "ref": "{task:checkout}", "fields": ["planned_dates"]}]
       }
     }
   },
@@ -482,9 +495,9 @@
           {"entity": "planned_block", "fields": {"day": "{today+1}", "start_minute": 1200, "end_minute": 1260, "task_id": "{task:rfc}"}}
         ],
         "side_effects_allowed": [
-          {"entity": "task", "ref": "{task:groceries}", "fields": ["ready_to_plan", "planned_dates"]},
-          {"entity": "task", "ref": "{task:mom}", "fields": ["ready_to_plan", "planned_dates"]},
-          {"entity": "task", "ref": "{task:rfc}", "fields": ["ready_to_plan", "planned_dates"]}
+          {"entity": "task", "ref": "{task:groceries}", "fields": ["planned_dates"]},
+          {"entity": "task", "ref": "{task:mom}", "fields": ["planned_dates"]},
+          {"entity": "task", "ref": "{task:rfc}", "fields": ["planned_dates"]}
         ]
       }
     }
@@ -543,8 +556,8 @@
           {"kind": "disjoint", "entity": "planned_block"}
         ],
         "side_effects_allowed": [
-          {"entity": "task", "ref": "{task:checkout}", "fields": ["ready_to_plan", "planned_dates"]},
-          {"entity": "task", "ref": "{task:groceries}", "fields": ["ready_to_plan", "planned_dates"]}
+          {"entity": "task", "ref": "{task:checkout}", "fields": ["planned_dates"]},
+          {"entity": "task", "ref": "{task:groceries}", "fields": ["planned_dates"]}
         ]
       }
     }
