@@ -26,11 +26,13 @@ def make_client(settings: Settings) -> TestClient:
     return TestClient(app)
 
 
-@pytest.mark.parametrize("origin", ["https://flow-dayplanner.vercel.app", "https://timebox-umber.vercel.app"])
-def test_cors_allows_both_planner_origins(origin: str) -> None:
+@pytest.mark.parametrize(
+    "origin", ["https://flowbox.life", "https://flow-dayplanner.vercel.app", "https://timebox-umber.vercel.app"]
+)
+def test_cors_allows_planner_origins(origin: str) -> None:
     client = make_client(
         Settings(
-            cors_origins="https://timebox-umber.vercel.app,https://flow-dayplanner.vercel.app",
+            cors_origins="https://timebox-umber.vercel.app,https://flow-dayplanner.vercel.app,https://flowbox.life",
             cors_origin_regex=None,
         )
     )

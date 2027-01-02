@@ -2,7 +2,7 @@
 
 Railway schema deployment reviewed 2026-12-26.
 
-Flowbox deploys directly from GitHub through the Vercel and Railway Git integrations. GitHub Actions are not part of the deployment path.
+Flowbox deploys directly from [GitHub](https://github.com/crimsoncaius/flowbox) through the Vercel and Railway Git integrations. GitHub Actions are not part of the deployment path.
 
 ## Release flow
 
@@ -17,13 +17,15 @@ Other branches and pull requests receive Vercel preview deployments. Railway pro
 
 ## Flowbox domains
 
-We registered `flowbox.life` and `flowbox.day` through Porkbun on 1 January 2027. The primary domain and redirect setup are still undecided.
+We registered `flowbox.life` and `flowbox.day` through Porkbun on 1 January 2027. The primary site is `https://flowbox.life`. Vercel redirects `flowbox.day` to it with HTTP 308. Both domains belong to the existing `timebox` Vercel project.
+
+For the cutover, point both apex records at Vercel using the current project domain settings. Verify HTTPS, the redirect with a path and query string, and the sign-in page before changing the default URLs. Keep the previous default `https://flow-dayplanner.vercel.app/` available for rollback.
 
 ## Flowbox compatibility
 
-Both Vercel domains point to the same project. Keep both exact HTTPS origins in Railway’s `CORS_ORIGINS`. The Supabase site URL and Railway’s `TIMEBOX_MCP_CONSENT_URL` use `https://flow-dayplanner.vercel.app/`. Supabase allows both web roots and the original `https://timebox-umber.vercel.app/callback/*` for installed clients. Keep the existing mobile callback host, API origin, OAuth issuer and scopes.
+Keep all three serving origins in Railway’s `CORS_ORIGINS`. After HTTPS verification, allow the new root in Supabase and set the Supabase site URL and Railway’s `TIMEBOX_MCP_CONSENT_URL` to `https://flowbox.life/`. Keep both Vercel roots and the original `https://timebox-umber.vercel.app/callback/*` in the Supabase redirect allowlist for installed clients. Keep the existing mobile callback host, API origin, OAuth issuer and scopes.
 
-Browser storage is specific to each origin. Finish pending edits on the original site before switching. Sign in again on the new site using the same account. Verify the same planner opens on both addresses and that existing app links still return to the installed app.
+Browser storage is specific to each origin. Finish pending edits on the original site before switching. Sign in again on the new site using the same account. Verify the same planner opens on all three addresses and that existing app links still return to the installed app.
 
 ## Provider configuration
 
@@ -65,8 +67,8 @@ Verify the job log says `Account schema verified` for the intended revision, the
 ## CORS configuration
 
 Production account access requires explicit HTTPS origins. Use
-`CORS_ORIGINS=https://timebox-umber.vercel.app,https://flow-dayplanner.vercel.app`
-and leave `CORS_ORIGIN_REGEX` unset. Check both origins with an OPTIONS request
+`CORS_ORIGINS=https://timebox-umber.vercel.app,https://flow-dayplanner.vercel.app,https://flowbox.life`
+and leave `CORS_ORIGIN_REGEX` unset. Check all three origins with an OPTIONS request
 to the API before sending users to a new site. An unlisted origin should fail.
 
 The following options apply to single-user deployments.
