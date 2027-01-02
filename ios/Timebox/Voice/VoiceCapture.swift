@@ -2,6 +2,12 @@ import Foundation
 import Observation
 import TimeboxCore
 
+struct VoiceSubmission {
+    let id = UUID().uuidString.lowercased()
+    let confirmedAt = TrackingTime.stamp(.now)
+    let screen: JSON
+}
+
 @MainActor @Observable
 final class VoiceCapture {
     let planner: PlannerStore
@@ -84,7 +90,7 @@ final class VoiceCapture {
         }
     }
 
-    func record(automatic: Bool, ambient: Bool = false, screen: JSON = .null, onText: @escaping (String) -> Void) {
+    func record(automatic: Bool, ambient: Bool = false, screen: JSON = .null, onText: @escaping (String, VoiceSubmission?) -> Void) {
         observeClosure()
         let visible = (screen["tasks"].array + screen["habits"].array).map { row -> JSON in
             ["title": row["label"]]
@@ -92,14 +98,22 @@ final class VoiceCapture {
         let hints = VoicePolicy.hints(personal: personalHints, records: tracking.records,
                                      types: planner.types, tasks: visible)
         let checkCommand = VoicePolicy.checksCommand(automatic: automatic, screen: screen)
-        let retain: ((Data) -> Bool)? = automatic && cloud ? { [weak self] pcm in
-            guard let self, self.cloud, self.planner.account.canCapture else { return false }
-            return self.planner.localCommands.audio(pcm)
+        var submission: VoiceSubmission?
+        let onConfirm: (() -> () -> Void)? = ambient ? { [local = planner.localCommands] in
+            let go = VoiceSubmission(screen: screen)
+            submission = go
+            local.beginVoice(go)
+            return { local.endVoice(go.id) }
         } : nil
-        recorder.start(account: planner.account, cloud: cloud, hints: hints, checkCommand: checkCommand, ambient: ambient, retainAudio: retain) { [weak self] result in
+        let retain: ((Data) -> Bool)? = (automatic || ambient) && cloud ? { [weak self] pcm in
+            guard let self, self.cloud, self.planner.account.canCapture else { return false }
+            if ambient && submission == nil { return false }
+            return self.planner.localCommands.audio(pcm, go: submission)
+        } : nil
+        recorder.start(account: planner.account, cloud: cloud, hints: hints, checkCommand: checkCommand, ambient: ambient, retainAudio: retain, onConfirm: onConfirm) { [weak self] result in
             guard let self else { return }
             switch result {
-            case .success(let text): onText(text)
+            case .success(let text): onText(text, submission)
             case .failure(let error):
                 if error.localizedDescription == LocalCommands.recording { status = LocalCommands.recording }
                 else if automatic { self.captureFailed(error) }

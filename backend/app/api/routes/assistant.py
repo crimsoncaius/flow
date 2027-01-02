@@ -157,6 +157,8 @@ class MessageRequest(BaseModel):
     direct_internal: bool = False
     quick_request_id: UUID | None = None
     input_mode: Literal["voice", "text"] = "text"
+    # Omit absent values so retries match receipts stored by older versions.
+    voice_confirmed_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
     screen: Screen | None = None
     capabilities: list[str] | None = Field(default=None, max_length=16)
     run_id: UUID
@@ -194,6 +196,8 @@ def message_context(body):
     quick = ambient and screen.get("page") == "quick"
     if ambient and screen.get("page") not in assistant_ambient.PAGES:
         raise HTTPException(422, "This page does not support Ambient.")
+    if body.voice_confirmed_at and (not ambient or quick or body.input_mode != "voice"):
+        raise HTTPException(422, "Only Ambient voice requests have a confirmation time.")
     if body.reply_to and (quick or body.tracking_mode != "confirm"):
         raise HTTPException(422, "Answer questions in the conversation with confirmation enabled.")
     if quick != (body.direct_internal or bool(body.quick_request_id)) or (body.direct_internal and body.quick_request_id):
@@ -275,6 +279,9 @@ async def _enqueue(body, request, capture=None):
             caps = [c for c in OFFERED if c in (body.capabilities or [])]
             conversation = await asyncio.to_thread(assistant_storage.ensure_current, caps,
                                                     surface="ambient" if ambient else "internal")
+    # Offline recovery uses the separately validated device capture and its review policy.
+    if capture and body.voice_confirmed_at:
+        raise HTTPException(422, "Use the original device capture time for recovery.")
     payload = body.model_dump(mode="json", exclude={"conversation_id"}) | {"background_v1": True}
     job = await asyncio.to_thread(command_receipts.accept, key, conversation, payload,
                                   request.headers.get("X-Timebox-Protocol"), installation=origin(request), capture=capture)
@@ -515,6 +522,8 @@ async def run_message(conversation_id, body, protocol, sent_at, accepted_cursor=
     ambient, modern, screen, quick = message_context(body)
     destination = "internal" if body.direct_internal else None
     quick_id = str(body.quick_request_id) if body.quick_request_id else None
+    if body.voice_confirmed_at:
+        sent_at = command_receipts.voice_reference(body.voice_confirmed_at, sent_at)
     if quick_id:
         destination, sent_at = await asyncio.to_thread(assistant_storage.quick_destination, quick_id, body.message)
     expanded = (assistant_permissions.may_expand(command_receipts.active_command.get())

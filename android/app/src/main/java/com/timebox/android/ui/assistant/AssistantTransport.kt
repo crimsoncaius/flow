@@ -30,7 +30,7 @@ interface AssistantTransport {
     suspend fun interpretQuick(body: JsonObject, retryRevision: Int? = null): com.timebox.android.data.QuickInterpretation = error("Quick Tracking unavailable")
     suspend fun commands(): List<AssistantCommand> = emptyList()
     suspend fun commandAction(id: String, action: String): Unit = error("Command unavailable")
-    suspend fun enqueue(id: String?, run: String, message: String, screen: AssistantScreenContext?, voice: Boolean, ambient: Boolean): Unit =
+    suspend fun enqueue(id: String?, run: String, message: String, screen: AssistantScreenContext?, voice: Boolean, ambient: Boolean, confirmedAt: String? = null): Unit =
         error("Queue unavailable")
     suspend fun reviewRequest(path: String, body: JsonObject? = null): JsonObject = error("Review unavailable")
     suspend fun conversationHistory(before: String?): AssistantHistoryPage =
@@ -44,9 +44,9 @@ interface AssistantTransport {
     fun stream(conversation: String, run: String, message: String, reviewLater: Boolean,
                screen: AssistantScreenContext?, voice: Boolean): Flow<AssistantEvent> = stream(conversation, run, message, reviewLater)
     fun streamReply(conversation: String, run: String, message: String, screen: AssistantScreenContext,
-                    voice: Boolean, replyTo: String, continueDayScheduling: Boolean, selectedRange: AssistantRange?): Flow<AssistantEvent> = error("Question replies unavailable")
+                    voice: Boolean, replyTo: String, continueDayScheduling: Boolean, selectedRange: AssistantRange?, confirmedAt: String? = null): Flow<AssistantEvent> = error("Question replies unavailable")
     fun streamAmbient(conversation: String, run: String, message: String, reviewLater: Boolean,
-                      screen: AssistantScreenContext, voice: Boolean, quick: AssistantQuickHandoff?): Flow<AssistantEvent> =
+                      screen: AssistantScreenContext, voice: Boolean, quick: AssistantQuickHandoff?, confirmedAt: String? = null): Flow<AssistantEvent> =
         stream(conversation, run, message, reviewLater, screen, voice)
     fun stream(conversation: String, run: String, message: String, reviewLater: Boolean): Flow<AssistantEvent> = stream(conversation, run, message)
     val serverIdentity: String get() = "test"
@@ -309,11 +309,11 @@ class HttpAssistantTransport(
         execute(request("commands/$id/$action"), taskClient).use { check(it) }
     }
 
-    override suspend fun enqueue(id: String?, run: String, message: String, screen: AssistantScreenContext?, voice: Boolean, ambient: Boolean) {
+    override suspend fun enqueue(id: String?, run: String, message: String, screen: AssistantScreenContext?, voice: Boolean, ambient: Boolean, confirmedAt: String?) {
         check(withContext(Dispatchers.IO) { plan?.status()?.model } == null) {
             "This model needs a connected phone. Try again when the current response finishes."
         }
-        val body = queuedBody(id, run, message, screen, voice, ambient)
+        val body = queuedBody(id, run, message, screen, voice, ambient, confirmedAt)
         check(reviewRequest("commands", body)["run_id"]?.jsonPrimitive?.content == run)
     }
 
@@ -338,19 +338,19 @@ class HttpAssistantTransport(
             capability = "internal_v1".takeIf { screen?.page == AssistantPage.assistant })
 
     override fun streamAmbient(conversation: String, run: String, message: String, reviewLater: Boolean,
-                               screen: AssistantScreenContext, voice: Boolean, quick: AssistantQuickHandoff?): Flow<AssistantEvent> =
-        streamMessage(conversation, run, message, reviewLater, screen, voice, "ambient_v1", quick)
+                               screen: AssistantScreenContext, voice: Boolean, quick: AssistantQuickHandoff?, confirmedAt: String?): Flow<AssistantEvent> =
+        streamMessage(conversation, run, message, reviewLater, screen, voice, "ambient_v1", quick, confirmedAt = confirmedAt)
 
     override fun streamReply(conversation: String, run: String, message: String, screen: AssistantScreenContext,
-                             voice: Boolean, replyTo: String, continueDayScheduling: Boolean, selectedRange: AssistantRange?): Flow<AssistantEvent> =
+                             voice: Boolean, replyTo: String, continueDayScheduling: Boolean, selectedRange: AssistantRange?, confirmedAt: String?): Flow<AssistantEvent> =
         streamMessage(conversation, run, message, false, screen, voice,
             if (screen.page == AssistantPage.assistant) "internal_v1" else "ambient_v1", replyTo = replyTo,
-            continueDayScheduling = continueDayScheduling, selectedRange = selectedRange)
+            continueDayScheduling = continueDayScheduling, selectedRange = selectedRange, confirmedAt = confirmedAt)
 
     private fun streamMessage(conversation: String, run: String, message: String, reviewLater: Boolean,
                               screen: AssistantScreenContext?, voice: Boolean, capability: String?,
                               quick: AssistantQuickHandoff? = null, replyTo: String? = null,
-                              continueDayScheduling: Boolean = false, selectedRange: AssistantRange? = null): Flow<AssistantEvent> = callbackFlow {
+                              continueDayScheduling: Boolean = false, selectedRange: AssistantRange? = null, confirmedAt: String? = null): Flow<AssistantEvent> = callbackFlow {
         readCapabilities(capabilities.map { it.jsonPrimitive.content })
         // A missing report only makes device settings unknown to the Assistant.
         val reported = runCatching { deviceSettings?.invoke() }.getOrNull()
@@ -373,6 +373,7 @@ class HttpAssistantTransport(
             reported?.let { put("device_settings", it) }
             screen?.let { put("screen", Json.encodeToJsonElement(AssistantScreenContext.serializer(), it.bounded())) }
             if (voice) put("input_mode", "voice")
+            confirmedAt?.let { put("voice_confirmed_at", it) }
             quick?.let {
                 put("direct_internal", it.directInternal)
                 it.quickRequestId?.let { id -> put("quick_request_id", id) }
@@ -420,7 +421,7 @@ internal val capabilities = buildJsonArray {
         add("answer_reset_v1")
     }
 
-internal fun queuedBody(id: String?, run: String, message: String, screen: AssistantScreenContext?, voice: Boolean, ambient: Boolean) =
+internal fun queuedBody(id: String?, run: String, message: String, screen: AssistantScreenContext?, voice: Boolean, ambient: Boolean, confirmedAt: String? = null) =
     buildJsonObject {
             id?.let { put("conversation_id", it) }
             put("run_id", run)
@@ -428,5 +429,6 @@ internal fun queuedBody(id: String?, run: String, message: String, screen: Assis
             put("tracking_mode", "account")
             put("capabilities", JsonArray(capabilities + JsonPrimitive(if (ambient) "ambient_v1" else "internal_v1")))
             if (voice) put("input_mode", "voice")
+            confirmedAt?.let { put("voice_confirmed_at", it) }
             screen?.let { put("screen", Json.encodeToJsonElement(AssistantScreenContext.serializer(), it.bounded())) }
         }

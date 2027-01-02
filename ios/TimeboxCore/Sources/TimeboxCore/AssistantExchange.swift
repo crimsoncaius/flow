@@ -136,11 +136,14 @@ public struct AssistantExchange: Identifiable, Sendable {
         guard reviewLater, ["recorded", "not_recorded", "undone"].contains(value["status"].string ?? ""),
               value["run_id"].isNull || value["run_id"].string == id else { throw AssistantFailure.invalid }
         if result["status"] == "undone", value["status"] != "undone" { throw AssistantFailure.invalid }
-        if value["action"] == "day" && (value["status"] == "recorded" || value["status"] == "undone") {
-            // Day commits the attempt and its receipt together. A lost terminal
-            // event must not leave a verified save displayed as interrupted.
-            if status == "interrupted" || status == "stopped" { status = "completed"; problem = nil }
-            if value["status"] == "undone" { answer = "" }
+        if value["status"] == "recorded" || value["status"] == "undone" {
+            // A recovered save resolves the interruption without authorizing unfinished proposals.
+            let standalone = reviews.isEmpty && tracking.isNull && ask.isNull && handoff == nil
+            if standalone || value["action"] == "day", status == "interrupted" || status == "stopped" {
+                status = "completed"
+                problem = nil
+            }
+            if value["status"] == "undone" && value["action"] == "day" { answer = "" }
         }
         result = value
     }

@@ -69,16 +69,20 @@ final class SpeechRecorder {
     enum State {
         case ready, permission, listening, finishing
 
-        func interrupted(by phase: ScenePhase) -> Bool {
+        func interrupted(by phase: ScenePhase, confirmed: Bool = false) -> Bool {
             switch self {
             case .ready: false
             case .permission: phase == .background
-            case .listening, .finishing: phase != .active
+            case .listening: phase != .active
+            case .finishing: !confirmed && phase != .active
             }
         }
     }
 
     struct Permissions {
+        #if TIMEBOX_DEV && targetEnvironment(simulator)
+        var ambientFixture = ProcessInfo.processInfo.arguments.contains("-ambient-voice-fixture")
+        #endif
         var phase: @MainActor () -> ScenePhase = {
             let app = UIApplication.shared
             guard app.isProtectedDataAvailable, app.applicationState != .background else { return .background }
@@ -130,6 +134,10 @@ final class SpeechRecorder {
     @ObservationIgnored private var lastSound: Date?
     @ObservationIgnored private var lastLevel = Date.distantPast
     @ObservationIgnored private var readings: [VoicePolicy.Reading] = []
+    @ObservationIgnored private var onConfirm: (() -> () -> Void)?
+    @ObservationIgnored private var endSubmission: (() -> Void)?
+    @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    var confirmed: Bool { state == .finishing && endSubmission != nil }
     @ObservationIgnored private var retainAudio: ((Data) -> Bool)?
     @ObservationIgnored private var result: ((Result<String, TrackingError>) -> Void)?
     @ObservationIgnored private var hints = [String]()
@@ -154,7 +162,7 @@ final class SpeechRecorder {
             cancel()
             return false
         }
-        guard permissions.phase() == .active else {
+        guard UIApplication.shared.isProtectedDataAvailable, confirmed || permissions.phase() == .active else {
             interrupted()
             return false
         }
@@ -169,11 +177,12 @@ final class SpeechRecorder {
 
     func sceneChanged(_ phase: ScenePhase) {
         if phase == .active { wakePermissionCheck() }
-        else if state.interrupted(by: phase) { interrupted() }
+        else if state.interrupted(by: phase, confirmed: confirmed) { interrupted() }
     }
 
     func start(account: ActiveAccount, cloud: Bool, hints: [String], checkCommand: Bool, ambient: Bool = false,
-               retainAudio: ((Data) -> Bool)? = nil, result: @escaping (Result<String, TrackingError>) -> Void) {
+               retainAudio: ((Data) -> Bool)? = nil, onConfirm: (() -> () -> Void)? = nil,
+               result: @escaping (Result<String, TrackingError>) -> Void) {
         cancel()
         guard account.canCapture else { return }
         self.ambient = ambient
@@ -183,13 +192,14 @@ final class SpeechRecorder {
         self.checkCommand = checkCommand
         self.result = result
         self.retainAudio = retainAudio
+        self.onConfirm = onConfirm
         let run = generation
         state = .permission
         work = Task { [self] in
             guard await awaitForeground(run) else { return }
             #if TIMEBOX_DEV && targetEnvironment(simulator)
             // Exercise the real Ambient dock without recording the host microphone.
-            if ambient && ProcessInfo.processInfo.arguments.contains("-ambient-voice-fixture") {
+            if ambient && permissions.ambientFixture {
                 began = .now
                 state = .listening
                 let sample = "Move my project brief to this afternoon and give me an hour to finish it. Keep lunch where it is and leave a little time before my next meeting. Leave the last half hour of the day free so I can review my notes, check the budget and follow up on the questions from this morning. Remind me to send the draft to Sam before five."
@@ -310,6 +320,8 @@ final class SpeechRecorder {
     // invalidates the whole cloud reading, never just part of the command.
     private func enqueue(_ data: Data, run: UUID) {
         let previous = upload
+        // A partial segment must never be offered as the entire request.
+        pcm = previous == nil ? data : Data()
         upload = Task { [weak self] in
             var prefix = ""
             if let previous {
@@ -351,14 +363,24 @@ final class SpeechRecorder {
             return
         }
         state = .finishing
-        stopAudio()
+        if installed || audioActive { stopAudio() }
+        if ambient, let onConfirm {
+            endSubmission = onConfirm()
+            backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Finish transcription") { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.generation == run else { return }
+                    self.interrupted()
+                }
+            }
+        }
         work?.cancel()
         work = Task { [self] in
             guard checkForeground(run) else { return }
-            let recording = pcm
+            var recording = pcm
             var remote: String?
             if ambient {
                 if let part = audioChunks.flush() { enqueue(part, run: run) }
+                recording = pcm
                 remote = await upload?.value
             } else if cloud, !pcm.isEmpty, let account {
                 let request = try? VoicePolicy.transcription(pcm: pcm, hints: hints)
@@ -389,6 +411,10 @@ final class SpeechRecorder {
                 return
             }
             let output = result
+            // Keep the protected marker until the final transcript has been staged.
+            let finishSubmission = endSubmission
+            endSubmission = nil
+            defer { finishSubmission?() }
             cancel()
             usedFallback = cloud && remote == nil
             output?(.success(text))
@@ -421,6 +447,13 @@ final class SpeechRecorder {
 
     func cancel() {
         generation = UUID()
+        endSubmission?()
+        endSubmission = nil
+        onConfirm = nil
+        if backgroundTask != .invalid {
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
         work?.cancel()
         work = nil
         wakePermissionCheck()

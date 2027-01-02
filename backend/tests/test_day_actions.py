@@ -10,7 +10,13 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models.battle_plan import Task
 from app.models.time_block import TimeBlock
-from app.services import assistant_agent, assistant_ambient, assistant_plan_changes, assistant_reviews, planned_intervals
+from app.services import (
+    assistant_agent,
+    assistant_ambient,
+    assistant_plan_changes,
+    assistant_reviews,
+    planned_intervals,
+)
 from scripts.assistant_baseline import NOW, TODAY
 from scripts.day_ambient import CAPS, snapshot
 from scripts.day_scenarios import setup
@@ -47,7 +53,7 @@ def day(monkeypatch):
         ]
         path = f"/assistant/conversations/{key}"
 
-        def send(*steps, background=False, review=False, account=False, run_id=None, reply_to=None, continue_schedule=False, selected=None, message="Update my day"):
+        def send(*steps, background=False, review=False, account=False, run_id=None, reply_to=None, continue_schedule=False, selected=None, confirmed=None, message="Update my day"):
             model = FixtureModel(steps=[*steps, {"answer": "Review the change if needed."}])
             monkeypatch.setattr(assistant_agent, "create_models", lambda: [model])
             result = client.post(
@@ -55,6 +61,7 @@ def day(monkeypatch):
                 json=dict(
                     run_id=run_id or str(uuid4()),
                     background_v1=background,
+                    **(dict(input_mode="voice", voice_confirmed_at=confirmed.isoformat()) if confirmed else {}),
                     message=message,
                     reply_to=reply_to,
                     continue_day_scheduling=continue_schedule,
@@ -622,3 +629,30 @@ def test_continue_ambient_carries_only_the_selected_completed_exchange(day):
     assert item["question"] == "Schedule lunch" and item["run_id"] != first and item["acknowledged"]
     assert not item["tracking_result"] and not item["planning_proposal"]
     assert len(client.get(path).json()["attempts"]) == 2
+
+
+@pytest.mark.parametrize("background", [False, True])
+def test_voice_uses_go_time_across_transcription_and_dispatch(day, background):
+    client, _, _, send = day
+    run = str(uuid4())
+    confirmed = NOW - timedelta(seconds=70)
+    record = dict(tool="record_activity", args=dict(action="track", task_type_paths=["Reading"],
+                                                   block_name="Chilling", minutes_ago=45))
+    events = send(READ, record, background=background, run_id=run, confirmed=confirmed,
+                  message="I started chilling 45 minutes ago")
+    result = events["tracking_result"]
+    assert result["status"] == "recorded"
+    assert result["block_targets"][-1]["start_minute"] == 853
+    assert client.get(f"/assistant/tracking-results/{run}").json()["status"] == "recorded"
+
+
+@pytest.mark.parametrize("offset", [-121, 6])
+def test_invalid_voice_clock_rejected_before_acceptance(day, offset):
+    client, _, path, _ = day
+    body = dict(input_mode="voice", voice_confirmed_at=(NOW + timedelta(seconds=offset)).isoformat(),
+                screen=dict(page="day", date=TODAY.isoformat()), capabilities=CAPS,
+                message="Switch tasks", run_id=str(uuid4()))
+    for background in (True, False):
+        response = client.post(path + "/messages", json=dict(**body, background_v1=background))
+        assert response.status_code == 422
+        assert "clock" in response.json()["detail"]

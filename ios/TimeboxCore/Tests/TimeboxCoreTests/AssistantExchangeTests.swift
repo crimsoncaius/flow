@@ -53,7 +53,11 @@ struct AssistantExchangeTests {
         #expect(exchange.stepSummary(ambient: false) == "Show steps (2)")
         #expect(!exchange.canRetryResponse)
         var saved = exchange
-        try saved.recoverResult(["status": "recorded"])
+        #expect(throws: AssistantFailure.invalid) {
+            try saved.recoverResult(["status": "recorded", "run_id": "another-run"])
+        }
+        try saved.recoverResult(["status": "recorded", "action": "switch"])
+        #expect(saved.status == "completed" && saved.problem == nil)
         #expect(!saved.canRetryResponse)
         try exchange.recoverResult(["status": "not_recorded"])
         #expect(exchange.canRetryResponse)

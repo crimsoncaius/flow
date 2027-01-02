@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.routes import assistant
-from app.core.time import utc_now
+from app.core.time import as_utc, utc_now
 from app.db.session import get_engine
 from app.models.assistant import AssistantAttempt, AssistantCommand
 from app.services import assistant_storage, command_worker, quick_tracking
@@ -217,3 +217,23 @@ def test_abandoned_turn_does_not_change_provider_or_enable_automatic_retries(cli
     assert "connection changed" in store.receipts(job.run_id)["error"]
     assert client.post("/assistant/commands", json=body.model_dump(mode="json")).status_code == 409
     assert not store.claim()
+
+
+def test_voice_receipt_replay_keeps_the_first_confirmation_after_the_live_window(monkeypatch):
+    chat = assistant_storage.ensure_current([], surface="ambient")
+    now = utc_now()
+    body = assistant.MessageRequest(
+        message="Switch to reading", run_id=uuid4(), background_v1=True,
+        screen={"page": "day"}, capabilities=["ambient_v1"], input_mode="voice",
+        voice_confirmed_at=now - dt.timedelta(seconds=20),
+    )
+    first = enqueue(chat, body)
+    monkeypatch.setattr(store, "utc_now", lambda: now + dt.timedelta(minutes=10))
+    assert as_utc(enqueue(chat, body).accepted_at) == first.accepted_at
+    with pytest.raises(HTTPException) as conflict:
+        enqueue(chat, body.model_copy(update={"voice_confirmed_at": now}))
+    assert conflict.value.status_code == 409
+    with pytest.raises(HTTPException) as expired:
+        enqueue(chat, body.model_copy(update={"run_id": uuid4()}))
+    assert expired.value.status_code == 422
+    assert "voice_confirmed_at" not in command()[1].model_dump(mode="json")

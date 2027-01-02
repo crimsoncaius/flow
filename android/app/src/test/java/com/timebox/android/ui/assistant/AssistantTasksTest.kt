@@ -309,7 +309,7 @@ class AssistantTasksTest {
         val api = object : AssistantTransport by create {
             override suspend fun createAmbient() = create.conversation
             override fun streamAmbient(conversation: String, run: String, message: String, reviewLater: Boolean,
-                                       screen: AssistantScreenContext, voice: Boolean, quick: AssistantQuickHandoff?) = flow {
+                                       screen: AssistantScreenContext, voice: Boolean, quick: AssistantQuickHandoff?, confirmedAt: String?) = flow {
                 val source = if (message == "Create") create else Fake(listOf("started", "text_delta", "completed"))
                 source.stream(conversation, run, message).collect { event ->
                     if (event.kind == "completed" && screen.page == AssistantPage.habits)

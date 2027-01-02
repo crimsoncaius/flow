@@ -73,6 +73,7 @@ internal fun AssistantExchange.trackingFeedback(): String? {
 internal fun AssistantExchange.dockCaption(): DockCaption {
     val review = status == "Complete" && hasProposal
     val reply = when (status) {
+        "Waiting for connection" -> savedLocally
         "Interrupted" -> error ?: "Assistant response interrupted."
         "Stopped" -> "Assistant stopped."
         else -> {

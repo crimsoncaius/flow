@@ -96,15 +96,16 @@ class AssistantController(
 
     /** Only an explicit new Send may enqueue. Question replies and retries retain their original guards. */
     internal fun submit(message: String, reviewLater: Boolean, expectedServer: String,
-                        screen: AssistantScreenContext?, voice: Boolean): String? {
+                        screen: AssistantScreenContext?, voice: Boolean, go: VoiceSubmission? = null): String? {
         if (!state.value.busy && !state.value.historyRunning && queued.isEmpty())
-            return send(message, reviewLater, expectedServer, screen, voice)
+            return send(message, reviewLater, expectedServer, screen, voice, go = go)
         if (message.isBlank() || message.length > 4000 || !state.value.canCompose ||
             (ambient && screen?.page?.supportsAmbient != true)) return null
-        val id = UUID.randomUUID().toString()
+        val id = go?.runId ?: UUID.randomUUID().toString()
+        if (id in queued || state.value.exchanges.any { it.runId == id }) return null
         val epoch = generation
         val outbox = local
-        outbox?.stage(queuedBody(conversation, id, message, screen, voice, ambient))
+        outbox?.stage(queuedBody(conversation, id, message, screen, voice, ambient), go)
         queued.add(id)
         slots.value += AssistantExchange(message, status = "Response in progress", runId = id)
         queueSize.value = queued.size
@@ -115,7 +116,7 @@ class AssistantController(
                 check(epoch == generation && api.serverIdentity == expectedServer && isCurrentServer(expectedServer)) {
                     "The conversation changed before this message was sent."
                 }
-                api.enqueue(conversation, id, message, screen, voice, ambient)
+                api.enqueue(conversation, id, message, screen, voice, ambient, go?.confirmedAt)
                 outbox?.remove(id)
             } catch (cancelled: CancellationException) {
                 outbox?.wait(id)
@@ -137,6 +138,10 @@ class AssistantController(
     internal suspend fun commandTransport(server: String): AssistantTransport =
         transportFactory().also { check(isCurrentServer(server) && it.serverIdentity == server) }
 
+    internal fun consumeHistoryError(message: String) {
+        if (state.value.historyError == message) mutableState.value = state.value.copy(historyError = null)
+    }
+
     internal fun reconcileCommand(item: AssistantCommand) {
         if (item.thread == conversation && item.id in queued) {
             slots.value = slots.value.map {
@@ -149,18 +154,22 @@ class AssistantController(
         val wasQueued = queued.remove(item.id)
         queueSize.value = queued.size
         val wasRunning = state.value.exchanges.any { it.runId == item.id && it.status == "Response in progress" }
-        if ((wasQueued || wasRunning) && item.thread == conversation) {
+        val lostReply = ambient && item.data.field("status") == "completed" &&
+            state.value.exchanges.lastOrNull()?.let {
+                it.runId == item.id && it.status in setOf("Interrupted", "Waiting for connection")
+            } == true
+        if ((wasQueued || wasRunning || lostReply) && item.thread == conversation) {
             loadConversation(item.thread)
         }
     }
 
     fun send(message: String, reviewLater: Boolean = false, expectedServer: String? = null,
              screen: AssistantScreenContext? = null, voice: Boolean = false,
-             quick: AssistantQuickHandoff? = null, selectedRange: AssistantRange? = null): String? {
+             quick: AssistantQuickHandoff? = null, selectedRange: AssistantRange? = null, go: VoiceSubmission? = null): String? {
         if (!state.value.canSendMessage || message.isBlank() || message.length > 4000) return null
         if (ambient && screen?.page?.supportsAmbient != true) return null
         if (quick != null && (!ambient || screen?.page != AssistantPage.quick)) return null
-        val runId = quick?.runId ?: UUID.randomUUID().toString()
+        val runId = quick?.runId ?: go?.runId ?: UUID.randomUUID().toString()
         if (state.value.exchanges.any { it.runId == runId }) return null
         val epoch = generation
         val recovering = ambient && state.value.needsAmbientRefresh
@@ -178,7 +187,7 @@ class AssistantController(
         val outbox = local?.takeIf { quick == null && selectedRange == null && !continueDayScheduling }
         outbox?.stage(JsonObject(queuedBody(conversation, runId, message, screen, voice, ambient) + buildJsonObject {
             if (replyTo != null) { put("reply_to", replyTo); put("tracking_mode", "confirm") }
-        }))
+        }), go)
         var pausedDrafts = emptySet<String>()
         fun begin(previous: AssistantState) {
             val drafts = previous.exchanges.mapNotNull { it.taskProposal } + previous.refreshedTaskProposals
@@ -270,18 +279,18 @@ class AssistantController(
                 outbox?.thread(runId, id)
                 var owner = id
                 val events = if (replyTo != null) api.streamReply(id, runId, message,
-                    screen ?: AssistantScreenContext(AssistantPage.assistant), voice, replyTo, continueDayScheduling, selectedRange)
-                    else if (ambient) api.streamAmbient(id, runId, message, reviewLater, checkNotNull(screen), voice, quick)
+                    screen ?: AssistantScreenContext(AssistantPage.assistant), voice, replyTo, continueDayScheduling, selectedRange, go?.confirmedAt)
+                    else if (ambient) api.streamAmbient(id, runId, message, reviewLater, checkNotNull(screen), voice, quick, go?.confirmedAt)
                     else if (screen == null && !voice) api.stream(id, runId, message, reviewLater)
                     else api.stream(id, runId, message, reviewLater, screen, voice)
                 events.collect { event ->
-                    if (!accepted) outbox?.remove(runId)
-                    if (epoch == generation && run == runId) accepted = true
                     if (epoch != generation || run != runId) return@collect
                     check(isCurrentServer(api.serverIdentity)) { "Assistant account changed" }
                     if (event.data["run_id"]?.jsonPrimitive?.content != runId) return@collect
                     val next = event.data.integer("sequence")
                     check(next == sequence + 1) { "Interrupted stream" }
+                    if (!accepted) outbox?.remove(runId)
+                    accepted = true
                     sequence = next
                     check(!completed) { "Event after completion" }
                     when (event.kind) {
@@ -421,6 +430,8 @@ class AssistantController(
                     updateLast {
                         it.copy(status = if (waiting) "Waiting for connection" else "Interrupted", reviewLater = it.reviewLater && !rejected, error = when {
                             waiting -> savedLocally
+                            ambient && !rejected && it.reviewLater && it.trackingResult == null ->
+                                "Response interrupted. Check whether the change was saved before asking again."
                             error is java.io.IOException -> error.message
                             ambient -> "Response interrupted. Refresh the previous response."
                             else -> "Response interrupted. Please retry."
@@ -630,8 +641,18 @@ class AssistantController(
                 val exchange = state.value.exchanges.firstOrNull { it.runId == runId } ?: return@launch
                 if (api.serverIdentity != exchange.expectedServer || !isCurrentServer(api.serverIdentity)) return@launch
                 val result = api.reviewRequest("tracking-results/$runId")
+                if (!isCurrentServer(api.serverIdentity) || result.field("run_id")?.let { it != runId } == true) return@launch
+                val saved = result.field("status") in setOf("recorded", "undone")
+                if (!saved && result.field("status") !in setOf("pending", "not_recorded")) return@launch
                 mutableState.value = state.value.copy(exchanges = state.value.exchanges.map {
-                    if (it.runId == runId) it.copy(trackingResult = result) else it
+                    when {
+                        it.runId != runId || it.trackingResult?.field("status") == "undone" -> it
+                        saved && !it.hasProposal && it.askUser == null && it.internalConversationId == null ->
+                            it.copy(trackingResult = result, status = "Complete", error = null)
+                        saved -> it.copy(trackingResult = result)
+                        it.trackingResult?.field("status") == "recorded" -> it
+                        else -> it.copy(trackingResult = result)
+                    }
                 })
             } catch (_: Exception) { /* The visible unresolved state remains retryable. */ }
         }

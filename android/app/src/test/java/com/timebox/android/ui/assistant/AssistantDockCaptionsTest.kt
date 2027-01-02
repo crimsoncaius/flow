@@ -49,6 +49,7 @@ class AssistantDockCaptionsTest {
     }
 
     @Test fun transcriptStaysWhileAnswerStreamsAndCompletes() {
+        assertEquals(savedLocally, request.copy(status = "Waiting for connection").dockCaption().reply)
         val waiting = request.dockCaption()
         assertEquals(request.question, waiting.transcript)
         assertTrue(waiting.streaming)

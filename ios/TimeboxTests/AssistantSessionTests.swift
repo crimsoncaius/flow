@@ -46,6 +46,7 @@ private final class AssistantFixture: AuthenticatedAccountFixture, @unchecked Se
         case let path where path.hasPrefix("/assistant/tracking-results/"):
             let run = url.lastPathComponent
             guard let state = Self.dayRuns.withLock({ $0[run] }) else { return respond([:], 404) }
+            if state == "switch" { return respond(["action": "switch", "status": "recorded", "run_id": .string(run)]) }
             if state == "undone" { return respond(["action": "day", "status": "undone"]) }
             respond(dayResult)
         case let path where path.hasPrefix("/assistant/runs/") && path.hasSuffix("/undo"):
@@ -176,6 +177,14 @@ private final class AssistantFixture: AuthenticatedAccountFixture, @unchecked Se
                     "title": "Change Keep display awake in Focus", "changes": [change], "notes": [],
                     "device_change": ["setting": "focus_keep_awake", "enabled": false]]
                 stream([("started", [:]), ("domain_proposal", proposal), ("completed", [:])])
+            case "Interrupted switch":
+                guard let run = body["run_id"].string, body["tracking_mode"] == "review_later" else { return respond([:], 422) }
+                Self.dayRuns.withLock { $0[run] = "switch" }
+                stream([("started", [:])])
+            case "Voice confirmation":
+                guard body["input_mode"] == "voice", body["background_v1"] == true,
+                      body["voice_confirmed_at"].string != nil else { return respond([:], 422) }
+                stream([("started", [:]), ("text_delta", ["text": body["voice_confirmed_at"]]), ("completed", [:])])
             case "Check settings":
                 stream([("started", [:]), ("text_delta", ["text": body["tracking_mode"]]), ("completed", [:])])
             case "Check capabilities":
@@ -312,6 +321,40 @@ struct AssistantSessionTests {
             session.appendDictation("tomorrow morning")
             #expect(session.draft == "Plan tomorrow morning")
             #expect(!session.sending && session.exchanges.isEmpty)
+        }
+    }
+
+    @Test func interruptedAmbientSwitchLooksUpTheOriginalRunOffDay() async throws {
+        try await run { session in
+            session.updateScreen(.habits, date: .now, extras: [:])
+            let go = VoiceSubmission(screen: session.context)
+            session.send("Interrupted switch", voice: true, go: go)
+            try await waitForSend(session)
+            let exchange = try #require(session.exchanges.last)
+            #expect(exchange.result["run_id"].string == go.id)
+            #expect(exchange.result["status"] == "recorded" && exchange.problem == nil)
+            #expect(!session.canRetry(exchange))
+            #expect(session.expanded)
+        }
+    }
+
+    @Test func confirmedVoiceKeepsOneIDAndTimeThroughStagingAndDispatch() async throws {
+        try await run { session in
+            session.updateScreen(.day, date: .now, extras: [:])
+            let go = VoiceSubmission(screen: session.context)
+            let local = session.planner.localCommands
+            local.beginVoice(go)
+            #expect(local.pending && local.rows.isEmpty)
+            let marker = try #require(LocalCommands(session.planner.storage).rows[go.id])
+            #expect(marker["capture"]["captured_at"] == go.confirmedAt)
+            #expect(marker["body"]["message"] == "" && !marker["reason"].isNull && marker["audio"].isNull)
+            session.send("Voice confirmation", voice: true, go: go)
+            local.endVoice(go.id)
+            session.send("Voice confirmation", voice: true, go: go)
+            try await waitForSend(session)
+            #expect(session.exchanges.map(\.id) == [go.id])
+            #expect(session.exchanges.last?.answer == go.confirmedAt.string)
+            #expect(!local.pending)
         }
     }
 

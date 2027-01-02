@@ -122,6 +122,7 @@ final class AssistantSession {
     private var delivered = Set<String>()
     private var accepted = false
     private var queued = Set<String>()
+    var awaitingResponse: Bool { sending || !queued.isEmpty }
     private(set) var slots: [AssistantCommand] = []
     private(set) var queueRevision = 0
     private var pageRevision = 0
@@ -145,10 +146,16 @@ final class AssistantSession {
                     }
                     if item.canUndo && !previous.contains(item.id) { await planner.refresh(); await tracking.refresh() }
                     if item.data["conversation_id"].string != conversation { queued.remove(item.id) }
+                    let lostReply = ambient && item.data["status"] == "completed" &&
+                        exchanges.last?.id == item.id && exchanges.last?.status == "interrupted"
                     if !sending, !working, let id = conversation, item.data["conversation_id"].string == id,
-                       queued.contains(item.id) || exchanges.contains(where: { $0.id == item.id && $0.status == "running" }) {
+                       lostReply || queued.contains(item.id) || exchanges.contains(where: { $0.id == item.id && $0.status == "running" }) {
                         if let saved = try? await request("conversations/\(id)"), !sending, !working, id == conversation {
                             try restore(saved, id: id)
+                            if lostReply && exchanges.last?.id == item.id && exchanges.last?.status == "completed" {
+                                issue = nil
+                                if expanded { dismissCommand(item) }
+                            }
                             queued.remove(item.id)
                         }
                     }
@@ -212,7 +219,7 @@ final class AssistantSession {
 
     private var local: LocalCommands { planner.localCommands }
     private var sendingID: String?
-    private func stage(_ run: String, _ text: String, _ origin: JSON, _ voice: Bool, reply: String? = nil) {
+    private func stage(_ run: String, _ text: String, _ origin: JSON, _ voice: Bool, reply: String? = nil, go: VoiceSubmission? = nil) {
         guard planner.account.phonePlan.selected == nil else { return }
         let useAmbient = origin["page"] != "assistant"
         var body: JSON = ["run_id": .string(run), "message": .string(text), "screen": origin,
@@ -220,18 +227,18 @@ final class AssistantSession {
             "capabilities": .array(capabilities + [useAmbient ? "ambient_v1" : "internal_v1"])]
         if let reply { body["reply_to"] = .string(reply) }
         if ambient == useAmbient, let conversation { body["conversation_id"] = .string(conversation) }
-        local.stage(run, body)
+        local.stage(run, body, go: go)
     }
 
-    private func enqueue(_ text: String, voice: Bool, screen: JSON) {
+    private func enqueue(_ text: String, voice: Bool, screen: JSON, go: VoiceSubmission?) {
         guard planner.account.phonePlan.selected == nil else {
             issue = "This model needs a connected phone. Try again when the current response finishes."
             return
         }
-        let run = UUID().uuidString.lowercased()
+        let run = go?.id ?? UUID().uuidString.lowercased()
         let useAmbient = screen["page"] != "assistant"
         let here = generation
-        stage(run, text, screen, voice)
+        stage(run, text, screen, voice, go: go)
         queued.insert(run)
         if !useAmbient, let slot = AssistantCommand(["run_id": .string(run), "question": .string(text), "status": "queued"]) {
             slots.append(slot)
@@ -249,10 +256,13 @@ final class AssistantSession {
                 let flags = capabilities + [useAmbient ? JSON.string("ambient_v1") : "internal_v1"]
                 var body: JSON = ["run_id": .string(run), "message": .string(text), "capabilities": .array(flags),
                                   "tracking_mode": "account", "screen": screen, "input_mode": voice ? "voice" : "text"]
+                if useAmbient, let go { body["voice_confirmed_at"] = go.confirmedAt }
                 if useAmbient == ambient, let conversation { body["conversation_id"] = .string(conversation) }
-                _ = try await request("commands", body: body)
+                let receipt = try await request("commands", body: body)
+                guard receipt["run_id"].string == run else { throw URLError(.badServerResponse) }
                 local.remove(run)
             } catch {
+                if useAmbient && generation == here { expanded = true }
                 slots.removeAll { $0.id == run }
                 queued.remove(run)
                 if error is AssistantFailure { local.remove(run) }
@@ -413,15 +423,19 @@ final class AssistantSession {
         send(exchange.question, voice: retrySource.voice, retryScreen: retrySource.screen)
     }
 
-    func send(_ value: String, voice: Bool = false, selected: JSON? = nil, quick: JSON? = nil, retryScreen: JSON? = nil) {
+    func send(_ value: String, voice: Bool = false, selected: JSON? = nil, quick: JSON? = nil, retryScreen: JSON? = nil, go: VoiceSubmission? = nil) {
         let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !working, !decisions.busy, !decisions.pending else { return }
+        if let go, queued.contains(go.id) || sendingID == go.id || exchanges.contains(where: { $0.id == go.id }) { return }
+        guard !text.isEmpty, !working, !decisions.busy, !decisions.pending else {
+            if go != nil { issue = "Couldn’t send. Review the request and try again." }
+            return
+        }
         guard !ended || quick != nil else { issue = AssistantFailure.expired.localizedDescription; return }
         guard text.unicodeScalars.count <= 4000 else { issue = "Use 4,000 characters or fewer."; return }
-        let screen: JSON = retryScreen ?? (inlineHandoff ? ["page": "assistant"] : context)
+        let screen: JSON = retryScreen ?? (inlineHandoff ? ["page": "assistant"] : go?.screen ?? context)
         if sending || historyRunning || !queued.isEmpty {
             if sending && text == submittingReply { return }
-            if quick == nil && selected == nil { enqueue(text, voice: voice, screen: screen) }
+            if quick == nil && selected == nil { enqueue(text, voice: voice, screen: screen, go: go) }
             return
         }
         let visit = pageRevision
@@ -440,9 +454,9 @@ final class AssistantSession {
         let allowedAtSend = useAmbient ? preferences.allowAmbientTracking : (preferences.allowInternalTracking || permitsAutomatic)
         let dayReply = dayRun && question?.reviewLater == true && text != "Cancel request"
         let directDayOption = dayReply && question?.ask["direct_actions"] == true
-        let run = quick?["run_id"].string ?? UUID().uuidString.lowercased()
+        let run = quick?["run_id"].string ?? go?.id ?? UUID().uuidString.lowercased()
         let token = UUID()
-        if quick == nil && selected == nil && !dayReply { stage(run, text, origin, voice, reply: reply) }
+        if quick == nil && selected == nil && !dayReply { stage(run, text, origin, voice, reply: reply, go: go) }
         sendingID = run
         generation = token
         day.answerVisit = nil
@@ -488,6 +502,7 @@ final class AssistantSession {
                     "tracking_mode": auto && reply == nil ? "review_later" : "confirm", "screen": origin,
                     "input_mode": voice ? "voice" : "text"]
                 if let reply { body["reply_to"] = .string(reply) }
+                if useAmbient, let go { body["voice_confirmed_at"] = go.confirmedAt }
                 if let selected { body["selected_range"] = selected }
                 if dayReply && auto { body["continue_day_scheduling"] = true }
                 if let quick { body = body.merging(.object(quick.object.filter { ["direct_internal", "quick_request_id", "input_mode"].contains($0.key) })) }
@@ -516,9 +531,11 @@ final class AssistantSession {
                 }
                 if !last.result.isNull { await planner.refresh(); await tracking.refresh() }
                 if pageRevision == visit, draft.isEmpty, let page = last.navigation["page"].string { navigate?(page, last.navigation["date"].string) }
-                if last.handoff != nil, pageRevision == visit, draft.isEmpty { expanded = true }
+                if last.handoff != nil || (handled && useAmbient && day.result == nil),
+                   pageRevision == visit, draft.isEmpty { expanded = true }
             } catch {
                 guard generation == token else { return }
+                if useAmbient && pageRevision == visit { expanded = true }
                 if let response = error as? HTTPFailure, response.status == 410 { ended = true }
                 if error is AssistantFailure { local.remove(run) }
                 if local.wait(run, error) {
@@ -533,7 +550,7 @@ final class AssistantSession {
                     // A connection loss before the first event does not establish
                     // that the server rejected a reversible scheduling reply.
                     let rejected = (error as? HTTPFailure).map { [400, 401, 403, 409, 410, 422].contains($0.status) } == true
-                    let mayHaveSaved = dayRun && exchanges.last?.reviewLater == true && !rejected
+                    let mayHaveSaved = useAmbient && exchanges.last?.reviewLater == true && !rejected
                     if let reply, exchanges.last?.sequence == 0, !mayHaveSaved {
                         exchanges.removeLast()
                         waitingContext = origin
@@ -542,13 +559,15 @@ final class AssistantSession {
                         issue = reason
                         return
                     }
-                    exchanges[exchanges.count - 1].interrupt(reason, rejected: rejected)
-                    if mayHaveSaved, let saved = try? await day.recover(runID: run),
-                       generation == token, exchanges.last?.id == run {
-                        try? exchanges[exchanges.count - 1].recoverResult(saved)
+                    let interrupted = "Response interrupted. Check whether the change was saved before asking again."
+                    exchanges[exchanges.count - 1].interrupt(mayHaveSaved ? interrupted : reason, rejected: rejected)
+                    if mayHaveSaved, let saved = try? await recoverAmbient(run: run, dayRun: dayRun),
+                       generation == token, exchanges.last?.id == run,
+                       (try? exchanges[exchanges.count - 1].recoverResult(saved)) != nil {
                         if directDayOption, saved["action"] == "day", saved["status"] == "recorded" { expanded = false }
                         if saved["status"] == "recorded" || saved["status"] == "undone" {
-                            issue = nil
+                            if !dayRun { await planner.refresh(); await tracking.refresh() }
+                            if generation == token { issue = nil }
                             return
                         }
                     }
@@ -566,10 +585,10 @@ final class AssistantSession {
     private func receive(_ kind: String, _ data: JSON, run: String, token: UUID, origin: JSON, directDayOption: Bool) throws {
         guard generation == token, exchanges.last?.id == run else { throw CancellationError() }
         guard data["run_id"].string == run else { return }
-        if !accepted { local.remove(run) }
-        accepted = true
         if kind == "handoff" && !ambient { throw AssistantFailure.invalid }
         try exchanges[exchanges.count - 1].receive(kind: kind, data: data)
+        if !accepted { local.remove(run) }
+        accepted = true
         decisions.receive(kind, data: data, exchanges: exchanges)
         if kind == "handoff", let moved = exchanges.last {
             exchanges = (suspended?.0 == moved.owner ? suspended?.1 ?? [] : []) + [moved]
@@ -601,6 +620,12 @@ final class AssistantSession {
         if day.runID == last.id && day.result == nil { day.cancel() }
         exchanges[exchanges.count - 1].interrupt(nil, stopped: true)
         Task { _ = try? await request("conversations/\(last.owner)/runs/\(last.id)/stop", body: [:]) }
+    }
+
+    private func recoverAmbient(run: String, dayRun: Bool) async throws -> JSON? {
+        if dayRun { return try await day.recover(runID: run) }
+        let result = try await request("tracking-results/\(run)")
+        return result["status"] == "pending" ? nil : result
     }
 
     func checkResult(_ run: String) async {

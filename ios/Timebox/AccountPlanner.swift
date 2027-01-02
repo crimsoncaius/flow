@@ -144,7 +144,7 @@ struct AccountPlanner: View {
                     ConversationMic(session: assistant, voice: voice)
                         .padding(.bottom, 8)
                 } else if planner.ready {
-                    AssistantDockButton(sending: assistant.sending && !assistant.commands.contains(where: \.pending)) { assistant.expanded = true }
+                    AssistantDockButton(sending: assistant.awaitingResponse && !assistant.commands.contains(where: \.pending)) { assistant.expanded = true }
                         .padding(.bottom, 8)
                         .accessibilityHint("Touch and hold for Quick Tracking.")
                         .contextMenu { Button("Quick Tracking", systemImage: "mic") { quick = true } }

@@ -390,14 +390,17 @@ class AssistantControllerTest {
         val api = Fake()
         val controller = AssistantController(backgroundScope, ambient = true) { api }
         val screen = AssistantScreenContext(AssistantPage.day, "2026-12-12")
-        val recording = AmbientVoiceCommand { controller.send(it, screen = screen, voice = true) }
+        val go = VoiceSubmission()
+        val recording = AmbientVoiceCommand { text, submission -> controller.send(text, screen = screen, voice = true, go = submission) }
         recording.complete(VoiceResult("What's next?"))
         runCurrent()
         assertEquals(0, api.streams)
         assertTrue(controller.state.value.exchanges.isEmpty())
 
-        recording.confirm()
+        recording.confirm(go)
         runCurrent()
+        assertEquals(go.runId, api.run)
+        assertEquals(go.confirmedAt, api.confirmedAt)
         api.emit("started")
         api.emit("text_delta", "Write report")
         api.emit("completed")
@@ -454,6 +457,48 @@ class AssistantControllerTest {
         assertEquals("", controller.state.value.exchanges.single().answer)
         assertEquals(1, api.ambientCreates)
         assertEquals(0, api.creates)
+    }
+
+    @Test fun `a late receipt restores the original interrupted reply without another send`() = runTest {
+        val api = Fake()
+        val controller = AssistantController(backgroundScope, ambient = true) { api }
+        val run = checkNotNull(controller.send("What's next?", screen = AssistantScreenContext(AssistantPage.day)))
+        runCurrent()
+        api.emit("started")
+        api.emit("eof")
+        runCurrent()
+        val completed = AssistantExchange("What's next?", answer = "Reading", status = "Complete", runId = run)
+        api.transcript = AssistantTranscript("ambient-1", emptySet(), AssistantState(listOf(completed)), listOf(run))
+        controller.reconcileCommand(AssistantCommand(buildJsonObject {
+            put("run_id", run)
+            put("conversation_id", "ambient-1")
+            put("status", "completed")
+        }))
+        runCurrent()
+        assertEquals(completed.copy(expectedServer = api.serverIdentity), controller.state.value.exchanges.single())
+        assertEquals(1, api.streams)
+    }
+
+    @Test fun `lost ambient response checks its original run and never retries a verified save`() = runTest {
+        val api = Fake()
+        val controller = AssistantController(backgroundScope, ambient = true) { api }
+        val go = VoiceSubmission()
+        val run = checkNotNull(controller.send("Switch", true, api.serverIdentity,
+            AssistantScreenContext(AssistantPage.habits), voice = true, go = go))
+        runCurrent()
+        api.emit("started")
+        api.emit("eof")
+        runCurrent()
+        assertFalse(controller.state.value.exchanges.single().canRetryResponse)
+        for (status in listOf("pending", "recorded")) {
+            api.result = buildJsonObject { put("status", status); put("run_id", run) }
+            controller.checkTracking(run)
+            runCurrent()
+            assertEquals("tracking-results/${go.runId}", api.checked)
+            assertFalse(controller.state.value.exchanges.single().canRetryResponse)
+        }
+        assertEquals("Complete", controller.state.value.exchanges.single().status)
+        assertEquals(1, api.streams)
     }
 
     @Test fun `interrupted ambient run refreshes and acknowledges without sending it twice`() = runTest {
@@ -598,12 +643,16 @@ class AssistantControllerTest {
         api.emit("started")
         runCurrent()
         val next = day.copy(date = "2026-12-26")
-        val second = controller.submit("And tomorrow?", true, "test", next, true)
+        val go = VoiceSubmission()
+        val second = controller.submit("And tomorrow?", true, "test", next, true, go)
+        assertNull(controller.submit("And tomorrow?", true, "test", next, true, go))
         runCurrent()
         assertTrue(first != null && second != null && first != second)
         assertTrue(controller.state.value.busy && controller.state.value.canCompose)
         assertEquals(next, api.queuedScreen)
         assertEquals(second, api.queuedId)
+        assertEquals(go.runId, second)
+        assertEquals(go.confirmedAt, api.confirmedAt)
         assertEquals(second, controller.slots.value.single().runId)
         assertEquals("And tomorrow?", controller.slots.value.single().question)
         assertEquals(1, api.streams)
@@ -626,15 +675,22 @@ class AssistantControllerTest {
     }
 
     private class Fake : AssistantTransport {
+        var result: JsonObject? = null
+        var checked: String? = null
+        override suspend fun reviewRequest(path: String, body: JsonObject?): JsonObject {
+            checked = path
+            return checkNotNull(result)
+        }
         var queuedId: String? = null
         var queuedScreen: AssistantScreenContext? = null
-        override suspend fun enqueue(id: String?, run: String, message: String, screen: AssistantScreenContext?, voice: Boolean, ambient: Boolean) {
+        override suspend fun enqueue(id: String?, run: String, message: String, screen: AssistantScreenContext?, voice: Boolean, ambient: Boolean, confirmedAt: String?) {
+            this.confirmedAt = confirmedAt
             queuedId = run
             queuedScreen = screen
         }
         var replyTo: String? = null
         override fun streamReply(conversation: String, run: String, message: String, screen: AssistantScreenContext,
-                                 voice: Boolean, replyTo: String, continueDayScheduling: Boolean, selectedRange: AssistantRange?): Flow<AssistantEvent> {
+                                 voice: Boolean, replyTo: String, continueDayScheduling: Boolean, selectedRange: AssistantRange?, confirmedAt: String?): Flow<AssistantEvent> {
             this.replyTo = replyTo
             return stream(conversation, run, message, continueDayScheduling)
         }
@@ -647,18 +703,21 @@ class AssistantControllerTest {
         var ambientCreates = 0
         var transcript: AssistantTranscript? = null
         override suspend fun refreshTranscript(id: String) = transcript
+        override suspend fun openConversation(id: String, resume: Boolean) = checkNotNull(transcript).also { check(it.id == id) }
         var stops = 0
         var deletes = 0
         var acks = 0
         var ackFailures = 0
         var streams = 0
         var reviewLater = false
+        var confirmedAt: String? = null
         var ambientScreen: AssistantScreenContext? = null
         var quickHandoff: AssistantQuickHandoff? = null
         val ackTargets = mutableListOf<Pair<String, String>>()
         val stopTargets = mutableListOf<Pair<String, String>>()
         override fun streamAmbient(conversation: String, run: String, message: String, reviewLater: Boolean,
-                                   screen: AssistantScreenContext, voice: Boolean, quick: AssistantQuickHandoff?): Flow<AssistantEvent> {
+                                   screen: AssistantScreenContext, voice: Boolean, quick: AssistantQuickHandoff?, confirmedAt: String?): Flow<AssistantEvent> {
+            this.confirmedAt = confirmedAt
             ambientScreen = screen
             quickHandoff = quick
             return stream(conversation, run, message, reviewLater)
