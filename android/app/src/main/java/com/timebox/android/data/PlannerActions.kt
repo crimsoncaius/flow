@@ -39,6 +39,38 @@ internal class PlannerProjection(state: BattlePlanDiskState) {
     val types = state.taskTypes.toMutableList()
     private val aliases = state.localIds.filterKeys { it !in state.otherIds }.entries.associate { it.value to it.key }
     init {
+        if (state.deletedTypes.isNotEmpty()) types.removeAll { it.id in state.deletedTypes }
+        if (state.deletedProjects.isNotEmpty()) {
+            projects.removeAll { it.id in state.deletedProjects }
+            rows.values.removeAll { it.projectId in state.deletedProjects }
+            recurring.replaceAll { _, tasks -> tasks.filterNot { it.projectId in state.deletedProjects } }
+        }
+        if (state.deletedPlans.isNotEmpty() || state.editedPlans.isNotEmpty()) {
+            days.replaceAll { _, day ->
+                var timingChanged = false
+                val remaining = day.timeBlocks.mapNotNull { block ->
+                    if (block.lane != "planned") return@mapNotNull block
+                    if (block.id in state.deletedPlans) return@mapNotNull null
+                    val saved = state.editedPlans[block.id] ?: return@mapNotNull block
+                    // Other dates have their own clipped times, and tracking can change independently.
+                    val sameInterval = saved.startAt == block.startAt && saved.endAt == block.endAt
+                    if (!sameInterval) timingChanged = true
+                    saved.copy(
+                        startMinute = if (sameInterval) block.startMinute else saved.startMinute,
+                        endMinute = if (sameInterval) block.endMinute else saved.endMinute,
+                        startPosition = if (sameInterval) block.startPosition else saved.startPosition,
+                        endPosition = if (sameInterval) block.endPosition else saved.endPosition,
+                        actualBlockId = block.actualBlockId, actualBlockIds = block.actualBlockIds,
+                        actualDurationMinutes = block.actualDurationMinutes,
+                    )
+                }
+                when {
+                    remaining == day.timeBlocks -> day
+                    timingChanged || remaining.size != day.timeBlocks.size -> day.withBlocks(remaining)
+                    else -> day.copy(timeBlocks = remaining)
+                }
+            }
+        }
         val drafts = state.operations.filter { it.pending && it.expectedTitle == null && it.action == null }.map { it.localId }
         val visibleIds = state.localIds - drafts.toSet()
         val pending = state.operations.filter { it.pending }
@@ -184,9 +216,14 @@ internal class PlannerProjection(state: BattlePlanDiskState) {
                 recurring.replaceAll { _, list -> list.map { if (it.id == task.id) updated else it } }
             }
         }
-        days[date] = day.copy(timeBlocks=blocks.sortedBy { it.startMinute },
-            plannedMinutes=blocks.filter { it.lane == "planned" }.sumOf { it.endMinute-it.startMinute })
+        days[date] = day.withBlocks(blocks.sortedBy { it.startMinute })
     }
+
+    private fun DayDto.withBlocks(blocks: List<TimeBlockDto>) = copy(
+        timeBlocks = blocks,
+        plannedMinutes = blocks.filter { it.lane == "planned" }.sumOf { it.endMinute - it.startMinute },
+    )
+
     fun task(row: BattleTaskDto, original: BattleTask?): BattleTask {
         val project = row.projectId?.let { id -> projects.find { it.id == id } }
         val type = row.taskTypeId?.let { id -> types.find { it.id == id } }

@@ -500,7 +500,12 @@ struct DaySchedule: View {
             .contentShape(Rectangle())
             .onTapGesture { point in
                 guard !readOnly, acceptsTap else { return }
-                add(instant(point.y), actual, nil)
+                let time = instant(point.y)
+                if let item = DayPlanning.item(at: time, actual: actual, in: items) {
+                    open(item)
+                } else {
+                    add(time, actual, nil)
+                }
             }
             .dropDestination(for: String.self) { tokens, point in
                 guard let model, !actual, planning,

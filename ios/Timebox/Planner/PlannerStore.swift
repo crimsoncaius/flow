@@ -247,7 +247,7 @@ final class PlannerStore {
     @discardableResult
     func request(_ method: TimeboxRequest.Method, _ path: String, body: JSON? = nil,
                  query: [URLQueryItem] = [], allowPendingDecision: Bool = false,
-                 beforeSend: (() throws -> Void)? = nil) async throws -> JSON {
+                 confirming change: PlannerJournal.OnlineChange? = nil, beforeSend: (() throws -> Void)? = nil) async throws -> JSON {
         if method == .get { return try await call(method, path, body: body, query: query) }
         guard !closed, !onlineWrite, allowPendingDecision || decisions?.pending != true else { throw PlannerFailure.waiting }
         try await tracking?.flush()
@@ -258,6 +258,18 @@ final class PlannerStore {
         defer { onlineWrite = false }
         try beforeSend?()
         let result = try await call(method, path, body: body, query: query)
+        if let change, !closed {
+            var next = journal
+            next.confirm(change, result: result)
+            next.reconcileOnlineChanges(in: snapshot)
+            do { try save(next) }
+            catch {
+                // Never offer to repeat a committed write if local storage failed.
+                journal = next
+                projection = PlannerProjection(snapshot: snapshot, journal: next)
+                issue = error.localizedDescription
+            }
+        }
         if path.hasPrefix("tasks/"), path.hasSuffix("/reopen"), let id = Int(path.split(separator: "/")[1]) {
             onlineReversals[id] = nil
         }
@@ -361,6 +373,7 @@ final class PlannerStore {
         // the request was in flight belong on top of the new snapshot.
         var next = journal
         try next.reconcile(incoming)
+        next.reconcileOnlineChanges(in: updated)
         if updated != snapshot || next.operations.count != operations.count {
             let receipts = Set(incoming["receipts"].array.compactMap { $0["operation_id"].string })
             let refreshActivity = operations.contains {

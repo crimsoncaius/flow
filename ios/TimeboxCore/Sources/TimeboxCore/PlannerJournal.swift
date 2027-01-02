@@ -74,7 +74,54 @@ public struct PlannerJournal: Codable, Sendable {
     /// An editor opened before the receipt still holds that guess. It cannot
     /// outlive the process, so neither does this.
     private var assignedTypes: [Int: JSON] = [:]
-    private enum CodingKeys: String, CodingKey { case operations, aliases, next }
+    // Confirmed online, never uploaded. Optional for stores from before this field.
+    private(set) var deletedPlans: Set<Int>?
+    private(set) var deletedTypes: Set<Int>?
+    private(set) var deletedProjects: Set<Int>?
+    private(set) var editedPlans: [Int: JSON]?
+    private enum CodingKeys: String, CodingKey {
+        case operations, aliases, next, deletedPlans, deletedTypes, deletedProjects, editedPlans
+    }
+
+    public enum OnlineChange: Sendable {
+        case deletePlan(Int), deleteType(Int), deleteProject(Int), editPlan(Int)
+    }
+
+    public mutating func confirm(_ change: OnlineChange, result: JSON) {
+        switch change {
+        case .deletePlan(let id):
+            editedPlans?[id] = nil
+            deletedPlans = (deletedPlans ?? []).union([id])
+        case .deleteType(let id): deletedTypes = (deletedTypes ?? []).union([id])
+        case .deleteProject(let id): deletedProjects = (deletedProjects ?? []).union([id])
+        case .editPlan(let id):
+            guard let saved = result["time_blocks"].array.first(where: { $0.id == id && $0["lane"] == "planned" })
+            else { return }
+            if editedPlans == nil { editedPlans = [:] }
+            editedPlans?[id] = saved
+        }
+    }
+
+    public mutating func reconcileOnlineChanges(in snapshot: JSON) {
+        func remaining(_ ids: Set<Int>?, in rows: [JSON]) -> Set<Int>? {
+            guard let ids else { return nil }
+            let kept = ids.intersection(rows.map(\.id))
+            return kept.isEmpty ? nil : kept
+        }
+        deletedTypes = remaining(deletedTypes, in: snapshot["task_types"].array)
+        deletedProjects = remaining(deletedProjects, in: snapshot["projects"].array)
+        guard deletedPlans != nil || editedPlans != nil else { return }
+        let plans = snapshot["days"].array.flatMap { $0["time_blocks"].array }.filter { $0["lane"] == "planned" }
+        deletedPlans = remaining(deletedPlans, in: plans)
+        editedPlans = editedPlans?.filter { id, saved in
+            guard let row = plans.first(where: { $0.id == id }),
+                  let old = DayAxis.parse(row["updated_at"]), let new = DayAxis.parse(saved["updated_at"])
+            else { return false }
+            return old < new
+        }
+        if editedPlans?.isEmpty == true { editedPlans = nil }
+    }
+
     public init() {}
     public func resolve(_ id: Int) -> Int { aliases[id] ?? id }
     public func command(_ op: PlannerOperation) -> JSON {

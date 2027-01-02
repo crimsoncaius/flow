@@ -205,6 +205,12 @@ public enum DayPlanning {
         floor(tap.timeIntervalSince1970 / 60) > floor(now.timeIntervalSince1970 / 60)
     }
 
+    /// A short card can lose SwiftUI's hit test to the lane behind it.
+    /// Use half-open intervals so a shared edge belongs to the following card.
+    public static func item(at instant: Date, actual: Bool, in items: [DayItem]) -> DayItem? {
+        items.last { $0.actual == actual && $0.interval.start <= instant && instant < $0.interval.end }
+    }
+
     public static func typeSelection(_ typeID: Int?, explicit: Bool, editing: DayItem?,
                                      linked: Bool, draftPath: String? = nil) -> JSON {
         guard !linked else { return [:] }

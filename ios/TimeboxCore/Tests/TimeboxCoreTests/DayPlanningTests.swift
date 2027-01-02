@@ -33,6 +33,18 @@ struct DayPlanningTests {
         #expect(DayPlanning.futureActualTap(now.addingTimeInterval(86400), now: now))
     }
 
+    @Test func shortCardTapsUseTheOccupiedLaneAndLeaveGapsAvailable() {
+        let start = Date(timeIntervalSince1970: 0)
+        let first = DayItem(kind: .plan, record: ["id": 1, "google_calendar": [:]], sourceDate: "2027-01-02",
+                            interval: DateInterval(start: start, duration: 300))
+        let second = placement(2, start.addingTimeInterval(300), 5)
+        let rows = [first, second]
+        #expect(DayPlanning.item(at: start.addingTimeInterval(150), actual: false, in: rows) == first)
+        #expect(DayPlanning.item(at: first.interval.end, actual: false, in: rows) == second)
+        #expect(DayPlanning.item(at: second.interval.end, actual: false, in: rows) == nil)
+        #expect(DayPlanning.item(at: start, actual: true, in: rows) == nil)
+    }
+
     @Test func timelineTapKeepsTheWholeShortPlannedGap() {
         let day = singapore.day(Date(timeIntervalSince1970: 0))
         func time(_ minute: Int) -> Date { singapore.gridTime(minute, on: day) }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { applyAction, completionUndo, expectedFields, resolve } from './plannerActions'
 import { reviewChange } from './plannerReview'
-import { canWaitAgain, expandWindow, project, reconcile, rejectChain } from './plannerSync'
+import { canWaitAgain, confirmOnline, expandWindow, project, reconcile, rejectChain } from './plannerSync'
 
 function queued(): Parameters<typeof reconcile>[0] {
   return {
@@ -69,6 +69,79 @@ it('shares unedited rows and projects only the latest accepted title into linked
   expect(view.days![0].time_blocks[0].task).toBe(view.tasks.items[0])
   expect(snapshot.days[0].time_blocks[0].task?.title).toBe('Original')
   expect(original.title).toBe('Original')
+})
+
+it('keeps an online deletion visible through a late window without editing the delta base', () => {
+  const state = queued()
+  state.edits = []
+  const snapshot = state.snapshot!
+  const now = snapshot.tasks.server_now_iso
+  const timestamps = { created_at: now, updated_at: now }
+  const plan = (id: number, start: number) => ({
+    id, lane: 'planned' as const, task_type_id: 1, task_type: { id: 1, name: 'Admin', ...timestamps },
+    start_minute: start, end_minute: start + 5, note: 'Concurrent edit', ...timestamps,
+  })
+  snapshot.days = [{
+    id: 1, date: '2026-12-16', ...timestamps, actual_blocks: [], actual_minutes: 0,
+    meta: { timezone: 'UTC', today: '2026-12-16', server_now_iso: now },
+    time_blocks: [plan(12, 722), plan(14, 744)], planned_minutes: 10,
+  }]
+  confirmOnline(state, { kind: 'deletePlan', id: 14 })
+  reconcile(state, [])
+  const day = project(state)!.days![0]
+  expect(day.time_blocks).toEqual([plan(12, 722)])
+  expect(day.planned_minutes).toBe(5)
+  expect(snapshot.days[0].time_blocks).toHaveLength(2)
+  expect(state.edits).toEqual([])
+  snapshot.days = [day]
+  reconcile(state, [])
+  expect(state.confirmations).toEqual([])
+})
+
+it('keeps only newer online edits over an older cache and accepts subsequent remote edits', () => {
+  const state = queued()
+  state.edits = []
+  const snapshot = state.snapshot!
+  const now = snapshot.tasks.server_now_iso
+  const timestamps = { created_at: now, updated_at: now }
+  const old = { id: 2, lane: 'planned' as const, task_type_id: 1, note: null,
+    task_type: { id: 1, name: 'Admin', ...timestamps }, start_minute: 480, end_minute: 485, ...timestamps }
+  snapshot.days = [{ id: 1, date: '2026-12-16', ...timestamps, actual_blocks: [], actual_minutes: 0,
+    meta: { timezone: 'UTC', today: '2026-12-16', server_now_iso: now }, time_blocks: [old] }]
+  const saved = { ...old, note: 'saved', updated_at: '2026-12-16T00:00:01.000002Z' }
+  confirmOnline(state, { kind: 'editPlan', id: 2, saved })
+  confirmOnline(state, { kind: 'editPlan', id: 2, saved: { ...old, updated_at: '2026-12-16T00:00:01.000001Z' } })
+  reconcile(state, [])
+  expect(project(structuredClone(state))!.days![0].time_blocks[0].note).toBe('saved')
+  expect(old.note).toBeNull()
+  snapshot.days[0].time_blocks = [{ ...saved, note: 'later', updated_at: '2026-12-16T00:00:02Z' }]
+  reconcile(state, [])
+  expect(state.confirmations).toEqual([])
+  expect(project(state)!.days![0].time_blocks[0].note).toBe('later')
+})
+
+it('hides only the deleted catalog IDs and their project tasks until the window catches up', () => {
+  const state = queued()
+  const task = project(state)!.tasks.items[0]
+  state.edits = []
+  const snapshot = state.snapshot!
+  const now = snapshot.tasks.server_now_iso
+  const rows = [1, 2].map(id => ({ id, name: 'Demo ' + id, created_at: now, updated_at: now }))
+  snapshot.projects = rows
+  snapshot.task_types = rows
+  snapshot.tasks.items = [{ ...task, id: 2, project_id: 1 }, { ...task, id: 1, project_id: 2 }]
+  confirmOnline(state, { kind: 'deleteType', id: 1 })
+  confirmOnline(state, { kind: 'deleteProject', id: 2 })
+  reconcile(state, [])
+  const visible = project(structuredClone(state))!
+  expect(visible.projects).toEqual([rows[0]])
+  expect(visible.task_types).toEqual([rows[1]])
+  expect(visible.tasks.items.map(t => t.id)).toEqual([2])
+  expect(snapshot.projects).toHaveLength(2)
+  expect(state.edits).toEqual([])
+  state.snapshot = visible
+  reconcile(state, [])
+  expect(state.confirmations).toEqual([])
 })
 
 it('rejects inconsistent receipt mappings and revisions', () => {

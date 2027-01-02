@@ -165,6 +165,59 @@ extension PlannerJournalTests {
         #expect(journal.command(concurrent)["target"] == 8)
     }
 
+    @Test func confirmedEditAndCatalogDeletesSurviveOldWindowsButYieldToNewerEdits() throws {
+        var state = base
+        state["projects"] = [["id": 2], ["id": 3]]
+        state["tasks"]["items"] = [["id": 7, "project_id": 2], ["id": 2]]
+        state["task_types"] = [["id": 2], ["id": 3]]
+        let old: JSON = ["id": 2, "lane": "planned", "note": "old", "updated_at": "2027-01-02T01:02:03Z"]
+        let saved = old.merging(["note": "saved", "updated_at": "2027-01-02T01:02:04Z"])
+        let newer = saved.merging(["note": "later", "updated_at": "2027-01-02T01:02:05Z"])
+        state["days"] = [["time_blocks": [old]]]
+        var journal = PlannerJournal()
+        journal.confirm(.editPlan(2), result: ["time_blocks": [saved]])
+        journal.confirm(.deleteType(3), result: .null)
+        journal.confirm(.deleteProject(2), result: .null)
+        journal = try JSONDecoder().decode(PlannerJournal.self, from: JSONEncoder().encode(journal))
+        journal.reconcileOnlineChanges(in: state)
+        let visible = PlannerProjection(snapshot: state, journal: journal)
+        #expect(visible.days[0]["time_blocks"].array.first?["note"] == "saved")
+        #expect(visible.tasks.map(\.id) == [2])
+        #expect(visible.projects.map(\.id) == [3])
+        #expect(visible.types.map(\.id) == [2])
+        #expect(journal.upload == nil)
+        state["days"] = [["time_blocks": [newer]]]
+        state["projects"] = []
+        state["task_types"] = []
+        journal.reconcileOnlineChanges(in: state)
+        #expect(journal.editedPlans == nil && journal.deletedTypes == nil && journal.deletedProjects == nil)
+        #expect(PlannerProjection(snapshot: state, journal: journal).days[0]["time_blocks"].array == [newer])
+    }
+
+    @Test func confirmedOnlineDeletionSurvivesLateSnapshotsAndRelaunch() throws {
+        var state = base
+        let first: JSON = ["id": 12, "lane": "planned", "start_minute": 722, "end_minute": 727]
+        let second: JSON = ["id": 14, "lane": "planned", "start_minute": 744, "end_minute": 749,
+                            "google_calendar": ["id": "synthetic"]]
+        let actual: JSON = ["id": 14, "lane": "actual"]
+        state["days"] = [["date": "2026-04-05", "time_blocks": [first, second, actual], "planned_minutes": 10]]
+        var journal = PlannerJournal()
+        journal.confirm(.deletePlan(14), result: .null)
+        journal = try JSONDecoder().decode(PlannerJournal.self, from: JSONEncoder().encode(journal))
+        #expect(journal.upload == nil)
+        let edited = first.merging(["note": "Concurrent edit"])
+        let late: JSON = ["date": "2026-04-05", "time_blocks": [edited, second, actual], "planned_minutes": 10]
+        state["days"] = [late]
+        journal.reconcileOnlineChanges(in: state)
+        let day = PlannerProjection(snapshot: state, journal: journal).days[0]
+        #expect(day["time_blocks"] == [edited, actual])
+        #expect(day["planned_minutes"] == 5)
+        #expect(state["days"].array.first == late)
+        state["days"] = [day]
+        journal.reconcileOnlineChanges(in: state)
+        #expect(journal.deletedPlans == nil)
+    }
+
     @Test func linkedPlanIgnoresQueuedTypeOverridesAndCanBeRemoved() throws {
         var state = base
         state["task_types"] = [["id": 2, "name": "unspecified"], ["id": 3, "name": "work"]]

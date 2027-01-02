@@ -64,6 +64,7 @@ data class TimeBlockDto(
     @SerialName("duration_minutes") val preciseDurationMinutes: Double? = null,
     @SerialName("start_at") val startAt: String? = null,
     @SerialName("end_at") val endAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
 )
 
 @Serializable
