@@ -1,16 +1,16 @@
 # Assistant access to Battle Plan Tasks — implementation handoff
 
-Status: **approved and implementation-ready, 2026-10-04**. The user accepted the final handoff, with one amendment: they are the sole developer and user, so older Android/backend versions do not need support. This document completes [Agree the Assistant task-access specification and acceptance criteria](https://github.com/crimsoncaius/timebox/issues/305). Implementation, deployment, PR creation and merge require a later request.
+Status: **approved and implementation-ready, 2026-10-04**. The user accepted the final handoff, with one amendment: they are the sole developer and user, so older Android/backend versions do not need support. This document completes [Agree the Assistant task-access specification and acceptance criteria](https://github.com/crimsoncaius/flowbox/issues/305). Implementation, deployment, PR creation and merge require a later request.
 
 ## Authorities and scope
 
-The authoritative product decisions are [task discovery and reads](https://github.com/crimsoncaius/timebox/issues/301#issuecomment-5975824468), [ordinary changes and side effects](https://github.com/crimsoncaius/timebox/issues/302#issuecomment-5975905998), [confirmation and recovery](https://github.com/crimsoncaius/timebox/issues/303#issuecomment-5975957264), and [approved presentation](https://github.com/crimsoncaius/timebox/issues/304#issuecomment-5976404278). This handoff supplies their schemas, bounds, integration seams, and acceptance criteria; it does not supersede their product semantics.
+The authoritative product decisions are [task discovery and reads](https://github.com/crimsoncaius/flowbox/issues/301#issuecomment-5975824468), [ordinary changes and side effects](https://github.com/crimsoncaius/flowbox/issues/302#issuecomment-5975905998), [confirmation and recovery](https://github.com/crimsoncaius/flowbox/issues/303#issuecomment-5975957264), and [approved presentation](https://github.com/crimsoncaius/flowbox/issues/304#issuecomment-5976404278). This handoff supplies their schemas, bounds, integration seams, and acceptance criteria; it does not supersede their product semantics.
 
 Target Android's existing Assistant and the backend. Read saved ordinary Tasks, Subtasks, Task Occurrences, Quota Trackers and Session Tasks. Propose changes only to active ordinary Tasks and their first-level Subtasks. Assign existing Projects and Task Types. Exclude recurring writes/generation, Project/Task Type management, Trash/deletion/restore/archive, Subtask removal/reordering/reparenting, task ordering, direct Block editing, offline task confirmation, general/batch Undo, web Assistant and external-agent access.
 
 The model proposes. An explicit user confirmation executes an immutable, finite set in one server transaction. Complete-now retains existing Task Completion effects; earlier completion leaves all Blocks alone. One response may propose one task-change set **or** one Tracking Proposal. Reads can cover both domains.
 
-Approved [prototype and review guide](https://github.com/crimsoncaius/timebox/blob/3e6e3a73/docs/design/assistant-tasks-304/README.md) are design evidence, not production code. Rewrite the interaction in Compose. Historical Task Cards, proposed changes, and authoritative receipts are separate records.
+Approved [prototype and review guide](https://github.com/crimsoncaius/flowbox/blob/3e6e3a73/docs/design/assistant-tasks-304/README.md) are design evidence, not production code. Rewrite the interaction in Compose. Historical Task Cards, proposed changes, and authoritative receipts are separate records.
 
 ## Existing implementation and required seams
 

@@ -1,6 +1,6 @@
 # Task Type Lab
 
-This standalone Android experiment classifies one short English activity against a snapshot of a private Task Type catalog. The user can enter their own text and see three suggestions. It has no network permission, no Timebox credentials and no write path to a planner. It does not detect requests to stop or switch a timer, interpret timestamps, or transcribe voice. The production apps are unchanged.
+This standalone Android experiment classifies one short English activity against a snapshot of a private Task Type catalog. The user can enter their own text and see three suggestions. It has no network permission, no Flowbox credentials and no write path to a planner. It does not detect requests to stop or switch a timer, interpret timestamps, or transcribe voice. The production apps are unchanged.
 
 ## Results
 

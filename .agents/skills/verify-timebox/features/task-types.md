@@ -1,6 +1,6 @@
 # Task Types
 
-Create a category path and verify that Timebox stores the hierarchy.
+Create a category path and verify that Flowbox stores the hierarchy.
 
 ## Sub-features
 

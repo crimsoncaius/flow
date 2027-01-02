@@ -1,6 +1,6 @@
 # Android navigation quick access
 
-Status: prototype C selected by the user on 2026-10-25 and implemented; awaiting user review before merge. Tracked in [issue 320](https://github.com/crimsoncaius/timebox/issues/320).
+Status: prototype C selected by the user on 2026-10-25 and implemented; awaiting user review before merge. Tracked in [issue 320](https://github.com/crimsoncaius/flowbox/issues/320).
 
 Later revisions: [Home navigation](home-navigation.md) supersedes the Navigate/Add shortcut controls below and replaces the editor's duplicate ordered list and passive preview with an editable shortcut bar. The sections below retain the earlier design and validation history.
 

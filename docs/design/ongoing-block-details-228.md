@@ -4,7 +4,7 @@ The user selected variant A on 19 September 2026: use the saved Actual and
 Planned Block details hierarchy, preserving the compact summary and explicit
 expansion to edit. The elapsed duration must update while recording continues.
 
-The [three-option prototype](https://github.com/crimsoncaius/timebox/tree/codex/228-ongoing-block-prototype)
+The [three-option prototype](https://github.com/crimsoncaius/flowbox/tree/codex/228-ongoing-block-prototype)
 is preserved separately as the design source for issue #228.
 
 The Android running sheet uses the shared Actual badge, large time range,

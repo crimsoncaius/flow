@@ -1,6 +1,6 @@
-# Working on Timebox
+# Working on Flowbox
 
-Timebox has a React web app, native Android (Kotlin/Compose) and iOS (Swift/SwiftUI) apps and an MCP connector. They share a FastAPI backend and Postgres.
+Flowbox has a React web app, native Android (Kotlin/Compose) and iOS (Swift/SwiftUI) apps and an MCP connector. They share a FastAPI backend and Postgres.
 
 ## Mobile parity
 
@@ -37,7 +37,7 @@ Choose checks for the changed behavior and affected clients. Run commands from t
 
 | Area | Where to start |
 | --- | --- |
-| Web | In `frontend/`, run `npm test`, `npm run lint` and `npm run build`. Use `npm run e2e` for browser journeys with SQLite. For isolated Postgres checks, follow [Verify Timebox](.agents/skills/verify-timebox/SKILL.md) and check the saved result through the API. |
+| Web | In `frontend/`, run `npm test`, `npm run lint` and `npm run build`. Use `npm run e2e` for browser journeys with SQLite. For isolated Postgres checks, follow [Verify Flowbox](.agents/skills/verify-timebox/SKILL.md) and check the saved result through the API. |
 | Backend | In `backend/`, run `uv run --extra dev --extra eval python -m pytest`. Append a test path for a focused run. Check affected clients when a contract changes. |
 | Android | In `android/`, run `./gradlew testDevUnitTest assembleDev` for Dev or `./gradlew testDebugUnitTest assembleDebug` for the ordinary app. Verify the affected flow on the assigned device. |
 | iOS | From the repository root, follow [iPhone verification](ios/README.md#verification). Run `SIMULATOR_ID="<simulator UUID>" ios/verify.sh` on an isolated simulator. Use the account runner for shared data and sync changes. |
@@ -63,8 +63,8 @@ Never use `gpt-6.3-astra` for tests or benchmarks unless the user explicitly req
 - Follow [T3 device error handling](docs/agents/t3-devices.md#steps). Use the [isolated emulator helper](docs/agents/android-emulators.md) for instrumentation tests and for recovery or release of its own reservations.
 - [Track new T3 sessions](docs/agents/t3-devices.md#tracking-a-session) on the same host. Immediately after `device_open`, run `bind-t3 TOKEN SERIAL` through the helper. Run `renew-t3 TOKEN` every five minutes during work and **`review-t3 TOKEN` before handing the device to the user**. Use `resume-t3 TOKEN` when resuming work. Include `--windows` before each action for Windows from a Mac.
 - New requests [reclaim abandoned devices](docs/agents/android-emulators.md#idle-cleanup) after 30 minutes without renewal. Validate the current hold before reusing or closing a panel device. Never rely on a cached serial. For manual helper sessions, renew every five minutes between commands and mark pending reviews with `review TOKEN`. Stop this chat's temporary devices as soon as testing ends.
-- Default to [Timebox Dev](android/README.md#local-accounts-without-google-353) with synthetic data. Use Alice for routine checks, Bob for account isolation and New User for an empty planner. Check who owns a running Dev server before restarting it. Restarting discards its database and sessions.
-- Use Timebox Review for Google OAuth and callbacks, and the ordinary app for single-user behavior or features unavailable in Dev. Follow [APK distribution](docs/agents/apk-distribution.md) when building or uploading an APK. Never distribute Dev.
+- Default to [Flowbox Dev](android/README.md#local-accounts-without-google-353) with synthetic data. Use Alice for routine checks, Bob for account isolation and New User for an empty planner. Check who owns a running Dev server before restarting it. Restarting discards its database and sessions.
+- Use Flowbox Review for Google OAuth and callbacks, and the ordinary app for single-user behavior or features unavailable in Dev. Follow [APK distribution](docs/agents/apk-distribution.md) when building or uploading an APK. Never distribute Dev.
 - The [instrumentation baseline](docs/agents/android-instrumentation-baseline.md) records past failures and flakes. Check its revision and follow-ups. Reproduce uncertain failures on the base revision before calling them pre-existing.
 
 ## Review and merge

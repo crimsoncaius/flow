@@ -6,4 +6,4 @@ This does not prevent a future, more specific request for capturing or reviewing
 
 ## Prior requests
 
-- [#52 — Design a separate ideas and project-incubation space from urgent Battle Plan work](https://github.com/crimsoncaius/timebox/issues/52)
+- [#52 — Design a separate ideas and project-incubation space from urgent Battle Plan work](https://github.com/crimsoncaius/flowbox/issues/52)

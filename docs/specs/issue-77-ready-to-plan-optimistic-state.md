@@ -1,6 +1,6 @@
 # Issue 77: Reliable immediate Ready to Plan changes
 
-Source: https://github.com/crimsoncaius/timebox/issues/77
+Source: https://github.com/crimsoncaius/flowbox/issues/77
 
 ## Problem Statement
 

@@ -1,6 +1,6 @@
 # Record Actual from a Planned Block
 
-Issue: [#173](https://github.com/crimsoncaius/timebox/issues/173)
+Issue: [#173](https://github.com/crimsoncaius/flowbox/issues/173)
 
 Status: Design agreed and implemented on 2026-09-14. See [implementation verification](../../artifacts/issue-173/README.md).
 

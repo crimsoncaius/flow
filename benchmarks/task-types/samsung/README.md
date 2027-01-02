@@ -58,4 +58,4 @@ SERIAL="$ASSIGNED_SERIAL" PATH_COUNT=43 AAR="$ORT_ANDROID_AAR" bash "$ROOT/bench
 python "$ROOT/backend/scripts/quick_type_300.py" "$MINI" "$SMALL" "$BASE"
 ```
 
-Use a private scratch directory with frozen.json and a dedicated assigned arm64 phone. The [runner](run.sh) needs Android SDK 34, build tools 34.0.0 and JDK 17. It builds a standalone [Java test](BgeBench.java), runs it via app_process, then removes its temporary phone directory. No APK installation or Timebox account access is required.
+Use a private scratch directory with frozen.json and a dedicated assigned arm64 phone. The [runner](run.sh) needs Android SDK 34, build tools 34.0.0 and JDK 17. It builds a standalone [Java test](BgeBench.java), runs it via app_process, then removes its temporary phone directory. No APK installation or Flowbox account access is required.

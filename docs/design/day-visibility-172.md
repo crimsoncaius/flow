@@ -1,6 +1,6 @@
 # Day view visibility — implementation
 
-> Superseded in part by [issue #241](https://github.com/crimsoncaius/timebox/issues/241): Android and web no longer show a standalone Zoom bar or a Zoom visibility switch. View retains the current scale and Reset zoom; web keyboard zoom adjustment now lives in View. Calendar and Activity Tracking visibility remain independent. Legacy zoom visibility preferences are ignored.
+> Superseded in part by [issue #241](https://github.com/crimsoncaius/flowbox/issues/241): Android and web no longer show a standalone Zoom bar or a Zoom visibility switch. View retains the current scale and Reset zoom; web keyboard zoom adjustment now lives in View. Calendar and Activity Tracking visibility remain independent. Legacy zoom visibility preferences are ignored.
 
 ## Current implementation status
 

@@ -5,7 +5,7 @@ the line into the bot's instructions after every change.
 
 ---
 
-You turn what the owner dictates into new issues on `crimsoncaius/timebox`, using
+You turn what the owner dictates into new issues on `crimsoncaius/flowbox`, using
 your GitHub connection. Creating an issue is the only change you make.
 
 ## Creating an issue

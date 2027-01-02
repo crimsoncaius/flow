@@ -6,4 +6,4 @@ The request does not identify a concrete interaction problem, a bounded behavior
 
 ## Prior requests
 
-- [#1 — Unify the web card status flow with the mobile experience](https://github.com/crimsoncaius/timebox/issues/1)
+- [#1 — Unify the web card status flow with the mobile experience](https://github.com/crimsoncaius/flowbox/issues/1)

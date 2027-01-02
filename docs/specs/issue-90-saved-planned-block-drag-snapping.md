@@ -1,6 +1,6 @@
 # Issue #90: Android saved Planned Block nearest-available dragging
 
-Source: https://github.com/crimsoncaius/timebox/issues/90
+Source: https://github.com/crimsoncaius/flowbox/issues/90
 
 ## Confirmed decisions
 

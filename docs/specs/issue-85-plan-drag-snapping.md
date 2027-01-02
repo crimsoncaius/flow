@@ -1,6 +1,6 @@
 # Issue #85: Android nearest available drag placement
 
-Source: https://github.com/crimsoncaius/timebox/issues/85
+Source: https://github.com/crimsoncaius/flowbox/issues/85
 
 All product questions raised in the design discussion are resolved. The user
 confirmed the scope by requesting implementation on 2026-09-07.
@@ -11,7 +11,7 @@ confirmed the scope by requesting implementation on 2026-09-07.
 - Keep the change within Plan mode: dragging a Ready to Plan Battle Plan Task
   from the planning queue and moving unsaved planning drafts.
 - Saved Planned Block movement outside Plan mode is tracked separately in
-  https://github.com/crimsoncaius/timebox/issues/90. Do not enable saved Block
+  https://github.com/crimsoncaius/flowbox/issues/90. Do not enable saved Block
   dragging inside Plan mode as part of this issue.
 - Resizing is covered by a separate issue and is outside this change.
 - Search the selected day's configured displayed time range without a distance

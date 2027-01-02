@@ -1,6 +1,6 @@
 # Routine calendar — issue 229
 
-The user approved expanding upcoming dates into a month calendar of completed work and known future occurrences. Month was selected over the fortnight and agenda alternatives. The approved prototype is preserved on [codex/prototype-229-upcoming](https://github.com/crimsoncaius/timebox/tree/codex/prototype-229-upcoming), final prototype commit 5072093.
+The user approved expanding upcoming dates into a month calendar of completed work and known future occurrences. Month was selected over the fortnight and agenda alternatives. The approved prototype is preserved on [codex/prototype-229-upcoming](https://github.com/crimsoncaius/flowbox/tree/codex/prototype-229-upcoming), final prototype commit 5072093.
 
 ## Implemented behavior
 

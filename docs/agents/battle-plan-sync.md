@@ -20,7 +20,7 @@ TEST_RUNNER_TIMEBOX_ACCOUNT_PORT="$PORT" TEST_RUNNER_TIMEBOX_SAVED_DAY_FIXTURE=1
 
 ## Production status, December 21, 2026
 
-**Planner sync is live in owner-only production.** The [account cutover](https://github.com/crimsoncaius/timebox/issues/366) completed December 13. The [owner trial](https://github.com/crimsoncaius/timebox/issues/367) remains open. Invitations require separate approval.
+**Planner sync is live in owner-only production.** The [account cutover](https://github.com/crimsoncaius/flowbox/issues/366) completed December 13. The [owner trial](https://github.com/crimsoncaius/flowbox/issues/367) remains open. Invitations require separate approval.
 
 Railway recorded 11 HTTP 200 responses to `POST /sync/battle-plan/commands` on December 20 (Singapore time). A retry can return a saved receipt, so request counts do not measure distinct edits. The production web build loads planner sync, and snapshot and change requests returned 200 on December 21.
 
@@ -28,7 +28,7 @@ When checking traffic, query each Railway API deployment that served the interva
 
 ## Account build coverage, December 18, 2026
 
-**Account builds default to sync.** The account builds for [#368](https://github.com/crimsoncaius/timebox/issues/368) cover active Battle Plan and a rolling Day window. A verified account and a first snapshot are required. Local stores are [encrypted SQLite on Android](../../android/app/src/main/java/com/timebox/android/data/BattlePlanDatabase.kt) and [IndexedDB on web](../../frontend/src/features/battle-plan/plannerSync.ts). The browser requires secure context APIs, IndexedDB, Web Locks and BroadcastChannel. An origin's scripts can read its IndexedDB data. Browser storage erasure or eviction is outside the durability guarantee.
+**Account builds default to sync.** The account builds for [#368](https://github.com/crimsoncaius/flowbox/issues/368) cover active Battle Plan and a rolling Day window. A verified account and a first snapshot are required. Local stores are [encrypted SQLite on Android](../../android/app/src/main/java/com/timebox/android/data/BattlePlanDatabase.kt) and [IndexedDB on web](../../frontend/src/features/battle-plan/plannerSync.ts). The browser requires secure context APIs, IndexedDB, Web Locks and BroadcastChannel. An origin's scripts can read its IndexedDB data. Browser storage erasure or eviction is outside the durability guarantee.
 
 ### Defaults and emergency controls
 
@@ -58,7 +58,7 @@ Web, Android and iOS save the Task's `completion_generation` with the observed s
 
 Apply [migration 057](../../backend/alembic/versions/057_completion_generation.py) and deploy the API before releasing clients. Preserve the expectations in existing queues. An older command without a generation can still apply on a first cycle. Evidence of an intervening cycle sends it to review, including a Reopen or Completion Undo recorded before migration.
 
-To check [#479](https://github.com/crimsoncaius/timebox/issues/479), pause planner sync on one client and complete a Task. On a connected client, complete it, reopen it and save a new Planned Block with a note and a reminder. Restart the first client and reconnect. Check the attempted change in review, then reload both clients and read the Task and Day through the API. The Task should stay open with the saved block, note and reminder. Repeat with Undo in place of Reopen. The [Postgres tests](../../backend/tests/test_dev_battle_plan_sync.py) cover both paths with a device clock 50 seconds ahead.
+To check [#479](https://github.com/crimsoncaius/flowbox/issues/479), pause planner sync on one client and complete a Task. On a connected client, complete it, reopen it and save a new Planned Block with a note and a reminder. Restart the first client and reconnect. Check the attempted change in review, then reload both clients and read the Task and Day through the API. The Task should stay open with the saved block, note and reminder. Repeat with Undo in place of Reopen. The [Postgres tests](../../backend/tests/test_dev_battle_plan_sync.py) cover both paths with a device clock 50 seconds ahead.
 
 ### Pending Undo and rejected changes
 
@@ -68,7 +68,7 @@ Reopening a Task withdraws its completion Undo. Each client also refuses to queu
 
 Review names the Task, the requested change and its current state for completion, Reopen, Undo, Subtask checks and Trash. The wording is shared by [web](../../frontend/src/features/battle-plan/plannerReview.ts), [Android](../../android/app/src/main/java/com/timebox/android/data/PlannerReview.kt) and [iOS](../../ios/TimeboxCore/Sources/TimeboxCore/PlannerReview.swift). Change them together.
 
-To check [#480](https://github.com/crimsoncaius/timebox/issues/480) and [#508](https://github.com/crimsoncaius/timebox/issues/508):
+To check [#480](https://github.com/crimsoncaius/flowbox/issues/480) and [#508](https://github.com/crimsoncaius/flowbox/issues/508):
 
 1. Pause sync on one client and add the first deadline to a Task. Save a different deadline on another client, then reconnect. The server returns 409, the first client asks for review and the saved deadline stays.
 2. Complete a blocked Task with a reason and let it sync. Pause sync, choose Undo and check that the Task is still blocked with its reason. Edit the reason, reconnect and check that both changes save.
@@ -81,9 +81,9 @@ When the server rejects an edit, Android and iOS also send to review any later e
 
 Check these with planner sync paused on one phone, then reconnect and read the result from a second client.
 
-- [#477](https://github.com/crimsoncaius/timebox/issues/477): move a Task to a Project and create another Task there. Move only the first Task elsewhere from the second client. Only that move should need review.
-- [#481](https://github.com/crimsoncaius/timebox/issues/481): sync the last To Do Task into Trash first. Create a Task, move it to Active or to the top and rename a different Task. All three changes should save.
-- [#482](https://github.com/crimsoncaius/timebox/issues/482): create a Planned Block with a new Task Type, reopen it and check that the type is shown, then add a note. Repeat and delete the block instead. The note should save and the deleted block should stay gone.
+- [#477](https://github.com/crimsoncaius/flowbox/issues/477): move a Task to a Project and create another Task there. Move only the first Task elsewhere from the second client. Only that move should need review.
+- [#481](https://github.com/crimsoncaius/flowbox/issues/481): sync the last To Do Task into Trash first. Create a Task, move it to Active or to the top and rename a different Task. All three changes should save.
+- [#482](https://github.com/crimsoncaius/flowbox/issues/482): create a Planned Block with a new Task Type, reopen it and check that the type is shown, then add a note. Repeat and delete the block instead. The note should save and the deleted block should stay gone.
 
 The [Android](../../android/app/src/test/java/com/timebox/android/data/PlannerReplayTest.kt) and [iOS](../../ios/TimeboxCore/Tests/TimeboxCoreTests/PlannerJournalTests.swift) journal tests use the same cases. The [live iOS test](../../ios/TimeboxCore/Tests/TimeboxCoreTests/PlannerFixtureTests.swift) replays all three against a disposable server.
 
@@ -94,7 +94,7 @@ The [Android](../../android/app/src/test/java/com/timebox/android/data/PlannerRe
 - Each API worker uses one dedicated PostgreSQL LISTEN connection. Use a session-capable connection, not transaction pooling. Foreground clients wait up to 12 seconds on GET /sync/battle-plan/changes. A hint, timeout or resume prompts checkpoint repair. Registering a waiter before checking the current revision closes the subscription race. The wait holds no planner transaction. Notifications contain only an account ID and never authorize reads. Mutation acknowledgements never advance the snapshot checkpoint.
 - Clients persist before publishing, overlay pending edits and retain rejected text for review. Both cap new admissions at 4,096 outstanding records. Android migrates the Keystore-encrypted v1 file in a transaction and removes the file after commit. The SQLite snapshot and queue have separate authenticated ciphertext. IndexedDB v2 separates the snapshot and queue in one transaction. Browser tabs share a per-account upload lock and re-read committed state on broadcast.
 - Activity Tracking keeps its own journal. The Ready to Plan coordinator stays in place. Android keeps the Assistant journal barrier. Web conservatively requires a drained queue before legacy Task, Subtask or Project writes and Assistant Task confirmation or Undo. Pending Assistant Task pointers block local admission. This can block unrelated online edits. Other local title chains can drain past a rejected Task.
-- Voluntary sign-out offers a choice to stay for sync or discard. Forced revocation erases local planner state on detection. Disconnected devices cannot observe revocation until they reconnect. This candidate offers no recovery after mandatory erasure. Review the policy with [#352](https://github.com/crimsoncaius/timebox/issues/352) and [#353](https://github.com/crimsoncaius/timebox/issues/353) before any real account writes.
+- Voluntary sign-out offers a choice to stay for sync or discard. Forced revocation erases local planner state on detection. Disconnected devices cannot observe revocation until they reconnect. This candidate offers no recovery after mandatory erasure. Review the policy with [#352](https://github.com/crimsoncaius/flowbox/issues/352) and [#353](https://github.com/crimsoncaius/flowbox/issues/353) before any real account writes.
 
 ### Reproduce the shared review
 
@@ -548,7 +548,7 @@ The harness seeds Bob to 18 Tasks and saves raw samples under `artifacts/planner
 
 ### Rollout order and rollback
 
-1. **For a new rollout**, review the [account initiative](https://github.com/crimsoncaius/timebox/issues/343) and require separate release authorization. The steps below describe staging and initial deployment. Do not repeat the completed owner cutover.
+1. **For a new rollout**, review the [account initiative](https://github.com/crimsoncaius/flowbox/issues/343) and require separate release authorization. The steps below describe staging and initial deployment. Do not repeat the completed owner cutover.
 2. On a backed-up, converted staging copy only, use the migration role with `TIMEBOX_SYNC_MIGRATION_URL` and run `python -m scripts.install_battle_plan_sync` once from backend. This is an additive account-only migration after ownership conversion. For an existing title-only pilot use `python -m scripts.install_battle_plan_sync --upgrade-title-sync` instead, with a migration role able to assume the planner role. This adds the calendar trigger, updates invalidation and advances checkpoints without replacing receipts. Repeating the upgrade leaves an upgraded schema unchanged. For any existing window pilot, including one already using hints, reapply the [change history upgrade](#bounded-edit-history-and-android-saves) with `--upgrade-change-hints`. This also installs the deferred trigger fix for account purge and invalidates task snapshots when linked actual blocks change. Verify that resizing a planned block on the same day updates Duration and that adding a linked actual block updates Time spent on a second device. Verify forced RLS, triggers and account purge. Rehearse restore with queues quarantined. A database restore that loses receipts must block replay until affected devices are reconciled.
 3. Deploy the prepared account API first with `TIMEBOX_BATTLE_PLAN_WRITES=0`. Hosted startup validates policies and triggers. Use the drain settings above for both new clients. Exercise reads and existing clients with synthetic data before admitting writes. Drain mode refuses new covered edits. It is unsuitable for a general release.
 4. After approval, qualify one client at a time in an owner-only deployment. Remove the explicit pause on the API and on the qualified client only. Monitor latency, receipt growth, queue age, conflicts, retry rates, database load, background activity and battery without logging planner content. Stop admissions on isolation, duplicate effects, data loss or latency regressions.
@@ -559,7 +559,7 @@ The harness seeds Bob to 18 Tasks and saves raw samples under `artifacts/planner
 
 ## Historical Dev proof (#369)
 
-Can someone create a Task, rename it twice and keep editing it without waiting for a server reply? This proof covers active Battle Plan and Task Detail, title-only creation of ordinary Tasks and title-only renames. Other changes use their existing online routes. See [ADR 0032](../adr/0032-local-first-planner-sync.md) and [the budgets in #368](https://github.com/crimsoncaius/timebox/issues/368).
+Can someone create a Task, rename it twice and keep editing it without waiting for a server reply? This proof covers active Battle Plan and Task Detail, title-only creation of ordinary Tasks and title-only renames. Other changes use their existing online routes. See [ADR 0032](../adr/0032-local-first-planner-sync.md) and [the budgets in #368](https://github.com/crimsoncaius/flowbox/issues/368).
 
 ## Decision, December 13, 2026
 

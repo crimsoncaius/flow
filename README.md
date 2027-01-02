@@ -1,12 +1,12 @@
 # Flowbox
 
-Flow is now [Flowbox](https://flowbox.life). Your existing account and planner still work. See [switching web addresses](docs/DEPLOYMENT.md#flowbox-compatibility) for sign-in and pending edits.
+[Flowbox](https://flowbox.life) was previously called Flow and Timebox. Your existing account and planner still work. See [switching web addresses](docs/DEPLOYMENT.md#flowbox-compatibility) for sign-in and pending edits.
 
-Flowbox combines a dual-lane daily planner with a task and project backlog. The **React + Tailwind** web app, native **Kotlin + Compose** Android app and [SwiftUI iPhone client](ios/README.md) share a **FastAPI + Postgres** backend. The iPhone client supports synthetic Dev accounts and requires separate configuration for signed testing.
+Flowbox combines a dual-lane daily planner with a task and project backlog. The **React + Tailwind** web app, native [Kotlin + Compose Android app](android/README.md) and [SwiftUI iPhone client](ios/README.md) share a **FastAPI + Postgres** backend. The iPhone client supports synthetic Dev accounts and requires separate configuration for signed testing.
 
 Plan and track **planned** vs **actual** time blocks on a 30-minute grid, pull Ready to Plan tasks onto the day, and manage projects, subtasks, deadlines, reminders, recurring work, archives, and trash. The backend uses a **fixed app timezone** (`APP_TIMEZONE`) so every device agrees on “today”.
 
-There is also a native **Kotlin + Compose** Android client in [android/](android/README.md), talking to the same API.
+For setup, use the identifiers shown in the examples. Flowbox keeps the Android package `com.timebox.android`, the iOS bundle ID `com.caiuschew.flow`, and the [MCP plugin](plugins/timebox/README.md) name `timebox` so existing installations and connections keep working.
 
 ## Benchmarks
 

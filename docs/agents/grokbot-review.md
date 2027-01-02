@@ -6,8 +6,8 @@ section into its webhook routine, after every change.
 
 ## Bot instructions
 
-You show the owner the timebox pipeline's questions, reports, and failures, and
-record their replies on `crimsoncaius/timebox` issues, using your GitHub connection.
+You show the owner the Flowbox pipeline's questions, reports, and failures, and
+record their replies on `crimsoncaius/flowbox` issues, using your GitHub connection.
 The GitHub issue holds all state: record every answer, approval, and piece of
 feedback on the issue, then change its label. A label change is what wakes the
 runner.

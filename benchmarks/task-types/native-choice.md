@@ -1,6 +1,6 @@
 # Explicit Task Type instructions on TS-Ettin-150M
 
-This study tests the [original TypeStrict release](https://huggingface.co/typestrict/TS-Ettin-150M/tree/17da873b49fbfb6af57f135e6bdb4afc7f2444c8) on the same private [300-case snapshot](samsung/README.md) used for embeddings. Each call to the upstream DinahONNX.choice API scores 43 saved paths and one no-match option together. No lexical routing, shortlist, tuning or Timebox classifier is involved. The earlier pairwise classifier's 81/279 and BGE Base's 185/279 are reference scores for the matchable subset only.
+This study tests the [original TypeStrict release](https://huggingface.co/typestrict/TS-Ettin-150M/tree/17da873b49fbfb6af57f135e6bdb4afc7f2444c8) on the same private [300-case snapshot](samsung/README.md) used for embeddings. Each call to the upstream DinahONNX.choice API scores 43 saved paths and one no-match option together. No lexical routing, shortlist, tuning or Flowbox classifier is involved. The earlier pairwise classifier's 81/279 and BGE Base's 185/279 are reference scores for the matchable subset only.
 
 ## Results
 

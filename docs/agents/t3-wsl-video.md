@@ -162,7 +162,7 @@ It says nothing about device response time during the incident.
    outcomes without tokens. Check that discovery matches the current Windows
    process before publishing it. Alert on a missing or mismatched relay.
    Avoid automatic restarts until ownership is verified.
-4. **Timebox workflow** — Keep the external preflight and a fresh panel
+4. **Flowbox workflow** — Keep the external preflight and a fresh panel
    capture as separate checks. A green preflight bypasses the hub queue.
    If it passes while the panel fails, record both results with timestamps.
    Treat repeated touch refresh warnings separately from startup failures.

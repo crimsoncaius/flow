@@ -1,6 +1,6 @@
 # Issue 87: Plan Mode and Work Mode separation
 
-Source: https://github.com/crimsoncaius/timebox/issues/87
+Source: https://github.com/crimsoncaius/flowbox/issues/87
 
 ## Confirmed decisions
 

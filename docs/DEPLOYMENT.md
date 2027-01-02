@@ -9,7 +9,7 @@ Flowbox deploys directly from [GitHub](https://github.com/crimsoncaius/flowbox) 
 The production branch is `master`.
 
 1. A push or merge to `master` triggers the Vercel frontend deployment and the Railway API deployment independently.
-2. Vercel builds the `frontend/` Vite application. Automatic custom domain assignment is disabled. Verify the production build’s Git SHA and promote it to [flowbox.life](https://flowbox.life). Keep [Flow](https://flow-dayplanner.vercel.app) and [Timebox](https://timebox-umber.vercel.app) active for existing sessions and native callbacks.
+2. Vercel builds the `frontend/` Vite application. Automatic custom domain assignment is disabled. Verify the production build’s Git SHA and promote it to [flowbox.life](https://flowbox.life). Keep the legacy addresses [flow-dayplanner.vercel.app](https://flow-dayplanner.vercel.app) and [timebox-umber.vercel.app](https://timebox-umber.vercel.app) active for existing sessions and native callbacks.
 3. Railway builds the `backend/` FastAPI service and publishes the API at [api-production-db7f.up.railway.app](https://api-production-db7f.up.railway.app).
 4. A separate private Railway job applies Alembic changes. The API waits for its expected revision, then checks account isolation before accepting traffic.
 

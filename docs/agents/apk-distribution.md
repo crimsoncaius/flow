@@ -1,6 +1,6 @@
 # APK distribution
 
-APKs go to the `Timebox` folder in the owner's Google Drive (My Drive). Use these
+Flowbox APKs go to the existing `Timebox` folder in the owner's Google Drive (My Drive). Use these
 folder IDs directly instead of searching:
 
 | Folder             | ID                                  | Holds                                                   |

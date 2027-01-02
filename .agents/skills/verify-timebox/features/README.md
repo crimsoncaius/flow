@@ -1,6 +1,6 @@
-# Timebox verification map
+# Flowbox verification map
 
-Use this map to identify the affected entry points, then drive each relevant path and check the saved result. Start with the empty, migrated UTC database described in [Verify Timebox](../SKILL.md). Create named fixtures through the real UI unless they are unrelated preconditions. The Playwright recipes use the desktop layout at 1440 × 900. Use `$TIMEBOX_VERIFY_URL/api/health` to get the application's `today` for date-sensitive checks.
+Use this map to identify the affected entry points, then drive each relevant path and check the saved result. Start with the empty, migrated UTC database described in [Verify Flowbox](../SKILL.md). Create named fixtures through the real UI unless they are unrelated preconditions. The Playwright recipes use the desktop layout at 1440 × 900. Use `$TIMEBOX_VERIFY_URL/api/health` to get the application's `today` for date-sensitive checks.
 
 | Feature | What to verify |
 | --- | --- |

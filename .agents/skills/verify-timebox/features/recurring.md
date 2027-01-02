@@ -25,5 +25,5 @@ Use a fresh database and a unique series title. Wait for the application date to
 
 ## Gotchas
 
-- The create button remains disabled until Timebox knows today's date. If date loading fails, capture the error and `Retry date` state.
+- The create button remains disabled until Flowbox knows today's date. If date loading fails, capture the error and `Retry date` state.
 - A start date in the past can prompt for backfill. Capture the confirmation behavior separately when testing that path.

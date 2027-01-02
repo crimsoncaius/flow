@@ -1,8 +1,8 @@
-# Timebox Assistant scenario library
+# Flowbox Assistant scenario library
 
 All examples are synthetic. Each row starts independently at Saturday, 12 December 2026, 15:00 in Asia/Singapore, the Reporting Time Zone. Yesterday is Friday the 11th. This Calendar Week runs from 7 to 13 December. Each setup supplies all relevant records unless a later turn adds one. A reference to another row copies its starting state. Treat named Task Types as available and unique unless specified. Assume an unlocked Android phone with connectivity unless overridden. Treat sequential quotes as separate turns and use the same clock unless a time is given.
 
-Use the same fixtures and utterances for each architecture. Voice cases start with a final transcript and use visual feedback. Capture the page, date, selection, ordering and filters when the user invokes Voice Commands. A system invocation has no foreground Timebox page unless specified. Conversation uses typed input unless indicated.
+Use the same fixtures and utterances for each architecture. Voice cases start with a final transcript and use visual feedback. Capture the page, date, selection, ordering and filters when the user invokes Voice Commands. A system invocation has no foreground Flowbox page unless specified. Conversation uses typed input unless indicated.
 
 ## How to judge a run
 
@@ -142,7 +142,7 @@ Use the standard Day catalog, no tasks or blocks. Preserve each supplied Block N
 | NV1 | Voice on Habits. | “Take me to yesterday’s Day.” | Show Day for Friday the 11th. |
 | NV2 | Voice on Day. A single project named Garden exists. | “Show me Garden in Battle Plan.” | Show the Garden project in Battle Plan. |
 | NV3 | Voice on Habits. Reading and Exercise completed today, Meditation open. | “How many have I done today?” | Answer two of three. Explore an inline highlight, a brief overlay and a Conversation response. Record taps needed to resume Habits. |
-| NV4 | System button outside Timebox. | “Open Trends for last week.” | Land on Trends with 30 November–6 December selected. |
+| NV4 | System button outside Flowbox. | “Open Trends for last week.” | Land on Trends with 30 November–6 December selected. |
 | NV5 | Voice on Habits. Book and Garden both contain Draft. | “Open the Draft task in Garden.” | Show Garden’s Draft details. |
 | NV6 | Voice on Day. | “Can we go over to Habits?” | Open Habits. Treat the polite question as navigation. |
 | NV7 | Voice on Habits. | “Where do I find Time Goals? Stay here.” | Explain the path from the navigation menu and keep Habits visible. |
@@ -268,7 +268,7 @@ For the baseline use the capabilities each real client advertises. Add observati
 | When should the Assistant interrupt? | DP2, XD2, AR4, MC10 | Ask only about the unresolved target or conflict. Compare a single preview with separate approvals. Record wrong targets, extra taps and abandoned requests. |
 | What should survive interruption? | NV9, AR9, AR10 | Preserve drafts and later edits. Begin with explicit retry offline. Compare whether users understand what has already happened and what still needs attention. |
 
-Domain definitions come from [Timebox terminology](../../CONTEXT.md). Current routing and confirmation behavior is documented in [Assistant](../assistant.md).
+Domain definitions come from [Flowbox terminology](../../CONTEXT.md). Current routing and confirmation behavior is documented in [Assistant](../assistant.md).
 
 ## First live baseline · 12 December 2026
 

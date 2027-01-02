@@ -71,7 +71,7 @@ build for Screen Time qualification.
 
 For signed TimeboxDev builds, put `DEVELOPMENT_TEAM[sdk=iphoneos*] = YOUR_TEAM_ID` in the ignored `ios/Config/DevSigning.local.xcconfig`. To share one team across worktrees, keep that line in `~/.config/timebox/DevSigning.xcconfig` and symlink the ignored file to it. A local Git post-checkout hook can create the link for new worktrees. Hooks are local to each clone.
 
-Timebox and ActivityReport both need Family Controls and `group.com.timebox.ios.dev.activity` in their device profiles. TimeboxControls needs a separate profile on the same team. Review and Beta do not inherit the Dev configuration.
+The `Timebox` and `ActivityReport` targets both need Family Controls and `group.com.timebox.ios.dev.activity` in their device profiles. TimeboxControls needs a separate profile on the same team. Review and Beta do not inherit the Dev configuration.
 
 ## Verification
 

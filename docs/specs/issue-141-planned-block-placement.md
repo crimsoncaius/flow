@@ -1,6 +1,6 @@
 # Issue #141: Manual Block collision resolution
 
-Source: https://github.com/crimsoncaius/timebox/issues/141
+Source: https://github.com/crimsoncaius/flowbox/issues/141
 
 Status: the user confirmed the complete design and requested implementation
 on 2026-09-13; the final revision removes the distance threshold from both lanes.
@@ -159,6 +159,6 @@ swipes, and canceled swipes. The updated app is open on Pixel_9a (emulator-5554)
 After retesting, the user confirmed the rapid whole-timeline jump toward 10 PM
 and back is still present. The preceding focused tests and fixes do not establish
 that the reporter's symptom is resolved. Remaining cause is unconfirmed.
-Follow-up: https://github.com/crimsoncaius/timebox/issues/175.
+Follow-up: https://github.com/crimsoncaius/flowbox/issues/175.
 The user explicitly requested merging the placement work while tracking this
 remaining Android bug separately.

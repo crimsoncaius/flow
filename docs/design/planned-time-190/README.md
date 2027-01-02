@@ -1,6 +1,6 @@
 # Planned time entry and Record Actual
 
-Issue: [#190](https://github.com/crimsoncaius/timebox/issues/190)
+Issue: [#190](https://github.com/crimsoncaius/flowbox/issues/190)
 
 Android presentation is implemented from this exploration. Web is deferred. Matching times are already recorded; that rule is now in [#173](../../specs/issue-173-record-actual-as-planned.md).
 

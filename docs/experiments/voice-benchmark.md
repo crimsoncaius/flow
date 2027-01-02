@@ -1,4 +1,4 @@
-# Timebox voice recording sheet
+# Flowbox voice recording sheet
 
 Start with **01–12**. Use your phone’s recorder, not the Quick Tracking mic: real commands can change your day. Read only the middle column, at your usual speed and volume. Don't read the numbers. Leave a couple of seconds between lines if making one continuous recording. Pause naturally before “since” in 08. Don't redo a take just because you hesitated. If you say different words, note what you actually said.
 
@@ -65,7 +65,7 @@ From `backend/`, run `.venv/bin/python -m scripts.voice_benchmark /path/to/trans
 
 - Optional `--send-audio-to-deepgram` sends each numbered WAV **twice** to Deepgram Nova-3, plain and with the same synthetic vocabulary across all clips. Requires `DEEPGRAM_API_KEY`. Only run with consent for that provider and its charges. Wall time includes upload, not recording or silence detection.
 - Alternatively, `--send-audio-to-openrouter microsoft/mai-transcribe-2.5` sends each WAV **twice** through OpenRouter to the selected provider, without and with the same vocabulary. Export `OPENROUTER_API_KEY` in the shell. Run once per model (`--help` lists IDs), only with consent for the selected providers and charges. The request excludes providers that collect data for training; this does not guarantee zero retention. Output includes the model ID and cost in USD when reported. Use speaker-confirmed corrections rather than treating script matches as ground truth.
-- Optional `--interpret` sends distinct nonempty transcripts to the configured Timebox model provider for a separate, potentially billable test. It uses Quick Tracking's interpretation function, not the API or journal. It never executes commands. Test clock: 16:00 Singapore, current activity Programming.
+- Optional `--interpret` sends distinct nonempty transcripts to the configured Flowbox model provider for a separate, potentially billable test. It uses Quick Tracking's interpretation function, not the API or journal. It never executes commands. Test clock: 16:00 Singapore, current activity Programming.
 
 ## Replay saved transcripts
 

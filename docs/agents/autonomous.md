@@ -81,7 +81,7 @@ Push your branch first (`git push -u origin agent/<n>-<slug>`), then post:
 1. **What changed**: the behaviour, in the owner's terms.
 2. **Verification**: what you ran and its result.
 3. **Screenshots**: of each visible change (see below), or "no visible change".
-4. **Diff**: `https://github.com/crimsoncaius/timebox/compare/master...agent/<n>-<slug>`
+4. **Diff**: `https://github.com/crimsoncaius/flowbox/compare/master...agent/<n>-<slug>`
 5. **APK**: when `android/` changed, the Drive link to a testing build, made per
    `docs/agents/apk-distribution.md`.
 6. **Risks and leftovers**: what you did not do, and anything that might break.
@@ -98,7 +98,7 @@ git worktree add ../artifacts-<n> agent-artifacts
 # copy images into ../artifacts-<n>/<n>/, then commit and push from there
 ```
 
-Embed each as `![caption](https://raw.githubusercontent.com/crimsoncaius/timebox/agent-artifacts/<n>/<file>.png)`.
+Embed each as `![caption](https://raw.githubusercontent.com/crimsoncaius/flowbox/agent-artifacts/<n>/<file>.png)`.
 Remove the extra worktree when done.
 
 ## Work types

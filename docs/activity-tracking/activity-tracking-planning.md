@@ -1,6 +1,6 @@
 # Plan-guided and direct Task tracking (#150)
 
-Implements slice 4 of [#144](https://github.com/crimsoncaius/timebox/issues/144).
+Implements slice 4 of [#144](https://github.com/crimsoncaius/flowbox/issues/144).
 Production Work Mode remains gated separately; no deployment or cutover occurred.
 
 ## Prerequisite

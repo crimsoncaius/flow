@@ -60,7 +60,7 @@ Web passed remote rename, suppressed hint, offline/online and simulated visibili
 
 ## Phase 2
 
-[Issue 586](https://github.com/crimsoncaius/flow/issues/586) made a shared SSE pilot conditional on a measured problem it could solve. **Keep long polling.** The evaluation target chosen before measuring was at least 20% fewer total idle SQL executions, no missed updates and no slower recovery. Eliminating every planner wait would save at most 3% on each client, even charging nothing for stream authentication, reconnects or safety probes.
+[Issue 586](https://github.com/crimsoncaius/flowbox/issues/586) made a shared SSE pilot conditional on a measured problem it could solve. **Keep long polling.** The evaluation target chosen before measuring was at least 20% fewer total idle SQL executions, no missed updates and no slower recovery. Eliminating every planner wait would save at most 3% on each client, even charging nothing for stream authentication, reconnects or safety probes.
 
 ### 75 seconds idle on Tasks
 

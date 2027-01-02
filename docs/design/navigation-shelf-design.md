@@ -4,7 +4,7 @@ Status: implemented and validated on branch `codex/navigation-shelf`; awaiting u
 
 ## Confirmed decisions
 
-- Keep Timebox's visual style; use the Obsidian references for sliding sidebar behavior.
+- Keep Flowbox's visual style; use the Obsidian references for sliding sidebar behavior.
 - Opening the shelf preserves the current page, including scroll position and unfinished input. Swiping left closes the shelf and reveals that page.
 - Launch on the last-used page with the shelf closed.
 - Scope is Android only. Navigation Shelf replaces the full-page Home concept.

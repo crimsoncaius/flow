@@ -1,6 +1,6 @@
 # Issue #166: half-hour defaults for manual Block creation
 
-Source: https://github.com/crimsoncaius/timebox/issues/166
+Source: https://github.com/crimsoncaius/flowbox/issues/166
 
 Status: design confirmed and implementation requested on 2026-09-14.
 

@@ -1,6 +1,6 @@
 # Assistant task-access integrated verification
 
-Issue [#313](https://github.com/crimsoncaius/timebox/issues/313), attempts 1–2, 2026-10-04.
+Issue [#313](https://github.com/crimsoncaius/flowbox/issues/313), attempts 1–2, 2026-10-04.
 Branch: `codex/assistant-task-access-batch`. Prerequisite implementation: `0da85e50`.
 Authority: [approved handoff](../../specs/assistant-task-access-handoff.md).
 

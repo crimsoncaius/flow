@@ -1,4 +1,4 @@
-# Timebox benchmarks
+# Flowbox benchmarks
 
 Start here to choose a suite. The runners stay beside their runtime dependencies, so existing Python imports, Gradle source sets and historical reports keep working. Commands below run from `backend/` after `uv sync --locked --extra dev` unless a linked guide specifies another directory.
 

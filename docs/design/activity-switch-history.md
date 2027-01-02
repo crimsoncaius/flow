@@ -43,7 +43,7 @@ Verdict: the user selected A, with its action row kept in normal document flow b
 
 ## Native Android prototype A
 
-The debug-only `SwitchHistoryPrototypeActivity` implements A with native Compose gestures, Timebox's theme, and its existing `UndoLifecycle` and `UndoNoticeHost`. It starts with the switch sheet open, uses in-memory sample records, and offers daytime and midnight scenarios. The action row scrolls below the preview. It does not implement production synchronization or persistence.
+The debug-only `SwitchHistoryPrototypeActivity` implements A with native Compose gestures, Flowbox's theme, and its existing `UndoLifecycle` and `UndoNoticeHost`. It starts with the switch sheet open, uses in-memory sample records, and offers daytime and midnight scenarios. The action row scrolls below the preview. It does not implement production synchronization or persistence.
 
 Build with `./scripts/android-gradle.ps1 :app:assembleDebug '-PreviewApplicationIdSuffix=.switchprototype' '-PreviewApiBaseUrl=http://10.0.2.2:12064/api/'`. The separate package is `com.timebox.android.switchprototype`; launch component `com.timebox.android.switchprototype/com.timebox.android.ui.day.prototype.SwitchHistoryPrototypeActivity` through the emulator reservation helper. Its configured API target is the browser prototype's rejecting middleware, isolating background app services from real data.
 

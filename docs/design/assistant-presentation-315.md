@@ -1,6 +1,6 @@
 # Assistant presentation reliability — issue #315
 
-Design confirmed; implementation authorized on 2026-10-08. Accepted decisions below define the experiment, not a production rollout. Related issue: https://github.com/crimsoncaius/timebox/issues/315.
+Design confirmed; implementation authorized on 2026-10-08. Accepted decisions below define the experiment, not a production rollout. Related issue: https://github.com/crimsoncaius/flowbox/issues/315.
 
 ## Accepted decisions
 

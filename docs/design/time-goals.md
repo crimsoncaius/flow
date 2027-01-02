@@ -66,7 +66,7 @@ Completed creation review: `emulator-5586`, token `3bad67a4fb1b48d6973cf3b14632c
 
 How should daily recorded time and independently sized goal periods coexist with completion Habits on a narrow phone?
 
-Compare three structures in the existing Android debug prototype shell: compact grid, expandable rows, and period-first list. Inherit native Timebox tokens, Chronicle tabs and bottom navigation. All records and interactions are in-memory samples; no goal API or database is involved.
+Compare three structures in the existing Android debug prototype shell: compact grid, expandable rows, and period-first list. Inherit native Flowbox tokens, Chronicle tabs and bottom navigation. All records and interactions are in-memory samples; no goal API or database is involved.
 
 Use the same exercise/cardio/strength data plus daily reading and fortnightly study, with current and previous weeks. Inspect overlap credit, target met/exceeded, and period boundaries. The first round chose the presentation; the connected round now adds creation, day selection, editing, ending/deletion and simulated offline state using temporary sample data.
 

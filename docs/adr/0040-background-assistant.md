@@ -1,6 +1,6 @@
 # 0040. Keep accepted Assistant commands independent of the response stream
 
-Status — implemented in stages under [#330](https://github.com/crimsoncaius/timebox/issues/330).
+Status — implemented in stages under [#330](https://github.com/crimsoncaius/flowbox/issues/330).
 
 ## Decision
 

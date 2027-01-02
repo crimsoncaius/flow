@@ -17,7 +17,7 @@ The accepted direction prioritizes the current period and its work, with series 
 
 ## Related planning
 
-- [Mobile: Redesign recurring-task details and management](https://github.com/crimsoncaius/timebox/issues/95)
-- [Map the mobile recurring-task details and management design](https://github.com/crimsoncaius/timebox/issues/115)
+- [Mobile: Redesign recurring-task details and management](https://github.com/crimsoncaius/flowbox/issues/95)
+- [Map the mobile recurring-task details and management design](https://github.com/crimsoncaius/flowbox/issues/115)
 
 These files were saved in the local repository working tree. Until committed and published, they are available to local agents but are not downloadable through GitHub. Do not substitute retired calendar prototypes for these references.

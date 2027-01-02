@@ -59,7 +59,7 @@ The [repository](../../android/app/src/main/java/com/timebox/android/data/Timebo
 | 29 | Preview, edit, pause, resume or end a recurring series | Online. Cancel a Repeat edit independently. Verify pre-planning conflicts, Checklist Items, occurrences and quota sessions without carryover. Editing an ended series must keep it ended. | P23 · Q11 | [Matched](evidence.md#routines-and-reports) |
 | 30 | Track, tick, backdate or stop a Habit | Online. Verify weekly outcomes and per-item opt-outs. Stopping preserves the recurring series. | P24 · Q11 | [Matched](evidence.md#routines-and-reports) |
 | 31 | Open Chronicle, Trends and Time Goals | Online. Compare the Trends heading and Share column. Select dates independently in expanded goals and split overnight credit at reporting midnight. Calendar links open the correct Day. Corrections change range totals and goal progress. Retargeting preserves history. | P25 P26 · Q12 | [Matched](evidence.md#routines-and-reports) |
-| 32 | Connect Calendar, select, import, exclude, move and disconnect | Separate online authorization. Preserve started plans and Timebox-owned fields. Failed moves preserve the original. Use mocked events. | P27 · Q13 | [Matched](evidence.md#routines-and-reports) |
+| 32 | Connect Calendar, select, import, exclude, move and disconnect | Separate online authorization. Preserve started plans and Flowbox-owned fields. Failed moves preserve the original. Use mocked events. | P27 · Q13 | [Matched](evidence.md#routines-and-reports) |
 
 ## Assistant and recovery
 

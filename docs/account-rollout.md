@@ -1,6 +1,6 @@
 # Google sign-in rollout (#343)
 
-**Owner-only production cutover completed December 13, 2026.** See the [migration record](https://github.com/crimsoncaius/timebox/issues/366), [ongoing owner trial](https://github.com/crimsoncaius/timebox/issues/367) and [planner sync status](agents/battle-plan-sync.md#production-status-december-21-2026). Invitations remain subject to separate approval.
+**Owner-only production cutover completed December 13, 2026.** See the [migration record](https://github.com/crimsoncaius/flowbox/issues/366), [ongoing owner trial](https://github.com/crimsoncaius/flowbox/issues/367) and [planner sync status](agents/battle-plan-sync.md#production-status-december-21-2026). Invitations remain subject to separate approval.
 
 ## Pre-cutover plan and rehearsal evidence
 

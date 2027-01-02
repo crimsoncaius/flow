@@ -1,6 +1,6 @@
 # Minimal Android Assistant experiment
 
-Approved in discussion for the [Assistant planning map](https://github.com/crimsoncaius/timebox/issues/9). This document records the agreed implementation handoff. See [implementation and setup](../assistant.md) for the resulting experiment.
+Approved in discussion for the [Assistant planning map](https://github.com/crimsoncaius/flowbox/issues/9). This document records the agreed implementation handoff. See [implementation and setup](../assistant.md) for the resulting experiment.
 
 ## Agreed design
 
@@ -15,7 +15,7 @@ Approved in discussion for the [Assistant planning map](https://github.com/crims
 ## Acceptance criteria
 
 1. Ask “What have I planned for today?” against known data on Android. Observe compact tool progress and a grounded streamed answer, then ask a follow-up using the completed conversation context.
-2. Resolve Today in the Reporting Time Zone at tool execution. An empty or missing Day returns an empty plan without creating or modifying any Timebox record. Read failure is reported as failure, not an empty plan.
+2. Resolve Today in the Reporting Time Zone at tool execution. An empty or missing Day returns an empty plan without creating or modifying any Flowbox record. Read failure is reported as failure, not an empty plan.
 3. Supply only the agreed fields to the model. No mutation tools are available.
 4. Follow the approved interaction: messages above a bottom composer, New conversation in the header, and the starter prompt. Switching tabs preserves the conversation and response while the app remains open. App restart starts fresh.
 5. Stop and interrupted streams retain partial text marked Stopped or Interrupted. Retry is explicit, never automatic. Incomplete exchanges are excluded from later context. New conversation cancels the old run and resets context; late output cannot enter the new conversation.
@@ -27,9 +27,9 @@ Approved in discussion for the [Assistant planning map](https://github.com/crims
 
 ## References
 
-- [Backend research](https://github.com/crimsoncaius/timebox/issues/222)
-- [Observability research](https://github.com/crimsoncaius/timebox/issues/223)
-- [Approved Android interaction and prototype](https://github.com/crimsoncaius/timebox/issues/224)
-- [Acceptance decision](https://github.com/crimsoncaius/timebox/issues/225)
+- [Backend research](https://github.com/crimsoncaius/flowbox/issues/222)
+- [Observability research](https://github.com/crimsoncaius/flowbox/issues/223)
+- [Approved Android interaction and prototype](https://github.com/crimsoncaius/flowbox/issues/224)
+- [Acceptance decision](https://github.com/crimsoncaius/flowbox/issues/225)
 
 Web support, mutation tools, additional tools, saved conversation history, and production observability hosting are outside this experiment.

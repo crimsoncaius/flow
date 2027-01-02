@@ -4,10 +4,10 @@ The user selected variant A on 24 September 2026 and requested implementation.
 The question was whether conversation, the answer, or the plan should lead.
 The selected layout keeps conversation first and the plan inline before the answer.
 
-Primary design source: [prototype branch](https://github.com/crimsoncaius/timebox/tree/codex/prototype-assistant-panel),
+Primary design source: [prototype branch](https://github.com/crimsoncaius/flowbox/tree/codex/prototype-assistant-panel),
 commit `d6504662`, variant A in `frontend/src/features/assistant/AssistantPanel.prototype.tsx`.
 The browser comparison, alternatives and sample data remain on that throwaway branch.
-Implementation is tracked in [#286](https://github.com/crimsoncaius/timebox/issues/286).
+Implementation is tracked in [#286](https://github.com/crimsoncaius/flowbox/issues/286).
 
 The native implementation uses a compact title and temporary-conversation disclosure,
 an accessible New conversation icon, compact user bubbles and open Assistant answers.

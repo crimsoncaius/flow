@@ -24,7 +24,7 @@ Do not add per-page classifiers or rebuild domain logic in prompts.
 
 | Entry point | Default work |
 | --- | --- |
-| Day | Plan the displayed or requested date, edit Blocks (including leaving out one imported meeting in Timebox), work with visible Tasks and Activity Tracking |
+| Day | Plan the displayed or requested date, edit Blocks (including leaving out one imported meeting in Flowbox), work with visible Tasks and Activity Tracking |
 | Battle Plan | Manage Projects, Battle Plan Tasks, Subtasks, Ready to Plan and scheduling a selected Task |
 | Habits | Inspect Habit days, tick and untick Habit outcomes |
 | Trends | Compare periods, Task Types and time spent |
@@ -41,7 +41,7 @@ These are responsibilities, not grants of new write permissions. Enable a
 specialist only when the client can supply its context, navigate to it and
 present its results. Give Trends its own identity rather than inferring it
 from Chronicle. Quick Assistant opens the tracking overlay, not a planner tab.
-An explicit “Ask Timebox” from Quick Assistant goes straight to the Internal Agent.
+An explicit “Ask Flowbox” from Quick Assistant goes straight to the Internal Agent.
 
 ## One request, one owner
 

@@ -9,7 +9,7 @@ For Android in T3 Code, follow the [device workflow](../../../docs/agents/t3-dev
 
 ## macOS and Linux
 
-Follow [database setup](../../../README.md#database) and [the two-terminal launch](../../../README.md#run-locally) with a local development database. Check that ports 8001 and 5176 are free before starting. Verify the API through `http://127.0.0.1:5176/api/ready`, then confirm the changed flow at `http://127.0.0.1:5176`. Leave the review processes running. For disposable web checks, use [Verify Timebox](../verify-timebox/SKILL.md).
+Follow [database setup](../../../README.md#database) and [the two-terminal launch](../../../README.md#run-locally) with a local development database. Check that ports 8001 and 5176 are free before starting. Verify the API through `http://127.0.0.1:5176/api/ready`, then confirm the changed flow at `http://127.0.0.1:5176`. Leave the review processes running. For disposable web checks, use [Verify Flowbox](../verify-timebox/SKILL.md).
 
 ## Windows in T3 Code
 

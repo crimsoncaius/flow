@@ -21,7 +21,7 @@ The following design notes describe the earlier Assistant Review destination.
 - Android Assistant → Review remains the destination.
 - Tracking executes first. No confirmation or Undo in this flow.
 - Corrections preserve the original receipt; unsynced tracking stays durable locally.
-- Inherit Timebox typography, palette and native Compose controls.
+- Inherit Flowbox typography, palette and native Compose controls.
 
 ## Round 1: scanning recorded results
 
@@ -103,7 +103,7 @@ code/visual review reported no material blockers. Large-font and physical Samsun
 hardware behavior were not newly tested in this round; prior hardware limitation
 still applies. The full known-failing instrumentation baseline was not rerun.
 
-Visual system remains inherited from Timebox theme and native controls; no
+Visual system remains inherited from Flowbox theme and native controls; no
 DESIGN.md/token changes. Pending user review on emulator-5590. No merge or PR.
 
 Final checks: all 4 Android Review instrumentation tests passed, including definitive rejection versus unknown outcome; both existing web Review regression tests passed. Local master is an ancestor of this branch. Live backend remains on port 12096 with its isolated review database. Default-assistant role was restored to Timebox after instrumentation reinstalled the app.

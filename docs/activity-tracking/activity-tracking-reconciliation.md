@@ -1,6 +1,6 @@
 # Activity Tracking reconciliation (#149)
 
-Implements the competing-device slice of [#144](https://github.com/crimsoncaius/timebox/issues/144).
+Implements the competing-device slice of [#144](https://github.com/crimsoncaius/flowbox/issues/144).
 The existing development gates remain: isolated API/database, explicit web review
 build, and `com.timebox.android.activitydev`. Production Work Mode is not replaced
 and nothing was deployed to production.

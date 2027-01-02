@@ -1,9 +1,9 @@
 ---
 name: verify-timebox
-description: Verify Timebox web changes by driving real Day, Tasks, Calendar, Recurring, or Task Types flows against a disposable Postgres database. Capture browser and API evidence. For mobile changes, follow the Android and iPhone verification workflows.
+description: Verify Flowbox web changes by driving real Day, Tasks, Calendar, Recurring, or Task Types flows against a disposable Postgres database. Capture browser and API evidence. For mobile changes, follow the Android and iPhone verification workflows.
 ---
 
-# Verify Timebox
+# Verify Flowbox
 
 Start with the [repository feature map](../../../FEATURES.md) for all entry points and the [web recipes](features/README.md) for detailed checks. This launcher isolates the React app, FastAPI and Postgres. It does not configure native clients.
 
