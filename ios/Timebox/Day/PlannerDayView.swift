@@ -32,6 +32,13 @@ struct PlannerDayView: View {
 
     private enum Panel: Identifiable {
         case calendar, display, tasks, editor(DayItem?, DateInterval), block(DayBlockEdit), appHour(DateInterval)
+        @MainActor var editedItem: DayItem? {
+            switch self {
+            case .editor(let item, _): item
+            case .block(let edit): edit.item
+            default: nil
+            }
+        }
         @MainActor var detents: Set<PresentationDetent> {
             switch self {
             case .block(let edit): [edit.detent]
@@ -161,6 +168,9 @@ struct PlannerDayView: View {
             await model.load(date)
         }
         .task(id: dayKey + axis.zone.identifier + String(model.planner.revision)) { await model.loadTasks(date) }
+        .onChange(of: model.planRemoved(panel?.editedItem)) { _, removed in
+            if removed { panel = nil }
+        }
         .onChange(of: model.unavailableSelections(on: date), initial: true) { _, ids in
             model.removeUnavailable(ids)
             if case let .editor(item?, _) = panel, item.kind == .draft, ids.contains(item.record.id) {

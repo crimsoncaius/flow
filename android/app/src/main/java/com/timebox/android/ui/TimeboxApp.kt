@@ -456,14 +456,16 @@ fun TimeboxApp(
     LaunchedEffect(dayState.message) {
         dayState.message?.let { snackbarHostState.showSnackbar(it); dayViewModel.consumeMessage() }
     }
-    LaunchedEffect(route, routeDate, routeBlockId, dayState.day) {
-        if (
-            route == AppRoutes.DayPattern &&
-            routeBlockId != null &&
-            dayState.day?.date == routeDate &&
-            dayState.selected?.id != routeBlockId
+    LaunchedEffect(backStackEntry?.id, routeDate, routeBlockId, dayState.day) {
+        val entry = backStackEntry ?: return@LaunchedEffect
+        if (route == AppRoutes.DayPattern && routeBlockId != null && dayState.day?.date == routeDate &&
+            dayState.day?.blocks?.any { it.id == routeBlockId } == true &&
+            entry.savedStateHandle.get<Boolean>("dayBlockOpened") != true
         ) {
-            dayViewModel.selectBlock(com.timebox.android.ui.day.BlockRef(dayState.date, routeBlockId))
+            entry.savedStateHandle["dayBlockOpened"] = true
+            if (dayState.selected?.id != routeBlockId) {
+                dayViewModel.selectBlock(com.timebox.android.ui.day.BlockRef(dayState.date, routeBlockId))
+            }
         }
     }
     LaunchedEffect(typesState.message) {

@@ -51,6 +51,16 @@ final class DayModel {
         cached(key(date)) != nil || previews[key(date)] != nil
     }
 
+    // A missing page says nothing about a block on that date. Only a loaded
+    // source page can invalidate the editor, including for overnight plans.
+    func planRemoved(_ item: DayItem?) -> Bool {
+        guard let item, item.kind == .plan,
+              let day = cached(item.sourceDate) ?? previews[item.sourceDate],
+              case let .array(rows) = day["time_blocks"] else { return false }
+        let id = planner.resolved(item.record.id)
+        return !rows.contains { $0["lane"] == "planned" && $0.id == id }
+    }
+
     func online(_ item: DayItem) -> Bool {
         item.imported || planner.onlineBlocks.contains(item.record.id) || cached(item.sourceDate) == nil
     }
