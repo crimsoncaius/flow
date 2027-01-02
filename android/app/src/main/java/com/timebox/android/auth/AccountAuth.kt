@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
@@ -35,6 +36,7 @@ internal sealed interface AccountAuthState {
         val retryAfter: Long? = null,
         val verification: AccountVerification? = null,
         val waitingForUnlock: Boolean = false,
+        val temporary: Boolean = false,
     ) : AccountAuthState
     data object EraseFailed : AccountAuthState
     data class Active(override val lease: AccountLease) : AccountAuthState
@@ -76,6 +78,7 @@ internal class AccountAuth(
         var attempt: StoredAccountAuth.BrowserAttempt? = null
         var credential: StoredAccountAuth.Credential? = null
         var grant: AccountGrant? = null
+        var admissionPending = false
         var lease: AccountLease? = null
         var openingPlanner = false
         var previewReading = false
@@ -121,22 +124,29 @@ internal class AccountAuth(
             }
             if (!found) return@launch
             refreshSavedDay()
-            perform(run) {
-                try {
-                    verify(run, reuseGrant = false)
-                } catch (failure: TemporaryAuthFailure) {
-                    if ((failure.retryAfterMillis ?: 0L) > 500L) throw failure
-                    delay(500L)
-                    // Admission may have failed after the refresh token rotated.
-                    verify(run, reuseGrant = true)
-                }
-            }
+            perform(run) { verifyWithRetry(run) }
         }
     }
 
-    fun retry() {
+    private suspend fun verifyWithRetry(run: Run) {
+        try {
+            verify(run)
+        } catch (failure: TemporaryAuthFailure) {
+            if ((failure.retryAfterMillis ?: 0L) > 500L) throw failure
+            delay(500L)
+            // verify rechecks ownership and reuses a grant still awaiting admission.
+            verify(run)
+        }
+    }
+
+    fun retry() = retry(null)
+
+    fun retryWhenAvailable(expected: AccountAuthState.Retry) = retry(expected)
+
+    private fun retry(expected: AccountAuthState.Retry?) {
         val run = synchronized(lock) {
             val retry = state.value as? AccountAuthState.Retry ?: return
+            if (expected != null && (expected !== retry || !retry.temporary || !unlocked())) return
             if (retry.retryAfter?.let { clock().elapsed < it } == true) return
             mutableState.value = AccountAuthState.Checking(current.lease, retry.verification)
             current
@@ -146,7 +156,7 @@ internal class AccountAuth(
                 val available = synchronized(lock) { run.credential != null || load(run) }
                 if (available) {
                     refreshSavedDay()
-                    verify(run, reuseGrant = true)
+                    verify(run)
                 }
             }
         }
@@ -330,11 +340,13 @@ internal class AccountAuth(
         return false
     }
 
-    private fun verify(run: Run, reuseGrant: Boolean) {
+    private fun verify(run: Run, recheckAccess: Boolean = false) {
         val (remembered, reusable) = synchronized(lock) {
             ensureCurrent(run)
             val credential = checkNotNull(run.credential)
-            credential to run.grant?.takeIf { reuseGrant && now() < it.bearer.expiresAt }
+            // Only a pending admission or an explicit access check can reuse a grant.
+            // A failed rotation must never put the previously rejected bearer back on the wire.
+            credential to run.grant?.takeIf { (run.admissionPending || recheckAccess) && now() < it.bearer.expiresAt }
         }
         val grant = reusable ?: http.refresh(run.calls, remembered.refreshToken, now)
         admit(run, grant)
@@ -346,6 +358,7 @@ internal class AccountAuth(
             val previous = run.credential
             val credential = StoredAccountAuth.Credential(grant.refreshToken, previous?.accountId?.toString(), previous?.verification)
             run.grant = grant
+            run.admissionPending = true
             run.credential = credential
             store.write(credential)
         }
@@ -365,6 +378,7 @@ internal class AccountAuth(
         awaitSavedDayReader()
         synchronized(lock) {
             ensureCurrent(run)
+            run.admissionPending = false
             val lease = run.lease
             if (lease != null) {
                 lease.analytics = analytics
@@ -399,7 +413,7 @@ internal class AccountAuth(
             }
             current
         }
-        if (verifyDenial) scope.launch(io) { perform(run) { verify(run, reuseGrant = true) } }
+        if (verifyDenial) scope.launch(io) { perform(run) { verify(run, recheckAccess = true) } }
     }
 
     private fun refreshLease(lease: AccountLease) {
@@ -407,7 +421,9 @@ internal class AccountAuth(
             if (current.lease !== lease || !lease.active) throw closedAccountLease()
             current
         }
-        val failure = perform(run) { verify(run, reuseGrant = false) }
+        // The synchronous OkHttp interceptor holds the renewal lock across both
+        // attempts so concurrent requests never rotate the same token twice.
+        val failure = perform(run) { runBlocking { verifyWithRetry(run) } }
         if (failure != null) throw AccountAuthException(failure)
     }
 
@@ -439,7 +455,8 @@ internal class AccountAuth(
                     }
                     val retry = (error as? TemporaryAuthFailure)?.retryAfterMillis?.let { clock().elapsed + it }
                     mutableState.value = AccountAuthState.Retry(failure.text, run.lease, retry,
-                        run.credential?.verification?.takeIf { readSavedDay != null })
+                        run.credential?.verification?.takeIf { readSavedDay != null },
+                        temporary = error is TemporaryAuthFailure)
                 }
             }
         }

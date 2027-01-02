@@ -176,16 +176,24 @@ final class TrackingStore {
         worker = Task { [weak self] in
             guard let self else { return }
             defer { worker = nil }
-            do {
-                while syncAgain, !closed {
-                    syncAgain = false
+            while syncAgain, !closed {
+                syncAgain = false
+                let revision = account.accessRevision
+                do {
                     try await drain()
                     try accept(await call(TimeboxRequest(.get, "activity")))
                     issue = nil
+                } catch is CancellationError {
+                    return
+                } catch {
+                    // Verification owns interrupted requests. A refresh queued by Retry
+                    // still needs to run if the old response arrived after readmission.
+                    if error is URLError || error is HTTPFailure || error is AccountError {
+                        if !account.canCapture || revision != account.accessRevision { continue }
+                    }
+                    if !closed { issue = Self.message(error) }
+                    return
                 }
-            } catch is CancellationError {
-            } catch {
-                if !closed { issue = Self.message(error) }
             }
         }
     }

@@ -102,8 +102,65 @@ private final class RejectedCorrectionFixture: AuthenticatedAccountFixture, @unc
     }
 }
 
+private final class InterruptedTrackingFixture: AuthenticatedAccountFixture, @unchecked Sendable {
+    static let owner = UUID()
+    static let commands = Mutex<[JSON]>([])
+    static let admissionFailures = Mutex(0)
+
+    override func respondToAdmission() {
+        if Self.admissionFailures.withLock({ remaining in
+            guard remaining > 0 else { return false }
+            remaining -= 1
+            return true
+        }) {
+            // Rotation succeeded, but admission is temporarily unavailable.
+            return respond([:], 503)
+        }
+        respond(["account_id": .string(Self.owner.uuidString), "timezone": "UTC"])
+    }
+
+    override func receive(_ url: URL, body: JSON) {
+        var snapshot: JSON = ["protocol": "activity-online-v1", "cursor": 1, "server_at": TrackingTime.stamp(.now),
+                              "full_snapshot": true, "offline_ready": true, "reporting_timezone": "UTC", "records": []]
+        if url.path == "/activity/commands" {
+            let first = Self.commands.withLock { $0.append(body); return $0.count == 1 }
+            if first {
+                Self.admissionFailures.withLock { $0 = 2 }
+                return respond([:], 401)
+            }
+            snapshot["acknowledgement"] = ["operation_id": body["operation_id"], "outcome": "applied"]
+        }
+        respond(snapshot)
+    }
+}
+
 @MainActor
 struct TrackingStoreTests {
+    @Test func interruptedVerificationKeepsPendingActivityWithoutASecondWarning() async throws {
+        InterruptedTrackingFixture.commands.withLock { $0 = [] }
+        let session = await syntheticAccountSession(protocolClass: InterruptedTrackingFixture.self)
+        let account = try #require(session.active)
+        let storage = try AccountStorage(origin: account.origin, id: account.id)
+        let store = TrackingStore(account: account, storage: storage)
+        defer {
+            store.close()
+            storage.close()
+            try? AccountStorage.erase(origin: account.origin, id: account.id)
+        }
+        await store.refresh()
+        let id = try store.submit(.start, fields: ["name": "Reading"])
+        await store.refresh()
+        try #require(session.phase == .retry && session.active === account)
+        #expect(store.hasPendingChanges && store.hasOperation(id) && store.issue == nil)
+        await session.retry()
+        try #require(session.phase == .active && session.active === account)
+        #expect(store.issue == nil)
+        await store.refresh()
+        let commands = InterruptedTrackingFixture.commands.withLock { $0 }
+        #expect(commands.count == 2 && commands.first == commands.last)
+        #expect(!store.hasPendingChanges && store.issue == nil)
+    }
+
     @Test func adjustmentSendsFrozenPreviewAndBothEdgesAndReturnsStaleReview() async throws {
         let session = await syntheticAccountSession(protocolClass: TrackingLinkFixture.self)
         let account = try #require(session.active)

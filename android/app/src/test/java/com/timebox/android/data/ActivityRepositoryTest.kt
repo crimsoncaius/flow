@@ -1,5 +1,6 @@
 package com.timebox.android.data
 
+import com.timebox.android.auth.AccountRequestInterrupted
 import com.timebox.android.data.remote.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
@@ -414,6 +415,37 @@ class ActivityRepositoryTest {
         clock += 3_600_000
         assertNull(restored.currentPlan())
         assertEquals(4, restored.state.value.snapshot?.current?.plannedBlockId)
+    }
+
+    @Test fun interruptedSyncKeepsTheSamePendingRecordingUntilAcknowledged() = runTest {
+        val snapshot = ActivitySnapshotDto(offlineReady = true, cursor = 0, serverAt = "2027-01-02T10:00:00Z",
+            reportingTimezone = "UTC", current = null, records = emptyList())
+        val attempts = mutableListOf<ActivityCommandDto>()
+        val transport = object : ActivityTransport {
+            override suspend fun read() = snapshot
+            override suspend fun execute(command: ActivityCommandDto): ActivitySnapshotDto {
+                attempts += command
+                if (attempts.size == 1) throw AccountRequestInterrupted()
+                return snapshot.copy(acknowledgement = ActivityAcknowledgementDto(command.operationId, ActivityOutcome.Applied))
+            }
+        }
+        var saved: String? = null
+        val storage = object : ActivityStorage {
+            override fun load() = saved
+            override fun save(value: String) { saved = value }
+        }
+        val repository = ActivityRepository(transport, storage, retainSnapshot = false)
+        repository.refresh()
+        assertTrue(repository.command(ActivityKind.Start, name = "Reading"))
+        val interrupted = repository.state.value
+        assertTrue(interrupted.pending)
+        assertEquals("Reading", interrupted.snapshot?.current?.name)
+        assertFalse(interrupted.offline || interrupted.refreshing)
+        assertNull(interrupted.error)
+        val reopened = ActivityRepository(transport, storage, retainSnapshot = false)
+        reopened.retry()
+        assertEquals(listOf(attempts.first(), attempts.first()), attempts)
+        assertFalse(reopened.state.value.pending)
     }
 
     @Test fun lostAcknowledgementSurvivesRestartAndOldReadCannotStopRecording() = runTest {

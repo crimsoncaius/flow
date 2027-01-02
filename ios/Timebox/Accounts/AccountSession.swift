@@ -7,6 +7,7 @@ import TimeboxCore
 @MainActor
 final class ActiveAccount {
     fileprivate(set) var analytics = false
+    fileprivate(set) var accessRevision = 0
     let id: UUID
     let api: TimeboxAPI
     let origin: URL
@@ -488,30 +489,33 @@ final class AccountSession {
     }
 
     private func verify(grant: String = "refresh_token", fields: [String: String]? = nil, retryOnLaunch: Bool = false) async {
-        guard let provider else { return }
         phase = .checking
         message = nil
         let run = generation
         do {
+            try await requestAdmission(run: run, grant: grant, fields: fields, retryOnce: retryOnLaunch)
+        } catch {
+            if generation == run { failed(error) }
+        }
+    }
+
+    private func requestAdmission(run: UUID, grant: String = "refresh_token",
+                                  fields: [String: String]? = nil, retryOnce: Bool) async throws {
+        guard generation == run, let provider else { throw CancellationError() }
+        do {
             let value = try await provider.token(grant, fields ?? ["refresh_token": refresh ?? ""])
             try await admit(value, run: run)
         } catch {
-            guard generation == run else { return }
-            guard retryOnLaunch, Self.temporary(error), (Self.retryDelay(error) ?? 0) <= 0.5 else {
-                failed(error)
-                return
-            }
-            do {
-                try await Task.sleep(for: .milliseconds(500))
-                guard generation == run else { return }
-                // Admission can fail after the provider already rotated the credential.
-                if admissionPending, let token, token.expiry > .now {
-                    try await admit(token, run: run)
-                } else {
-                    await verify()
-                }
-            } catch {
-                if generation == run { failed(error) }
+            guard generation == run, retryOnce, Self.temporary(error),
+                  (Self.retryDelay(error) ?? 0) <= 0.5 else { throw error }
+            try await Task.sleep(for: .milliseconds(500))
+            guard generation == run else { throw CancellationError() }
+            // A successful rotation may already have replaced the refresh token.
+            if admissionPending, let token, token.expiry > .now {
+                try await admit(token, run: run)
+            } else {
+                let value = try await provider.token("refresh_token", ["refresh_token": refresh ?? ""])
+                try await admit(value, run: run)
             }
         }
     }
@@ -520,7 +524,7 @@ final class AccountSession {
     /// can use its replacement until the planner confirms the expected owner.
     fileprivate func bearer(for account: ActiveAccount, rejected: String? = nil) async throws -> String {
         try Task.checkCancellation()
-        guard active === account, let token, let provider else { throw CancellationError() }
+        guard active === account, let token else { throw CancellationError() }
         if let renewing {
             try await renewing.value
         } else if token.expiry <= .now || token.bearer == rejected {
@@ -528,8 +532,7 @@ final class AccountSession {
             let operation = Task {
                 defer { if generation == run { renewing = nil } }
                 do {
-                    let value = try await provider.token("refresh_token", ["refresh_token": token.refresh])
-                    try await admit(value, run: run)
+                    try await requestAdmission(run: run, retryOnce: true)
                 } catch {
                     if generation == run { failed(error) }
                     throw error
@@ -598,6 +601,7 @@ final class AccountSession {
             active = ActiveAccount(id: result.account_id, api: api, origin: provider.deployment.origin,
                                    timeZone: zone, session: self)
         } else {
+            if phase != .active { active?.accessRevision += 1 }
             active?.updateTimeZone(zone)
         }
         active?.analytics = result.analytics == true

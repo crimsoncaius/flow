@@ -15,8 +15,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import java.io.IOException
 import java.util.UUID
 import java.time.ZoneId
@@ -219,7 +221,25 @@ internal class AccountAuthCalls {
     }
 }
 
-internal fun accountAuthClient(): Call.Factory = accountHttpClient().callTimeout(20, TimeUnit.SECONDS).build()
+internal fun accountAuthClient(): OkHttpClient =
+    accountHttpClient().withAddressFallback().callTimeout(20, TimeUnit.SECONDS).build()
+
+// Let OkHttp try the next address if connecting fails. Once a write has
+// started, only the account or operation owner may decide to send it again.
+internal fun OkHttpClient.Builder.withAddressFallback() = retryOnConnectionFailure(true)
+    .addInterceptor { chain ->
+        val request = chain.request()
+        val body = request.body ?: if (request.method == "DELETE") "".toRequestBody() else null
+        if (body == null || body.isOneShot()) return@addInterceptor chain.proceed(request)
+        val singleUse = object : RequestBody() {
+            override fun contentType() = body.contentType()
+            override fun contentLength() = body.contentLength()
+            override fun isDuplex() = body.isDuplex()
+            override fun isOneShot() = true
+            override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+        }
+        chain.proceed(request.newBuilder().method(request.method, singleUse).build())
+    }
 
 internal fun accountHttpClient(): OkHttpClient.Builder = OkHttpClient.Builder()
     .connectionPool(ConnectionPool(5, 3, TimeUnit.SECONDS))

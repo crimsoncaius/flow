@@ -2,6 +2,8 @@ package com.timebox.android.data
 
 import android.content.Context
 import android.os.SystemClock
+import com.timebox.android.auth.AccountLease
+import com.timebox.android.auth.AccountRequestInterrupted
 import com.timebox.android.data.remote.*
 import java.time.Instant
 import java.util.UUID
@@ -38,11 +40,26 @@ interface ActivityTransport {
     suspend fun execute(command: ActivityCommandDto): ActivitySnapshotDto
     suspend fun endpoint(): String = "test"
 }
-class RepositoryActivityTransport(private val repository: TimeboxRepository) : ActivityTransport {
-    override suspend fun planNow(body: PlanNowRequestDto) = repository.planNow(body)
-    override suspend fun undoPlanNow(id: String) = repository.undoPlanNow(id)
-    override suspend fun read() = repository.getActivity()
-    override suspend fun execute(command: ActivityCommandDto) = repository.activityCommand(command)
+internal class RepositoryActivityTransport(
+    private val repository: TimeboxRepository,
+    private val lease: AccountLease? = null,
+) : ActivityTransport {
+    // An interrupted call can fail in the dispatcher or while reading the response body,
+    // outside the authentication interceptor and even after the same account resumes.
+    private suspend inline fun request(send: () -> ActivitySnapshotDto): ActivitySnapshotDto {
+        val revision = lease?.accessRevision
+        try {
+            return send()
+        } catch (error: java.io.IOException) {
+            if (lease != null && (!lease.active || lease.accessRevision != revision)) throw AccountRequestInterrupted()
+            throw error
+        }
+    }
+
+    override suspend fun planNow(body: PlanNowRequestDto) = request { repository.planNow(body) }
+    override suspend fun undoPlanNow(id: String) = request { repository.undoPlanNow(id) }
+    override suspend fun read() = request { repository.getActivity() }
+    override suspend fun execute(command: ActivityCommandDto) = request { repository.activityCommand(command) }
     override suspend fun endpoint() = repository.activityEndpoint()
 }
 interface ActivityStorage { fun load(): String?; fun save(value: String) }
@@ -212,8 +229,12 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
     private var monotonicAnchor = 0L
     private var storageError: String? = null
     private var offline = false
-    private fun errorDetail(error: Exception): String? {
-        if (error !is retrofit2.HttpException) return error.message
+    private fun Exception.isOfflineFailure() = this is java.io.IOException && this !is AccountRequestInterrupted
+
+    private fun errorDetail(error: Exception, fallback: String? = null): String? {
+        // Sign-in owns recovery. The journal still shows any unacknowledged commands.
+        if (error is AccountRequestInterrupted) return null
+        if (error !is retrofit2.HttpException) return error.message ?: fallback
         return runCatching {
             error.response()?.errorBody()?.string()?.let {
                 ApiFactory.json.parseToJsonElement(it).jsonObject["detail"]?.jsonPrimitive?.contentOrNull
@@ -412,7 +433,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
                     offline = false
                     if (rejectPending() || command.stopIfUnchanged) continue
                 }
-                offline = error is java.io.IOException
+                offline = error.isOfflineFailure()
                 throw error
             }
             val ack = checkNotNull(response.acknowledgement) { "Activity acknowledgement missing" }
@@ -439,7 +460,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
                 save(journal.copy(planNow = null, planUndoPending = null))
                 runCatching { transport.read() }.getOrNull()?.let { if (newer(it)) save(journal.copy(snapshot = it)) }
             }
-            offline = error is java.io.IOException
+            offline = error.isOfflineFailure()
             throw error
         }
         save(journal.copy(planNow = null, planUndoPending = null, snapshot = if (newer(response)) response else journal.snapshot))
@@ -462,7 +483,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
             true
         } catch (cancelled: CancellationException) { publish(); throw cancelled }
         catch (error: Exception) {
-            publish(errorDetail(error) ?: "Could not confirm the plan. Retry to check whether it saved.")
+            publish(errorDetail(error, "Could not confirm the plan. Retry to check whether it saved."))
             // An unknown result is durable and reconciles using this same Save ID.
             journal.planNow?.operationId == body.operationId
         }
@@ -518,7 +539,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
             drain()
             val snapshot = try { transport.read() }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { offline = error is java.io.IOException; throw error }
+            catch (error: Exception) { offline = error.isOfflineFailure(); throw error }
             offline = false
             if (newer(snapshot)) {
                 val server = parseActivityInstant(snapshot.serverAt).toEpochMilli()
@@ -529,7 +550,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
             bootstrappedThisRun = true
             publish()
         } catch (cancelled: CancellationException) { publish(); throw cancelled }
-        catch (error: Exception) { publish(errorDetail(error) ?: "Could not refresh activity") }
+        catch (error: Exception) { publish(errorDetail(error, "Could not refresh activity")) }
     }
     fun now(): Instant = serverAnchor?.let { Instant.ofEpochMilli(it + (monotonicTime() - monotonicAnchor) / 1_000_000) }
         ?: Instant.ofEpochMilli(wallTime() + (journal.calibration?.offsetMs ?: 0))
@@ -802,7 +823,7 @@ class ActivityRepository(private val transport: ActivityTransport, private val s
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                offline = error is java.io.IOException
+                offline = error.isOfflineFailure()
                 throw error
             }
             val acknowledgement = checkNotNull(response.acknowledgement) { "Activity acknowledgement missing" }
