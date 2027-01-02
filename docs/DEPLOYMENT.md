@@ -9,7 +9,7 @@ Flowbox deploys directly from [GitHub](https://github.com/crimsoncaius/flowbox) 
 The production branch is `master`.
 
 1. A push or merge to `master` triggers the Vercel frontend deployment and the Railway API deployment independently.
-2. Vercel builds the `frontend/` Vite application and publishes the production site at [flow-dayplanner.vercel.app](https://flow-dayplanner.vercel.app). The [original address](https://timebox-umber.vercel.app) stays active for existing sessions and native callbacks.
+2. Vercel builds the `frontend/` Vite application. Automatic custom domain assignment is disabled. Verify the production build’s Git SHA and promote it to [flowbox.life](https://flowbox.life). Keep [Flow](https://flow-dayplanner.vercel.app) and [Timebox](https://timebox-umber.vercel.app) active for existing sessions and native callbacks.
 3. Railway builds the `backend/` FastAPI service and publishes the API at [api-production-db7f.up.railway.app](https://api-production-db7f.up.railway.app).
 4. A separate private Railway job applies Alembic changes. The API waits for its expected revision, then checks account isolation before accepting traffic.
 
@@ -19,11 +19,11 @@ Other branches and pull requests receive Vercel preview deployments. Railway pro
 
 We registered `flowbox.life` and `flowbox.day` through Porkbun on 1 January 2027. The primary site is `https://flowbox.life`. Vercel redirects `flowbox.day` to it with HTTP 308. Both domains belong to the existing `timebox` Vercel project.
 
-For the cutover, point both apex records at Vercel using the current project domain settings. Verify HTTPS, the redirect with a path and query string, and the sign-in page before changing the default URLs. Keep the previous default `https://flow-dayplanner.vercel.app/` available for rollback.
+Both Porkbun apex ALIAS records point to the CNAME target recommended by Vercel. After DNS changes, verify HTTPS, the redirect with a path and query string, and the sign-in page. Keep the previous default `https://flow-dayplanner.vercel.app/` available for rollback.
 
 ## Flowbox compatibility
 
-Keep all three serving origins in Railway’s `CORS_ORIGINS`. After HTTPS verification, allow the new root in Supabase and set the Supabase site URL and Railway’s `TIMEBOX_MCP_CONSENT_URL` to `https://flowbox.life/`. Keep both Vercel roots and the original `https://timebox-umber.vercel.app/callback/*` in the Supabase redirect allowlist for installed clients. Keep the existing mobile callback host, API origin, OAuth issuer and scopes.
+Keep all three serving origins in Railway’s `CORS_ORIGINS`. The Supabase redirect allowlist, Supabase site URL and Railway’s `TIMEBOX_MCP_CONSENT_URL` all include `https://flowbox.life/`. Keep both Vercel roots and the original `https://timebox-umber.vercel.app/callback/*` in the Supabase redirect allowlist for installed clients. Keep the existing mobile callback host, API origin, OAuth issuer and scopes.
 
 Browser storage is specific to each origin. Finish pending edits on the original site before switching. Sign in again on the new site using the same account. Verify the same planner opens on all three addresses and that existing app links still return to the installed app.
 

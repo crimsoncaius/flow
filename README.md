@@ -1,6 +1,6 @@
 # Flowbox
 
-Flow is now [Flowbox](https://flow-dayplanner.vercel.app). Your existing account and planner still work. See [switching web addresses](docs/DEPLOYMENT.md#flowbox-compatibility) for sign-in and pending edits.
+Flow is now [Flowbox](https://flowbox.life). Your existing account and planner still work. See [switching web addresses](docs/DEPLOYMENT.md#flowbox-compatibility) for sign-in and pending edits.
 
 Flowbox combines a dual-lane daily planner with a task and project backlog. The **React + Tailwind** web app, native **Kotlin + Compose** Android app and [SwiftUI iPhone client](ios/README.md) share a **FastAPI + Postgres** backend. The iPhone client supports synthetic Dev accounts and requires separate configuration for signed testing.
 
