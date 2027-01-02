@@ -9,8 +9,21 @@ import org.junit.Test
 
 class AmbientVoiceCommandTest {
     private val sent = mutableListOf<String>()
-    private val command = AmbientVoiceCommand { sent += it }
+    private val command = AmbientVoiceCommand { text, _ -> sent += text }
     private val result = VoiceResult("Open Habits")
+
+    @Test fun homeWhileFinishingKeepsOriginalConfirmationUntilOneFinalResult() {
+        val go = VoiceSubmission()
+        command.confirm(go)
+        command.confirm()
+        assertTrue(command.continuesInBackground)
+        assertEquals(go, command.submission)
+        command.complete(result)
+        command.complete(result)
+        assertEquals(listOf(result.text), sent)
+        assertFalse(command.continuesInBackground)
+        assertFalse(AmbientVoiceCommand { _, _ -> }.continuesInBackground)
+    }
 
     @Test fun repeatedSilencePreservesFinalWordsAndReplacesInterimWords() {
         val parts = AmbientSegments()
@@ -47,7 +60,7 @@ class AmbientVoiceCommandTest {
         command.cancel()
         command.confirm()
         assertNull(command.transcript)
-        val finishing = AmbientVoiceCommand { sent += it }
+        val finishing = AmbientVoiceCommand { text, _ -> sent += text }
         finishing.confirm()
         finishing.cancel()
         finishing.complete(result)
@@ -57,7 +70,7 @@ class AmbientVoiceCommandTest {
     @Test fun confirmationCannotOverrideRecognitionErrorsOrConflicts() {
         for (invalid in listOf(transcriptionFailed, settingsChanged, VoiceResult(" "),
             VoiceResult("Stop tracking", conflict = "Did you mean start or stop?"))) {
-            val capture = AmbientVoiceCommand { sent += it }
+            val capture = AmbientVoiceCommand { text, _ -> sent += text }
             capture.confirm()
             assertNotNull(capture.complete(invalid))
             capture.complete(result)

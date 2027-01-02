@@ -275,6 +275,53 @@ struct VoiceSessionTests {
         }
     }
 
+    #if targetEnvironment(simulator)
+    @Test func homeDuringFinalTranscriptionSendsOnlyTheConfirmedRecordingOnce() async throws {
+        try await withSession { voice in
+            var phase = ScenePhase.active
+            let recorder = SpeechRecorder(permissions: .init(ambientFixture: true, phase: { phase }))
+            var sent = [String]()
+            var confirmations = 0
+            var cleanups = 0
+            @MainActor func start() {
+                recorder.start(account: voice.planner.account, cloud: false, hints: [], checkCommand: true,
+                               ambient: true, onConfirm: {
+                    confirmations += 1
+                    return { cleanups += 1 }
+                }) { result in
+                    if case .success(let text) = result { sent.append(text) }
+                }
+            }
+            start()
+            try await waitForPermissionStep { recorder.state == .listening }
+            recorder.sceneChanged(.inactive)
+            #expect(!recorder.active && sent.isEmpty && confirmations == 0)
+            start()
+            try await waitForPermissionStep { recorder.state == .listening }
+            let expected = recorder.transcript
+            recorder.finish()
+            recorder.finish()
+            phase = .background
+            recorder.sceneChanged(.inactive)
+            recorder.sceneChanged(.background)
+            #expect(recorder.confirmed && !expected.isEmpty)
+            try await waitForPermissionStep { !recorder.active }
+            phase = .active
+            recorder.sceneChanged(.active)
+            #expect(sent == [expected])
+            #expect(confirmations == 1 && cleanups == 1)
+        }
+    }
+    #endif
+
+    @Test func homeAfterGoAllowsOnlyConfirmedTranscriptionToFinish() {
+        for phase in [ScenePhase.inactive, .background] {
+            #expect(!SpeechRecorder.State.finishing.interrupted(by: phase, confirmed: true))
+            #expect(SpeechRecorder.State.listening.interrupted(by: phase, confirmed: true))
+            #expect(SpeechRecorder.State.finishing.interrupted(by: phase))
+        }
+    }
+
     @Test func overlaysInterruptListeningAndTranscriptionButAllowPermissionAlerts() {
         for state in [SpeechRecorder.State.listening, .finishing] {
             #expect(state.interrupted(by: .inactive))

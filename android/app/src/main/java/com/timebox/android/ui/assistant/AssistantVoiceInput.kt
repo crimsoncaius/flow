@@ -49,16 +49,23 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.timebox.android.ui.theme.TimeboxTheme
 
-internal class AmbientVoiceCommand(onSend: (String) -> Unit) {
-    private var send: ((String) -> Unit)? = onSend
-    var confirmed by mutableStateOf(false)
+data class VoiceSubmission(
+    val runId: String = java.util.UUID.randomUUID().toString(),
+    val confirmedAt: String = java.time.Instant.now().toString(),
+)
+
+internal class AmbientVoiceCommand(onSend: (String, VoiceSubmission) -> Unit) {
+    private var send: ((String, VoiceSubmission) -> Unit)? = onSend
+    var submission by mutableStateOf<VoiceSubmission?>(null)
         private set
+    val confirmed get() = submission != null
+    val continuesInBackground get() = confirmed && send != null
     var transcript by mutableStateOf<String?>(null)
         private set
 
-    fun confirm() {
-        if (send == null) return
-        confirmed = true
+    fun confirm(go: VoiceSubmission = VoiceSubmission()) {
+        if (send == null || confirmed) return
+        submission = go
         sendIfReady()
     }
 
@@ -77,9 +84,9 @@ internal class AmbientVoiceCommand(onSend: (String) -> Unit) {
     private fun sendIfReady() {
         val text = transcript ?: return
         val submit = send ?: return
-        if (!confirmed) return
+        val go = submission ?: return
         cancel()
-        submit(text)
+        submit(text, go)
     }
 
     fun cancel() {
@@ -125,14 +132,22 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = Runnable { fail("Voice input did not finish. Try again.") }
 
-    fun listen(screen: AssistantScreenContext?, onText: (String) -> Unit) {
-        if (listening || finishing || command != null) return
+    private var beginSubmission: ((VoiceSubmission) -> Unit)? = null
+    private var outbox: LocalCommands? = null
+
+    internal fun prepare(screen: AssistantScreenContext?, local: LocalCommands?,
+                         onText: (String, VoiceSubmission?) -> Unit): ((VoiceResult) -> Unit)? {
+        if (listening || finishing || command != null) return null
         notice = null
-        val pending = if (screen == null) null else AmbientVoiceCommand { text ->
+        outbox = local
+        beginSubmission = { go -> if (screen != null) local?.beginVoice(go, screen) }
+        val pending = if (screen == null) null else AmbientVoiceCommand { text, go ->
             val feedback = notice
-            cancel()
+            releaseInput()
             notice = feedback
-            onText(text)
+            command = null
+            beginSubmission = null
+            try { onText(text, go) } finally { local?.endVoice(go.runId) }
         }
         command = pending
         fun complete(result: VoiceResult) {
@@ -140,7 +155,7 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
                 cancel()
                 notice = result.notice
                 val message = result.prompt(command = false)
-                if (message != null) status = message else onText(result.text)
+                if (message != null) status = message else onText(result.text, null)
             } else if (command === pending) {
                 releaseInput()
                 status = "Ready to send"
@@ -151,11 +166,18 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
                 }
             }
         }
+        startedAt = android.os.SystemClock.elapsedRealtime()
+        listening = true
+        status = "Listening…"
+        return ::complete
+    }
+
+    fun listen(screen: AssistantScreenContext?, local: LocalCommands? = null, onText: (String, VoiceSubmission?) -> Unit) {
+        val complete = prepare(screen, local, onText) ?: return
+        val pending = command
         try {
-            startedAt = android.os.SystemClock.elapsedRealtime()
-            listening = true
-            status = "Listening…"
-            if (input.startCloud(screen, ::awaitResult, { if (pending != null) partialTranscript = it }, ::complete,
+            if (input.startCloud(screen, ::awaitResult, { if (pending != null) partialTranscript = it }, complete,
+                    submission = { pending?.submission },
                     submitted = if (pending == null) null else { { pending.confirmed && command === pending } },
                     onLevel = if (pending == null) null else { value -> if (listening && command === pending) level = value })) return
             val active = input.nativeRecognizer() ?: return fail("Voice input is unavailable.")
@@ -214,8 +236,12 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
 
     fun confirm() {
         val pending = command ?: return
-        pending.confirm()
+        if (pending.confirmed) return
+        val go = VoiceSubmission()
         if (listening) stop()
+        if (command !== pending) return
+        beginSubmission?.invoke(go)
+        pending.confirm(go)
     }
 
     fun stop() {
@@ -251,7 +277,20 @@ internal class AssistantSpeech(context: Context, planner: AccountPlanner?) {
         partialTranscript = ""
     }
 
+    fun background() {
+        if (command?.continuesInBackground != true && (command != null || listening || finishing)) cancel()
+    }
+
+    fun detach() {
+        // A destroyed owner cannot receive a final callback. Leave the unsent marker visible.
+        command?.submission?.let { outbox?.wait(it.runId) }
+        outbox = null
+        cancel()
+    }
+
     fun cancel() {
+        command?.submission?.let { outbox?.endVoice(it.runId) }
+        beginSubmission = null
         notice = null
         command?.cancel()
         command = null
@@ -271,11 +310,11 @@ internal fun rememberAssistantSpeech(busy: Boolean): AssistantSpeech {
     val planner = LocalAccountPlanner.current
     val speech = remember(context, planner) { AssistantSpeech(context, planner) }
     DisposableEffect(speech, owner) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) speech.cancel() }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) speech.background() }
         owner.lifecycle.addObserver(observer)
         onDispose {
             owner.lifecycle.removeObserver(observer)
-            speech.cancel()
+            speech.detach()
         }
     }
     LaunchedEffect(busy) { if (busy) speech.cancel() }
@@ -309,7 +348,7 @@ internal val LocalDictationDock = compositionLocalOf<MutableState<DictationActio
 internal fun AssistantMic(speech: AssistantSpeech, enabled: Boolean, onDictation: (String) -> Unit) {
     val currentOnDictation by rememberUpdatedState(onDictation)
     val start = rememberVoiceStart(speech, enabled) {
-        speech.listen(null) { currentOnDictation(it) }
+        speech.listen(null) { text, _ -> currentOnDictation(text) }
     }
     val dock = LocalDictationDock.current
     val toggle by rememberUpdatedState(if (speech.listening) speech::stop else start)

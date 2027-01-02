@@ -1,4 +1,5 @@
 import json
+import time
 from uuid import uuid4
 
 import pytest
@@ -10,6 +11,7 @@ from app.ai import decisions
 from app.ai.device import device
 from app.api.routes import assistant, device_inference
 from app.core.config import get_settings
+from app.core.time import utc_now
 
 
 @pytest.fixture
@@ -102,3 +104,26 @@ def test_phone_plan_keeps_subq_routing_and_uses_phone_for_chat(phone, monkeypatc
             assert ws.receive_json()["data"]["text"] == "Summary"
         assert ws.receive_json()["kind"] == "completed"
         assert ws.receive_json()["kind"] == "end"
+
+
+def test_phone_disconnect_during_inference_does_not_confirm_a_save(phone):
+    caps = ["ambient_v1", "tracking_proposal_v2"]
+    conversation = phone.post("/assistant/conversations", json={
+        "surface": "ambient", "capabilities": caps,
+    }).json()["conversation_id"]
+    run = str(uuid4())
+    with phone.websocket_connect("/assistant/device-turn") as ws:
+        ws.send_json(dict(model="phone-model", conversation=conversation,
+                          body=dict(message="Switch to Reading", run_id=run, capabilities=caps,
+                                    tracking_mode="review_later", screen={"page": "day"},
+                                    input_mode="voice", voice_confirmed_at=utc_now().isoformat())))
+        assert ws.receive_json()["kind"] == "started"
+        assert ws.receive_json()["kind"] == "infer"
+        path = f"/assistant/tracking-results/{run}"
+        assert phone.get(path).json()["status"] == "pending"
+        ws.close()
+        # Keep the ASGI context alive while the interrupted producer commits.
+        deadline = time.monotonic() + 3
+        while phone.get(path).json()["status"] == "pending" and time.monotonic() < deadline:
+            time.sleep(0.01)
+    assert phone.get(path).json()["status"] == "not_recorded"

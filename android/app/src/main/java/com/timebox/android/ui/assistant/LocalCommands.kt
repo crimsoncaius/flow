@@ -67,10 +67,28 @@ internal class LocalCommands(private val file: DraftStorage, private val serverS
             put("capture", JsonObject(capture() + mapOf("quick" to JsonPrimitive(true), "captured_at" to JsonPrimitive(at))))
         })
     }
-    fun stage(body: JsonObject) {
+    // Only a non-sendable marker survives process death before the final transcript.
+    fun beginVoice(go: VoiceSubmission, screen: AssistantScreenContext) {
+        if (write(go.runId, buildJsonObject {
+            put("body", queuedBody(null, go.runId, "", screen, true, true))
+            put("capture", captureAt(go))
+            put("finishing", true)
+            put("reason", "Transcription interrupted. Nothing was sent. Type the request or cancel.")
+        })) busy[go.runId] = true
+    }
+
+    fun endVoice(id: String) {
+        if (data[id]?.jsonObject?.containsKey("finishing") == true) remove(id)
+    }
+
+    private fun captureAt(go: VoiceSubmission?) = if (go == null) capture()
+        else JsonObject(capture() + ("captured_at" to JsonPrimitive(go.confirmedAt)))
+
+    fun stage(body: JsonObject, go: VoiceSubmission? = null) {
         if (!serverSelected()) return
         val id = body.field("run_id") ?: return
-        if (write(id, buildJsonObject { put("body", body); put("capture", capture()) })) busy[id] = true
+        val captured = data[id]?.jsonObject?.get("capture") ?: captureAt(go)
+        if (write(id, buildJsonObject { put("body", body); put("capture", captured) })) busy[id] = true
     }
     fun thread(id: String, conversation: String) {
         val row = data[id]?.jsonObject ?: return
@@ -83,11 +101,12 @@ internal class LocalCommands(private val file: DraftStorage, private val serverS
         busy.remove(id)
     }
 
-    fun audio(pcm: ByteArray, screen: AssistantScreenContext?): Boolean {
-        val id = UUID.randomUUID().toString()
+    fun audio(pcm: ByteArray, screen: AssistantScreenContext?, go: VoiceSubmission? = null): Boolean {
+        val id = go?.runId ?: UUID.randomUUID().toString()
+        busy.remove(id)
         return write(id, buildJsonObject {
             put("body", queuedBody(null, id, "", screen, true, screen != null))
-            put("capture", capture())
+            put("capture", data[id]?.jsonObject?.get("capture") ?: captureAt(go))
             put("audio", Base64.getEncoder().encodeToString(pcm))
         })
     }

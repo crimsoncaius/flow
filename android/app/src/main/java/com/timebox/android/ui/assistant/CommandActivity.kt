@@ -151,6 +151,14 @@ internal fun CommandActivity(
                 }
             }
         }
+        if (active.isEmpty() && (dock.busy || ambientQueued > 0) && results.isEmpty()) {
+            Surface(shape = RoundedCornerShape(28.dp), color = colors.card, border = BorderStroke(1.dp, colors.hairline)) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("Assistant is working…", Modifier.padding(start = 8.dp), color = colors.on, style = TimeboxTheme.type.bodySmall)
+                }
+            }
+        }
         if (active.isNotEmpty()) Surface(onClick = { expanded = true }, shape = RoundedCornerShape(28.dp), color = colors.card,
             border = BorderStroke(1.dp, colors.hairline), modifier = Modifier.semantics {
                 contentDescription = "Assistant progress, ${active.size} active"

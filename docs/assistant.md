@@ -370,7 +370,14 @@ latest words when available. **Full message** lets you scroll through the
 transcript while you speak. **Collapse** returns to the latest words.
 Pauses and the end of a transcription segment leave the microphone active.
 Tap **Go** to finish and send the combined command once, or **×** to discard
-it. Android **Back** also discards it. Leaving the app interrupts recording.
+it. Android **Back** also discards it. Leaving before **Go** cancels recording.
+**Go** stops the microphone and assigns an ID and time to the request.
+You can leave while transcription finishes. Relative times such as
+“45 minutes ago” refer to when you tapped **Go**. If the app closes before
+it has the final words, check **Notifications → Saved on this device**.
+Flowbox never submits partial captions. A phone model still needs a live
+connection. If the response is interrupted, use **Check result** before
+asking for the same change again.
 When cloud transcription is enabled, Flowbox can process audio in segments
 before you tap **Go**. Cancelling prevents command submission but cannot
 recall audio already processed. Voice messages include `input_mode=voice` and `screen` with the page,

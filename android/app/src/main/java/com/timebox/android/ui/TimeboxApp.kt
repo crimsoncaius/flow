@@ -88,6 +88,7 @@ import com.timebox.android.ui.assistant.AssistantExchange
 import com.timebox.android.ui.assistant.AssistantNavigation
 import com.timebox.android.ui.assistant.AssistantPage
 import com.timebox.android.ui.assistant.AssistantQuickHandoff
+import com.timebox.android.ui.assistant.VoiceSubmission
 import com.timebox.android.ui.assistant.AssistantScreenContext
 import com.timebox.android.ui.assistant.AssistantState
 import com.timebox.android.ui.assistant.AssistantDockCaptions
@@ -176,7 +177,9 @@ import kotlinx.serialization.json.jsonPrimitive
 
 private const val AmbientBackDate = "ambientBackDate"
 private const val AmbientTrends = "ambientTrends"
-private data class AmbientOrigin(val navigationVersion: Int, val date: String?, val server: String)
+private data class AmbientOrigin(val navigationVersion: Int, val date: String?, val server: String, val foreground: Any) {
+    fun samePage(other: AmbientOrigin) = copy(foreground = other.foreground) == other
+}
 internal val LocalDayPlanningAssistant = compositionLocalOf<(@Composable () -> Unit)?> { null }
 internal val LocalAccountVerified = compositionLocalOf { true }
 
@@ -606,6 +609,13 @@ fun TimeboxApp(
         accountPlanner?.let { com.timebox.android.ui.assistant.AssistantDelivery(context.applicationContext, it.lease, assistant, commandServer) }
     }
     val unlocked = appResumed && !context.getSystemService(KeyguardManager::class.java).isDeviceLocked
+    LaunchedEffect(unlocked, ambientState.historyError) {
+        val message = ambientState.historyError ?: return@LaunchedEffect
+        if (unlocked) {
+            snackbarHostState.showSnackbar(message)
+            ambient.consumeHistoryError(message)
+        }
+    }
     LaunchedEffect(permissions, unlocked) {
         if (unlocked) {
             val old = accountPlanner?.voiceSettings ?: application.voiceSettings
@@ -835,17 +845,19 @@ fun TimeboxApp(
         }.value
         else -> null
     }
-    LaunchedEffect(ambientDate, selection, appResumed) { navigationVersion++ }
+    LaunchedEffect(ambientDate, selection) { navigationVersion++ }
+    // Leaving the app invalidates automatic navigation, not the result on this page.
+    val foreground = remember(appResumed) { Any() }
     fun origin(date: String? = ambientDate, server: String = (accountPlanner?.voiceSettings ?: application.voiceSettings).assistantIdentity()) =
-        AmbientOrigin(navigationVersion, date, server)
+        AmbientOrigin(navigationVersion, date, server, foreground)
     fun sendAmbient(text: String, screen: AssistantScreenContext, voice: Boolean, origin: AmbientOrigin,
-                    quick: AssistantQuickHandoff? = null, selectedRange: AssistantRange? = null, retry: Boolean = false): String? {
+                    quick: AssistantQuickHandoff? = null, selectedRange: AssistantRange? = null, retry: Boolean = false, go: VoiceSubmission? = null): String? {
         val settings = (accountPlanner?.voiceSettings ?: application.voiceSettings)
         if (quick == null && selectedRange == null && !retry && (ambientState.busy || ambientState.historyRunning || ambient.queueSize.value > 0)) {
-            return ambient.submit(text.take(4000), settings.allowAmbientTracking, origin.server, screen, voice)
+            return ambient.submit(text.take(4000), settings.allowAmbientTracking, origin.server, screen, voice, go)
         }
         val run = ambient.send(text.take(4000), reviewLater = !retry && settings.allowAmbientTracking,
-            expectedServer = origin.server, screen = screen, voice = voice, quick = quick, selectedRange = selectedRange) ?: return null
+            expectedServer = origin.server, screen = screen, voice = voice, quick = quick, selectedRange = selectedRange, go = go) ?: return null
         ambientOrigin = origin
         ambientVoiceNotice = if (voice && quick == null) speech.notice else null
         ambientOriginRun = run
@@ -1012,7 +1024,10 @@ fun TimeboxApp(
                                 dismissedVoiceRun = latestAmbient?.runId
                                 val screen = captureScreen(page)
                                 val capturedOrigin = origin(screen.date)
-                                speech.listen(screen) { sendAmbient(it, screen, true, capturedOrigin) }
+                                speech.listen(screen, ambient.local) { text, go ->
+                                    if (sendAmbient(text, screen, true, capturedOrigin, go = go) == null)
+                                        speech.fail("Couldn’t send. Review the request and try again.")
+                                }
                             },
                             onOpen = {
                                 if (ambientState.canCompose) {
@@ -1036,13 +1051,13 @@ fun TimeboxApp(
         val dockAvailable = showNavigation
         val showDock = dockAvailable && !menuVisible
         val canCapture = (dockAvailable && !menuOpen || showPlanningAssistant) && assistantAction != null && !shortcutEditorOpen
-        LaunchedEffect(canCapture) { if (!canCapture) speech.cancel() }
+        LaunchedEffect(canCapture) { if (!canCapture) speech.background() }
         val capture = speech.status?.takeIf { canCapture }?.let { status ->
             val active = speech.command != null
             DockCaption(speech.transcript, status, capturing = active, error = !active, startedAt = speech.startedAt)
         }
         val exchange = latestAmbient?.takeIf {
-            !showingNotifications && !ambientState.busy && ambientOrigin == origin() && it.runId == ambientOriginRun && (canLeavePage || showPlanningAssistant) && !menuOpen && !shortcutEditorOpen &&
+            !showingNotifications && !ambientState.busy && ambientOrigin?.samePage(origin()) == true && it.runId == ambientOriginRun && (canLeavePage || showPlanningAssistant) && !menuOpen && !shortcutEditorOpen &&
                 speech.status == null && it.runId != dismissedVoiceRun &&
                 !(it.runId == appliedAmbientNavigation && it.answer.isBlank() && !it.hasProposal &&
                     it.cards.isEmpty() && it.taskCards.isEmpty() && it.trackingResult == null &&
@@ -1245,8 +1260,9 @@ fun TimeboxApp(
                     key(exchange.runId, caption.streaming, resolved) {
                         if ((caption.steps.isNotEmpty() || caption.error) && !resolved && exchange.selectedRange == null) {
                             val screen = exchange.screen
-                            LaunchedEffect(exchange.runId, caption.error) {
-                                if (caption.error && exchange.reviewLater && exchange.trackingResult == null)
+                            LaunchedEffect(exchange.runId, caption.error, unlocked) {
+                                if (unlocked && caption.error && exchange.reviewLater &&
+                                    (exchange.trackingResult == null || exchange.trackingResult["status"]?.jsonPrimitive?.content == "pending"))
                                     ambient.checkTracking(exchange.runId)
                             }
                             AssistantDockCaptions(caption.copy(action = if (exchange.hasProposal) "Review" else "Details"),
@@ -1337,7 +1353,7 @@ fun TimeboxApp(
             CommandActivity(assistant, ambient, commandServer, assistantState, ambientState,
                 visible = !showingNotifications && !focused && !menuOpen && !shortcutEditorOpen && !composing && !isImeVisible &&
                     !editing && speech.status == null && !dayState.sheetOpen && !dayState.isPlanningMode,
-                inlineRun = assistantNotice?.assistantRunId ?: exchange?.runId,
+                inlineRun = assistantNotice?.assistantRunId ?: exchange?.takeIf { it.status == "Complete" }?.runId,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 16.dp).padding(bottom = feedbackBottom),
                 onRefresh = { dayViewModel.refreshAfterTaskCompletion(); battlePlanViewModel.refreshAfterTaskCompletion() },
                 onView = { item ->

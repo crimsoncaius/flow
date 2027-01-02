@@ -53,8 +53,28 @@ final class LocalCommands {
          "reviewed": .bool(reviewed)]
     }
 
-    func stage(_ id: String, _ body: JSON) {
-        if write(id, ["body": body, "capture": capture()]) { busy.insert(id) }
+    private func voiceBody(_ go: VoiceSubmission) -> JSON {
+        ["run_id": .string(go.id), "message": "", "input_mode": "voice", "screen": go.screen,
+         "tracking_mode": "confirm",
+         "capabilities": .array(AssistantSession.baseCapabilities + [go.screen["page"] == "assistant" ? "internal_v1" : "ambient_v1"])]
+    }
+
+    func beginVoice(_ go: VoiceSubmission) {
+        if write(go.id, ["body": voiceBody(go), "capture": capture().merging(["captured_at": go.confirmedAt]),
+                         "finishing": true,
+                         "reason": "Transcription interrupted. Nothing was sent. Type the request or cancel."]) {
+            busy.insert(go.id)
+        }
+    }
+
+    func endVoice(_ id: String) {
+        if data[id]?["finishing"] == true { remove(id) }
+    }
+
+    func stage(_ id: String, _ body: JSON, go: VoiceSubmission? = nil) {
+        var original = data[id]?["capture"] ?? capture()
+        if let go { original["captured_at"] = go.confirmedAt }
+        if write(id, ["body": body, "capture": original]) { busy.insert(id) }
     }
     func thread(_ id: String, _ conversation: String) {
         guard var row = data[id] else { return }
@@ -75,7 +95,13 @@ final class LocalCommands {
         return write(id, ["body": body, "capture": capture().merging(["quick": true, "captured_at": at])])
     }
 
-    func audio(_ pcm: Data) -> Bool {
+    func audio(_ pcm: Data, go: VoiceSubmission? = nil) -> Bool {
+        if let go {
+            busy.remove(go.id)
+            return write(go.id, ["body": voiceBody(go),
+                                 "capture": data[go.id]?["capture"] ?? capture().merging(["captured_at": go.confirmedAt]),
+                                 "audio": .string(pcm.base64EncodedString())])
+        }
         let id = UUID().uuidString.lowercased()
         let body: JSON = ["run_id": .string(id), "message": "", "input_mode": "voice",
                           "screen": ["page": "assistant"], "tracking_mode": "confirm",
@@ -113,6 +139,7 @@ final class LocalCommands {
         if ["cursor", "provider", "owner", "timezone"].contains(where: { old[$0] != anchor[$0] }) {
             write("anchor", anchor)
         }
+        guard !rows.isEmpty else { return }
         guard session.planner.account.phonePlan.selected == nil else {
             if pending { issue = "Reconnect to the original AI provider before sending saved commands." }
             return

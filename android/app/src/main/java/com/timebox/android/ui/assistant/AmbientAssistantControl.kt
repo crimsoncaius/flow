@@ -50,7 +50,7 @@ internal fun AmbientAssistantControl(
     val start = rememberVoiceStart(speech, canRecord && !textMode, onRecord)
     val command = speech.command
     BackHandler(enabled = command != null, onBack = speech::cancel)
-    DisposableEffect(speech) { onDispose { speech.cancel() } }
+    DisposableEffect(speech) { onDispose { speech.background() } }
     Box(Modifier.padding(start = if (inHeader) 6.dp else 0.dp)
         .then(when {
             !inHeader && command != null -> Modifier.dockSurface()

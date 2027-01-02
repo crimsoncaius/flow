@@ -87,7 +87,8 @@ internal class VoiceInput(context: Context, private val planner: AccountPlanner?
         private set
 
     fun startCloud(screen: AssistantScreenContext?, onFinishing: () -> Unit, onPartial: (String) -> Unit,
-                   onResult: (VoiceResult) -> Unit, onLevel: ((Float) -> Unit)? = null, submitted: (() -> Boolean)? = null): Boolean {
+                   onResult: (VoiceResult) -> Unit, onLevel: ((Float) -> Unit)? = null, submitted: (() -> Boolean)? = null,
+                   submission: () -> com.timebox.android.ui.assistant.VoiceSubmission? = { null }): Boolean {
         val settings = if (BuildConfig.MULTI_USER) {
             check(planner != null && planner === app.accountPlanner.value && planner.lease.active)
             planner.voiceSettings
@@ -99,7 +100,7 @@ internal class VoiceInput(context: Context, private val planner: AccountPlanner?
         cloud = capture
         capture.start(screen != null, onFinishing, onPartial, onLevel, onFallback, onResult) { pcm ->
             if (submitted?.invoke() != true) false
-            else (planner?.localCommands ?: app.assistant.local)?.audio(pcm, screen) == true
+            else (planner?.localCommands ?: app.assistant.local)?.audio(pcm, screen, submission()) == true
         }
         return true
     }

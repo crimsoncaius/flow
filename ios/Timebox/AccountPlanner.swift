@@ -141,7 +141,7 @@ struct AccountPlanner: View {
 
     private var assistantButton: AssistantDockButton {
         AssistantDockButton(mode: assistantMode,
-            sending: assistant.sending && !assistant.commands.contains(where: \.pending),
+            sending: assistant.awaitingResponse && !assistant.commands.contains(where: \.pending),
             open: { openAssistant(assistantMode) },
             switchMode: {
                 let next = assistantMode.other

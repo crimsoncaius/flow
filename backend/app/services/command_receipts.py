@@ -113,6 +113,13 @@ def accept(key, conversation_id, payload, protocol, *, retry_revision=None, inst
         return row
 
 
+def voice_reference(confirmed: dt.datetime, accepted: dt.datetime) -> dt.datetime:
+    """Bound live transcription latency. Older captures require offline review."""
+    if not -dt.timedelta(seconds=5) <= accepted - confirmed <= dt.timedelta(minutes=2):
+        raise HTTPException(422, "Check your device clock and review this request before sending again.")
+    return min(confirmed, accepted)
+
+
 def insert(db, key, conversation_id, payload, protocol, *, expected=None, installation=None, capture=None):
     from app.services import assistant_notifications
 
@@ -157,10 +164,13 @@ def insert(db, key, conversation_id, payload, protocol, *, expected=None, instal
         allowed.clear()
     if installation:
         context["installation"] = str(installation)
+    accepted_at = utc_now()
+    if payload.get("voice_confirmed_at"):
+        voice_reference(dt.datetime.fromisoformat(payload["voice_confirmed_at"]), accepted_at)
     row = AssistantCommand(
         run_id=key,
         conversation_id=conversation_id,
-        accepted_at=utc_now(),
+        accepted_at=accepted_at,
         timezone=reporting_settings(db, get_settings()).app_timezone,
         cursor=state.cursor if state else 0,
         request={

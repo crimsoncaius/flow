@@ -13,7 +13,7 @@ struct ConversationMic: View {
     var onDictated: () -> Void = {}
 
     var body: some View {
-        VoiceButton(voice: voice, screen: session.context, draftOnly: true) { text in
+        VoiceButton(voice: voice, screen: session.context, draftOnly: true) { text, _ in
             session.appendDictation(text)
             onDictated()
         }
@@ -271,9 +271,9 @@ private struct AssistantComposer: View {
                     }
                     if showMic {
                         VoiceButton(voice: voice, screen: session.context, draftOnly: conversation,
-                                    dockSession: conversation ? nil : session) { text in
+                                    dockSession: conversation ? nil : session) { text, submission in
                             if conversation { session.appendDictation(text) }
-                            else { session.send(text, voice: true) }
+                            else { session.send(text, voice: true, go: submission) }
                         }.tint(Color.muted).frame(minHeight: conversation ? 48 : 44)
                     }
                     if conversation || !voice.recorder.ambient {

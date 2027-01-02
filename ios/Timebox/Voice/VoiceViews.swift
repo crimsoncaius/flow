@@ -67,7 +67,7 @@ struct VoiceButton: View {
     var draftOnly = false
     var dockSession: AssistantSession?
     @State private var fromDock = false
-    let onText: (String) -> Void
+    let onText: (String, VoiceSubmission?) -> Void
     @State private var recording = false
     @State private var failure: String?
 
@@ -116,7 +116,7 @@ struct VoiceButton: View {
             }
         }
         .modifier(VoiceLifecycle(recorder: voice.recorder))
-        .onDisappear { cancel() }
+        .onDisappear { if !voice.recorder.confirmed { cancel() } }
         .alert("Couldn’t transcribe", isPresented: Binding(
             get: { failure != nil }, set: { if !$0 { failure = nil } }
         )) {
@@ -127,9 +127,9 @@ struct VoiceButton: View {
 
     private func start() {
         recording = true
-        voice.record(automatic: false, ambient: !draftOnly, screen: screen) { value in
+        voice.record(automatic: false, ambient: !draftOnly, screen: screen) { value, submission in
             recording = false
-            onText(value)
+            onText(value, submission)
         }
     }
 
@@ -407,7 +407,7 @@ struct QuickTrackingView: View {
         if let failure = voice.currentFailure, voice.canReplace(failure) {
             guard voice.speakAgain(failure) else { return }
         }
-        voice.record(automatic: true) { text in voice.submit(text, spoken: true) }
+        voice.record(automatic: true) { text, _ in voice.submit(text, spoken: true) }
     }
 }
 

@@ -1,6 +1,9 @@
 package com.timebox.android.data
 
 import androidx.lifecycle.SavedStateHandle
+import com.timebox.android.ui.assistant.AssistantPage
+import com.timebox.android.ui.assistant.AssistantScreenContext
+import com.timebox.android.ui.assistant.VoiceSubmission
 import com.timebox.android.ui.assistant.LocalCommands
 import com.timebox.android.ui.assistant.queuedBody
 import kotlinx.serialization.json.jsonObject
@@ -84,6 +87,24 @@ class AccountStorageTest {
             assertEquals("pending workout", it.workouts.load())
         }
         assertNull(storage(other).composerDraft.load())
+    }
+
+    @Test fun voiceMarkerSurvivesRestartWithoutSendingPartialText() {
+        fun queue() = LocalCommands(storage().localCommands) { "Transcribed" }
+        val local = queue()
+        val go = VoiceSubmission()
+        val screen = AssistantScreenContext(AssistantPage.day, "2026-12-12")
+        local.beginVoice(go, screen)
+        assertTrue(local.rows.isEmpty())
+        val interrupted = queue().rows.getValue(go.runId)
+        assertTrue(interrupted.containsKey("reason"))
+        assertFalse(interrupted.containsKey("audio"))
+        local.stage(queuedBody(null, go.runId, "Final", screen, true, true), go)
+        local.endVoice(go.runId)
+        assertTrue(local.wait(go.runId))
+        val final = queue().rows.getValue(go.runId)
+        assertEquals(interrupted["capture"], final["capture"])
+        assertFalse(final.containsKey("reason"))
     }
 
     @Test fun localCommandsRetainIdentityAndRemoveAudio() = runTest {
