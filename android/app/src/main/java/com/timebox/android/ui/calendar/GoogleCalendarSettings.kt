@@ -58,6 +58,7 @@ internal fun GoogleCalendarSettings(
     onForget: () -> Unit,
     onDismissError: () -> Unit,
     checking: Boolean = false,
+    onMeet: (Boolean) -> Unit = {},
 ) {
     val colors = TimeboxTheme.colors
     val connected = state?.b("connected") == true
@@ -148,6 +149,11 @@ internal fun GoogleCalendarSettings(
             }
         }
         if (connected && configured) {
+            val meet = state?.b("meet_enabled") == true
+            CalendarHelp("Review your connection times after a meeting on your primary calendar. Nothing is recorded until you confirm.")
+            TextButton(onClick = { onMeet(!meet) }, enabled = enabled && loadError == null && !awaitingGoogle) {
+                Text(if (meet) "Disable Meet times" else "Enable Meet times")
+            }
             if (state?.b("moves_enabled") == true) {
                 CalendarHelp("Google event moves enabled")
             } else {

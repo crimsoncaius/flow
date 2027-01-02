@@ -9,6 +9,7 @@ import { calendarIsoDateInTimeZone, formatMinuteLabel24, minuteInTimeZone, zoned
 import { TaskTypePathCombobox } from './TaskTypePathCombobox'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '../lib/errors'
+import { MeetTimes } from '../features/calendar/MeetTimes'
 import { GoogleEventMove } from '../features/calendar/GoogleEventMove'
 
 export type TimeBlockInspectorVariant = 'rail' | 'sheet'
@@ -417,6 +418,8 @@ function PlannedBlockInspector({
       {block?.google_calendar && <p className="text-xs text-on-surface-variant dark:text-dark-on-surface-variant">
         Google Calendar {block.google_calendar.url && <a className="underline" href={block.google_calendar.url} target="_blank" rel="noreferrer">Open source event</a>}
       </p>}
+      {block?.google_calendar && onCalendarChanged && block.end_at && Date.parse(block.end_at) <= clock &&
+        <MeetTimes key={block.id} blockId={block.id} onChanged={onCalendarChanged} />}
       {block?.google_calendar && onCalendarChanged && <GoogleEventMove block={block} zone={day.meta.timezone} onChanged={onCalendarChanged} />}
 
       {(onStartTracking || tracking) && block && <button type="button" disabled={saving || timesDirty || !!saveError || tracking || !onStartTracking}

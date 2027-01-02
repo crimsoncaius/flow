@@ -51,18 +51,22 @@ class GoogleCalendarSettingsTest {
         val snapshot = Json.parseToJsonElement("""{"configured":true,"connected":true,"account":"alex@example.com","selected":["work"],"calendars":[{"id":"work","name":"Work"},{"id":"home","name":"Home"}],"timezone":"UTC","last_success":null}""").jsonObject
         var offline by mutableStateOf(false)
         var reviews = 0
+        var meetRequested: Boolean? = null
         compose.setContent {
             var selection by remember { mutableStateOf<List<String>?>(null) }
             TimeboxTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     GoogleCalendarSettings(snapshot, null, if (offline) "Cannot reach Flowbox." else null, null, false,
                         selection, { selection = it }, onConnect = {}, onRefresh = {}, onRetry = { offline = false },
-                        onReview = { reviews++ }, onDisconnect = {}, onForget = {}, onDismissError = {})
+                        onMeet = { meetRequested = it }, onReview = { reviews++ }, onDisconnect = {}, onForget = {}, onDismissError = {})
                 }
             }
         }
         compose.onNodeWithText("Disconnect").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Manage calendars").performClick()
+        compose.runOnIdle { assertEquals(null, meetRequested) }
+        compose.onNodeWithText("Enable Meet times").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(true, meetRequested) }
+        compose.onNodeWithContentDescription("Manage calendars").performScrollTo().performClick()
         compose.onNodeWithText("Home").performScrollTo().performClick()
         compose.onNodeWithText("Home").assertIsOn()
         compose.onNodeWithText("Hold and drag", substring = true).assertDoesNotExist()

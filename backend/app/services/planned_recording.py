@@ -76,7 +76,7 @@ def apply(db, state, working, operations, ranges, now, extra):
     return operation
 
 
-def record(db, planned_id, settings, now, body):
+def record(db, planned_id, settings, now, body, *, uncovered=None):
     state = lock(db)
     if settings.activity_tracking_dev and not state.enabled:
         from app.services import activity_service
@@ -86,8 +86,15 @@ def record(db, planned_id, settings, now, body):
     end = min(planned_end, rec.instant(body.until) if body.until else now)
     if end > now or end <= start:
         raise ValueError("Recording is available after the Planned Block starts and cannot include future time")
+    if uncovered is not None:
+        # A Meet review can include an overrun. It can never authorize replacement.
+        start, end = uncovered
+        if not start < end <= now:
+            raise ValueError("Invalid Meet interval")
     actuals.validate_item(db, plan.task_type_id, plan.task_id, retrospective_end=end)
     conflicts = rows(db, start, end)
+    if uncovered is not None and conflicts:
+        raise ValueError("This time has already been recorded. Review Meet times again.")
     copied = {key: getattr(plan, key) for key in ("task_type_id", "task_id", "name", "note")}
     fingerprint = digest([plan.id, plan.day.date.isoformat(), plan.start_minute, plan.end_minute,
                           copied, rec.stamp(start), rec.stamp(end), [facts(r) for r in conflicts]])

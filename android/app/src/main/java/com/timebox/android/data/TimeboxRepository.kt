@@ -206,7 +206,8 @@ class TimeboxRepository private constructor(
         action: String,
         body: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
         moves: Boolean? = null,
-    ) = confirmedChange { api().googleCalendarAction(action, body, moves) }
+        meet: Boolean? = null,
+    ) = confirmedChange { api().googleCalendarAction(action, body, moves, meet) }
 
     suspend fun getDayPreview(date: LocalDate): Result<Day> =
         call { cachedDay(date) ?: api().getDayPreview(date.toString()).toModel(dayElapsedRealtime) }

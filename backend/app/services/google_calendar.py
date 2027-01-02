@@ -307,6 +307,7 @@ def snapshot(db, now, date=None):
                            calendar_id=data.get("calendar_id"), task_type_id=row.task_type_id, task_id=row.task_id,
                            note=row.note, overlaps=overlaps, competing_ids=peers, updates=data.get("updates", [])))
     return dict(connected=bool(conn.credentials), account=conn.data.get("account"),
+                meet_enabled=bool(conn.credentials and conn.data.get("meet_enabled")),
                 moves_enabled=bool(conn.credentials and conn.data.get("moves_enabled")),
                 calendars=conn.data.get("calendars", []), selected=conn.data.get("selected", []),
                 last_success=conn.data.get("last_success"), error=conn.data.get("error"),
@@ -332,7 +333,7 @@ def apply_command(db, command, now):
         conn.data = {**conn.data, "selected": ids}
     elif kind in {"disconnect", "forget"}:
         conn.credentials = None
-        conn.data = {**conn.data, "selected": [], "oauth": None, "moves_enabled": False}
+        conn.data = {**conn.data, "selected": [], "oauth": None, "moves_enabled": False, "meet_enabled": False}
         reconcile(db, now)
         if kind == "forget":
             for row in occurrences(db):

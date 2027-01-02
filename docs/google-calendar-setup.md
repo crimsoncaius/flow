@@ -40,6 +40,38 @@ Cloud OAuth consent configuration. The move uses the same encrypted backend
 connection. Declining the extra permission keeps import working with the
 existing grant.
 
+## Optional Meet times
+
+Enable the Google Meet REST API and People API in the Calendar OAuth project.
+Add `https://www.googleapis.com/auth/meetings.space.readonly` and
+`https://www.googleapis.com/auth/userinfo.profile` to the consent configuration.
+The existing web client and backend environment variables suffice. Check sensitive
+scope verification requirements and organization restrictions before rollout.
+
+In Flowbox on web, Android or iOS, connect Calendar, select the primary calendar
+and choose **Enable Meet times** in Google Calendar settings. Use the same
+Google account. Declining the additional permissions preserves the current
+connection. **Disable Meet times** reconnects without requesting Meet access.
+To revoke the app's grant entirely, remove it in Google Account settings.
+
+Open an ended Google-linked Planned Block in Day and choose **Review Meet times**.
+Flowbox checks the primary event, overlapping occurrences, Meet conference records
+and the signed-in account's own sessions on demand. It uses profile access to
+match the connected identity. It does not save a participant list. Google
+deletes conference records 30 days after the call ends.
+
+Only confirm intervals you attended. Each confirmation saves one linked
+Actual Block, preserving disconnections, existing recordings, a running
+activity and Task status. Review again to record another interval. Adjust
+recorded times through the existing Actual Block editor. Reviews expire
+after five minutes and must be refreshed after a timeline change.
+
+If a call starts early, an event changes, a match is ambiguous, or the session
+times extend beyond the conference, use Day's manual recording controls.
+The ordinary **Record Actual as planned** action uses scheduled times and
+can offer replacement of existing time. Meet suggestions never replace time.
+The Assistant and MCP connector do not fetch Meet evidence.
+
 ## Operation
 
 The backend checks selected calendars every five minutes while running. Refresh

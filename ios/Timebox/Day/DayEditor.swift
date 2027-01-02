@@ -571,7 +571,12 @@ struct DayEditor: View {
                     }
                     if let item, !draft || model.drafts.contains(where: { $0.id == item.id }) {
                         if imported {
-                            GooglePlanMoveButton(planner: model.planner, block: googleBlock(item))
+                            if item.interval.end <= axis.clock.now {
+                                MeetTimesReview(planner: model.planner, tracking: model.tracking, blockID: item.record.id)
+                                    .disabled(edited)
+                            } else {
+                                GooglePlanMoveButton(planner: model.planner, block: googleBlock(item))
+                            }
                         }
                         if draft {
                             Button("Return Task to list") { model.remove(item); dismiss() }

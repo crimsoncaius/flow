@@ -34,6 +34,10 @@ internal fun GoogleEventMove(
     onOpenSettings: () -> Unit,
     onChanged: (String?) -> Unit,
 ) {
+    if (block.planEndAt?.isAfter(java.time.Instant.now()) == false) {
+        MeetTimes(block.id, enabled, onChanged)
+        return
+    }
     if (block.googleCalendar?.move == "needs_consent") {
         TextButton(onClick = onOpenSettings, enabled = enabled) { Text("Enable Google event moves in Settings") }
         return
@@ -117,4 +121,65 @@ internal fun GoogleEventMove(
             }
         }
     }
+}
+
+@Composable
+private fun MeetTimes(blockId: Int, enabled: Boolean, onChanged: (String?) -> Unit) {
+    val app = LocalContext.current.applicationContext as? TimeboxApplication ?: return
+    val account = com.timebox.android.ui.LocalAccountPlanner.current
+    val repository = account?.repository ?: app.repository
+    val activity = account?.activityRepository ?: app.activityRepository
+    val scope = rememberCoroutineScope()
+    var preview by remember(blockId) { mutableStateOf<JsonObject?>(null) }
+    var busy by remember(blockId) { mutableStateOf(false) }
+    var problem by remember(blockId) { mutableStateOf<String?>(null) }
+
+    fun send(token: String? = null) {
+        if (busy) return
+        busy = true
+        problem = null
+        scope.launch {
+            try {
+                if (activity.state.value.pending || activity.state.value.busy) {
+                    problem = "Wait for Activity Tracking to sync."
+                    return@launch
+                }
+                val result = repository.googleCalendarAction("meet", meetRequest(blockId, token))
+                if (token == null) preview = result else {
+                    preview = null
+                    activity.refresh()
+                    onChanged(result.s("message"))
+                }
+            } catch (cause: CancellationException) {
+                throw cause
+            } catch (cause: Exception) {
+                preview = null
+                problem = if (cause is HttpException) cause.toApiErrorException().apiError.message else cause.apiError.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+    if (preview == null) {
+        TextButton(onClick = { send() }, enabled = enabled && !busy) {
+            Text(if (busy) "Checking Meet…" else "Review Meet times")
+        }
+    }
+    preview?.let { review ->
+        Text(review.s("message").orEmpty(), style = TimeboxTheme.type.bodySmall)
+        review.objects("choices").forEach { choice ->
+            choice.s("preview")?.let { token ->
+                Button(onClick = { send(token) }, enabled = enabled && !busy) {
+                    Text("Record " + choice.s("label").orEmpty())
+                }
+            }
+        }
+        TextButton(onClick = { preview = null }, enabled = !busy) { Text("Cancel") }
+    }
+    problem?.let { Text(it, color = TimeboxTheme.colors.error, style = TimeboxTheme.type.bodySmall) }
+}
+
+internal fun meetRequest(blockId: Int, token: String?): JsonObject = buildJsonObject {
+    put("block_id", blockId)
+    if (token != null) put("preview", token)
 }

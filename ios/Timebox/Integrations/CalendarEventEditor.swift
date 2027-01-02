@@ -338,3 +338,58 @@ struct GooglePlanMoveButton: View {
         }
     }
 }
+
+struct MeetTimesReview: View {
+    let planner: PlannerStore
+    let tracking: TrackingStore
+    let blockID: Int
+    @State private var review: JSON?
+    @State private var busy = false
+    @State private var message: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let message { Text(message).font(.footnote) }
+            if let review {
+                Text(review["message"].string ?? "").font(.footnote)
+                let choices = review["choices"].array
+                ForEach(choices.indices, id: \.self) { index in
+                    let choice = choices[index]
+                    if let token = choice["preview"].string, let label = choice["label"].string {
+                        Button("Record " + label) { send(token) }.buttonStyle(.bordered)
+                    }
+                }
+                Button("Cancel") { self.review = nil }.buttonStyle(.borderless)
+            } else {
+                Button(busy ? "Checking Meet…" : "Review Meet times") { send() }
+                    .buttonStyle(.borderless)
+            }
+        }.disabled(busy)
+    }
+
+    private func send(_ token: String? = nil) {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        Task {
+            defer { busy = false }
+            do {
+                try await tracking.flush()
+                var body: JSON = ["block_id": .int(blockID)]
+                if let token { body["preview"] = .string(token) }
+                let result = try await planner.request(.post, "google-calendar/meet", body: body)
+                if token == nil {
+                    review = result
+                } else {
+                    review = nil
+                    message = result["message"].string
+                    await tracking.refresh()
+                    await planner.refresh()
+                }
+            } catch {
+                review = nil
+                message = (error as? HTTPFailure)?.detail ?? "Check your connection and refresh before trying again."
+            }
+        }
+    }
+}

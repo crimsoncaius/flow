@@ -150,12 +150,12 @@ fun GoogleCalendarPanel(date: String? = null, dayLoading: Boolean = false, onCha
             } finally { operation = null }
         }
     }
-    fun connect(enableMoves: Boolean = false) {
+    fun connect(enableMoves: Boolean = false, meet: Boolean? = null) {
         if (operation != null) return
         scope.launch {
             operation = "Opening Google…"; error = null
             try {
-                val result = repository.googleCalendarAction("connect", moves = true.takeIf { enableMoves })
+                val result = repository.googleCalendarAction("connect", moves = true.takeIf { enableMoves }, meet = meet)
                 val consent = Uri.parse(checkNotNull(result.s("url")))
                 require(consent.scheme == "https" && consent.authority == "accounts.google.com")
                 if (context.openWebLink(consent.toString())) awaitingGoogle = true
@@ -188,7 +188,7 @@ fun GoogleCalendarPanel(date: String? = null, dayLoading: Boolean = false, onCha
                 state = current, busy = operation, loadError = loadError, actionError = error,
                 checking = checking && (current == null || loadError != null || current.s("error") != null),
                 awaitingGoogle = awaitingGoogle, selected = selected, onSelect = { selected = it },
-                onConnect = { connect() }, onEnableMoves = { connect(true) }, onRefresh = { retry(true) }, onRetry = { retry() },
+                onConnect = { connect() }, onEnableMoves = { connect(true) }, onMeet = { connect(meet = it) }, onRefresh = { retry(true) }, onRetry = { retry() },
                 onReview = { action(command("select") { put("selected", JsonArray((selected ?: current?.strings("selected").orEmpty()).map(::JsonPrimitive))) }) },
                 onDisconnect = { action(command("disconnect")) }, onForget = { action(command("forget")) },
                 onDismissError = { error = null },

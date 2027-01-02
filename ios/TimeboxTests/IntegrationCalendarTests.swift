@@ -83,6 +83,10 @@ struct IntegrationCalendarTests {
             "&code_challenge=proof&code_challenge_method=S256&redirect_uri=https%3A%2F%2Fapi.example.test%2Fgoogle-calendar%2Fcallback"
         let prefix = "https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar."
         let reads = base + "&scope=" + prefix + "calendarlist.readonly+" + prefix + "events.readonly"
+        let meet = reads + "+https://www.googleapis.com/auth/meetings.space.readonly+https://www.googleapis.com/auth/userinfo.profile"
+        #expect(CalendarCoordinator.googleURL(.string(meet), origin: origin, meet: true) != nil)
+        #expect(CalendarCoordinator.googleURL(.string(meet), origin: origin) == nil)
+        #expect(CalendarCoordinator.googleURL(.string(reads), origin: origin, meet: true) == nil)
         let good = reads + "+" + prefix + "events.owned"
         #expect(CalendarCoordinator.googleURL(.string(reads), origin: origin)?.absoluteString == reads)
         let escaped = reads.replacingOccurrences(of: "+", with: "%20")

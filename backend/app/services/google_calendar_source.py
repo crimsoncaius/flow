@@ -12,6 +12,8 @@ from app.services.planned_intervals import utc
 
 SCOPES = ["https://www.googleapis.com/auth/calendar.calendarlist.readonly",
           "https://www.googleapis.com/auth/calendar.events.readonly"]
+MEET_SCOPES = ["https://www.googleapis.com/auth/meetings.space.readonly",
+               "https://www.googleapis.com/auth/userinfo.profile"]
 MOVE_SCOPE = "https://www.googleapis.com/auth/calendar.events.owned"
 API = "https://www.googleapis.com/calendar/v3"
 
@@ -48,7 +50,7 @@ def unseal(settings, value):
         raise GoogleUnavailable("Google credentials cannot be read. Restore the encryption key or reconnect Google Calendar.") from exc
 
 
-def authorize(settings, now, *, moves=False, owner=None):
+def authorize(settings, now, *, moves=False, meet=False, owner=None):
     nonce, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
     if owner is not None:
         nonce = seal(settings, {"calendar_owner": str(owner), "nonce": nonce})
@@ -56,10 +58,10 @@ def authorize(settings, now, *, moves=False, owner=None):
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(dict(
         client_id=settings.google_client_id, redirect_uri=settings.google_redirect_uri,
-        response_type="code", scope=" ".join([*SCOPES, MOVE_SCOPE] if moves else SCOPES),
+        response_type="code", scope=" ".join(SCOPES + ([MOVE_SCOPE] if moves else []) + (MEET_SCOPES if meet else [])),
         access_type="offline", prompt="consent",
         state=nonce, code_challenge=challenge, code_challenge_method="S256"))
-    return url, dict(nonce=hashlib.sha256(nonce.encode()).hexdigest(), verifier=verifier, moves=moves,
+    return url, dict(nonce=hashlib.sha256(nonce.encode()).hexdigest(), verifier=verifier, moves=moves, meet=meet,
                      expires=(now + dt.timedelta(minutes=10)).isoformat())
 
 

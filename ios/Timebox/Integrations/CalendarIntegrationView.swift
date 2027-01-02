@@ -128,6 +128,12 @@ struct CalendarIntegrationView: View {
         Section {
             if model.connected {
                 if model.configured {
+                    let meet = model.state["meet_enabled"] == true
+                    Button(meet ? "Disable Meet times" : "Enable Meet times") {
+                        connect(moves: model.state["moves_enabled"] == true, meet: !meet)
+                    }
+                    Text("Review your connection times after a meeting on your primary calendar. Nothing is recorded until you confirm.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     if model.state["moves_enabled"] == true {
                         Label("Event moves enabled", systemImage: "checkmark.circle")
                         Button("Reconnect Google") { connect(moves: true) }
@@ -150,9 +156,9 @@ struct CalendarIntegrationView: View {
         }
     }
 
-    private func connect(moves: Bool) {
+    private func connect(moves: Bool, meet: Bool? = nil) {
         Task {
-            guard let url = await model.connect(moves: moves) else { return }
+            guard let url = await model.connect(moves: moves, meet: meet) else { return }
             openURL(url) { success in
                 if !success {
                     model.waitingForGoogle = false

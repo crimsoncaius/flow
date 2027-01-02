@@ -172,7 +172,7 @@ final class CalendarCoordinator {
 
     nonisolated static func identifier(_ value: JSON) -> String { value["id"].string ?? "" }
 
-    nonisolated static func googleURL(_ value: JSON, origin: URL, moves: Bool = false) -> URL? {
+    nonisolated static func googleURL(_ value: JSON, origin: URL, moves: Bool = false, meet: Bool = false) -> URL? {
         guard origin.scheme == "https", let raw = value.string,
               raw.hasPrefix("https://accounts.google.com/o/oauth2/v2/auth?"),
               let url = URL(string: raw, encodingInvalidCharacters: false), url.fragment == nil,
@@ -185,6 +185,10 @@ final class CalendarCoordinator {
             .split(separator: " ").map(String.init)
         var expected: Set<String> = ["https://www.googleapis.com/auth/calendar.calendarlist.readonly",
                                      "https://www.googleapis.com/auth/calendar.events.readonly"]
+        if meet {
+            expected.insert("https://www.googleapis.com/auth/meetings.space.readonly")
+            expected.insert("https://www.googleapis.com/auth/userinfo.profile")
+        }
         if moves { expected.insert("https://www.googleapis.com/auth/calendar.events.owned") }
         guard parameters["response_type"] == "code", parameters["state"]?.isEmpty == false,
               scopes.count == expected.count, Set(scopes) == expected,
@@ -233,7 +237,7 @@ final class CalendarCoordinator {
         }
     }
 
-    func connect(moves: Bool) async -> URL? {
+    func connect(moves: Bool, meet: Bool? = nil) async -> URL? {
         guard !busy, configured, !unavailable, !moves || connected else { return nil }
         guard let origin, origin.scheme == "https" else {
             error = "Google Calendar consent needs a hosted Flowbox account."
@@ -244,9 +248,10 @@ final class CalendarCoordinator {
         error = nil
         message = nil
         do {
-            let result = try await request(.post, "google-calendar/connect", nil,
-                                           [.init(name: "moves", value: String(moves))])
-            guard let url = Self.googleURL(result["url"], origin: origin, moves: moves) else {
+            var query = [URLQueryItem(name: "moves", value: String(moves))]
+            if let meet { query.append(.init(name: "meet", value: String(meet))) }
+            let result = try await request(.post, "google-calendar/connect", nil, query)
+            guard let url = Self.googleURL(result["url"], origin: origin, moves: moves, meet: meet ?? (state["meet_enabled"] == true)) else {
                 error = "Couldn’t verify the requested Google Calendar permissions. Try connecting again."
                 return nil
             }

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.activity_gate import guard_legacy_actual_writes
@@ -133,14 +134,17 @@ def refresh(db: Session = Depends(get_db), settings: Settings = Depends(get_sett
 
 
 @protected.post("/connect")
-def connect(moves: bool | None = None, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+def connect(moves: bool | None = None, meet: bool | None = None, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     if not configured(db, settings):
         raise HTTPException(503, "Configure authenticated Flowbox access and Google OAuth on the backend first.")
     conn = calendar.connection(db)
     moves = bool(conn.data.get("moves_enabled")) if moves is None else moves
     if moves and not conn.credentials:
         raise HTTPException(409, "Connect Google Calendar before enabling event moves.")
-    url, oauth = source.authorize(settings, utc_now(), moves=moves, owner=db.info.get("calendar_owner"))
+    meet = bool(conn.data.get("meet_enabled")) if meet is None else meet
+    if meet and not conn.credentials:
+        raise HTTPException(409, "Connect Google Calendar before enabling Meet times.")
+    url, oauth = source.authorize(settings, utc_now(), moves=moves, meet=meet, owner=db.info.get("calendar_owner"))
     conn.data = {**conn.data, "oauth": source.seal(settings, oauth)}
     db.commit()
     return {"url": url}
@@ -174,6 +178,8 @@ def complete_connection(db, settings, conn, oauth, code):
         raise HTTPException(400, "Read-only calendar access was not granted. Reconnect and allow both requested permissions.")
     if oauth.get("moves") and source.MOVE_SCOPE not in scopes:
         return "<h1>Google event moves were not enabled</h1><p>Return to Flowbox Settings to try again.</p>"
+    if oauth.get("meet") and not set(source.MEET_SCOPES) <= set(scopes):
+        return "<h1>Meet times were not enabled</h1><p>Return to Flowbox Settings to try again.</p>"
     google = source.GoogleReader(credentials["access_token"])
     try:
         calendars = google.calendars()
@@ -187,11 +193,37 @@ def complete_connection(db, settings, conn, oauth, code):
     moves_enabled = bool(oauth.get("moves"))
     conn.credentials = source.seal(settings, {"refresh_token": credentials["refresh_token"], "scopes": scopes})
     conn.data = {**conn.data, "account": primary, "calendars": calendars, "error": None,
-                 "moves_enabled": moves_enabled}
+                 "moves_enabled": moves_enabled, "meet_enabled": bool(oauth.get("meet"))}
     db.commit()
+    if oauth.get("meet"):
+        return "<h1>Google Calendar connected with Meet times</h1><p>Return to Flowbox to review a meeting.</p>"
     if moves_enabled:
         return "<h1>Google event moves enabled</h1><p>Return to Flowbox to review a move.</p>"
     return "<h1>Google Calendar connected</h1><p>Return to Flowbox Settings to select calendars.</p>"
+
+
+class MeetReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    block_id: int
+    preview: str | None = Field(None, max_length=4096)
+
+
+@protected.post("/meet")
+def meet_times(body: MeetReview, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    from app.services import meet_recording, meet_records
+
+    if not configured(db, settings):
+        raise HTTPException(503, "Google Calendar is unavailable.")
+    try:
+        return meet_recording.review(db, settings, utc_now(), body.block_id, body.preview)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, meet_recording.STALE) from exc
+    except (source.GoogleUnavailable, meet_records.Unavailable, KeyError, TypeError, OverflowError, AttributeError) as exc:
+        raise HTTPException(409, meet_recording.MANUAL) from exc
+    except ValueError as exc:
+        message = str(exc) if str(exc) in (meet_recording.STALE, meet_recording.ENABLE) else meet_recording.MANUAL
+        raise HTTPException(409, message) from exc
 
 
 @protected.post("/move")
