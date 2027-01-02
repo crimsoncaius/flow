@@ -23,7 +23,11 @@ final class AssistantSession {
     let decisions: ProposalDecisions
     let inbox = NotificationInbox()
     var draft = ""
-    var expanded = false
+    // Only an explicit dock action requests input. Restoring a reply never starts capture.
+    var requestedInput: AssistantInputMode?
+    var expanded = false {
+        didSet { if !expanded { requestedInput = nil } }
+    }
     var issue: String?
     var history: [JSON] = []
     var archived = false

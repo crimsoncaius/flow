@@ -26,7 +26,15 @@ struct TimeboxApp: App {
         WindowGroup {
             #if TIMEBOX_DEV
             if ProcessInfo.processInfo.arguments.contains("-ui-tests") {
+                #if targetEnvironment(simulator)
+                if let surface = UserDefaults.standard.string(forKey: "TIMEBOX_TEST_ACTIVITY") {
+                    SampleActivity(surface: surface)
+                } else {
+                    PlannerShell().defaultAppStorage(Self.preferences)
+                }
+                #else
                 PlannerShell().defaultAppStorage(Self.preferences)
+                #endif
             } else {
                 root.defaultAppStorage(Self.preferences).fullScreenCover(isPresented: $preview) {
                     PlannerShell().overlay(alignment: .topTrailing) {

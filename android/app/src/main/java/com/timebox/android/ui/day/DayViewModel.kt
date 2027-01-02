@@ -560,6 +560,10 @@ class DayViewModel(
         val current = _state.value
         if (current.saving) return
         val day = current.page(date).day ?: return
+        if (day.isFutureActualTap(lane, tappedMinute)) {
+            _state.update { it.copy(message = "You can’t record future time in Actual.") }
+            return
+        }
         val draft = timelineTapDraft(day, lane, tappedMinute, current.planningDrafts(date)) ?: run {
             _state.update { it.copy(message = NO_NEARBY_BLOCK_SPACE) }
             return

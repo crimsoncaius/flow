@@ -153,12 +153,12 @@ struct UsageTimelineLayout<App: Hashable> {
         let end = UsageWindow.hour(at: last, in: summary.interval).end
         interval = DateInterval(start: first, end: end)
         let scale = Self.pointsPerSecond(zoom)
-        hours = summary.hourStarts.lazy.filter { first <= $0 && $0 <= last }.reversed().map { start in
+        hours = summary.hourStarts.lazy.filter { first <= $0 && $0 <= last }.map { start in
             let hour = UsageWindow.hour(at: start, in: summary.interval)
             let entries = summary.buckets[start, default: [:]].sorted { $0.value > $1.value }
-            return Hour(interval: hour, entries: entries, offset: end.timeIntervalSince(hour.end) * scale,
+            return Hour(interval: hour, entries: entries, offset: hour.start.timeIntervalSince(first) * scale,
                         height: hour.duration * scale,
-                        isGapStart: entries.isEmpty && summary.buckets[hour.end] != nil)
+                        isGapStart: entries.isEmpty && summary.buckets[start.addingTimeInterval(-3600)] != nil)
         }
     }
 

@@ -219,26 +219,10 @@ private struct ComparisonScreen: View {
             }
         }
         .sheet(isPresented: $displayOpen) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Display settings").font(.heading(27, weight: .ultraLight)).tracking(-1.2)
-                        .accessibilityAddTraits(.isHeader)
-                    displayToggle("Continuous scrolling", icon: "arrow.up.arrow.down", value: $continuous)
-                        .accessibilityIdentifier("appActivity.continuous")
-                }
-                .font(.timeboxBody(13.5, weight: .medium)).foregroundStyle(Color.ink)
-                .padding(.horizontal, 24).padding(.top, 28)
+            DisplaySettingsSheet(height: 240) {
+                displayToggle("Continuous scrolling", icon: "arrow.up.arrow.down", value: $continuous)
+                    .accessibilityIdentifier("appActivity.continuous")
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button { displayOpen = false } label: {
-                    Text("Done").font(.timeboxBody(14, weight: .medium))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(Color.paper).background(Color.ink, in: RoundedRectangle(cornerRadius: 14))
-                }.padding(.horizontal, 24).padding(.vertical, 14)
-            }
-            .background(Color.paper)
-            .presentationDetents([.height(240), .large])
         }
     }
 }
@@ -369,7 +353,13 @@ struct ActivityComparison: View {
     @State private var center: Date?
     @State private var scroll = ScrollPosition(edge: .top)
     // Keep the clock position across window changes without redrawing the reports on every pixel.
-    private final class Offset { var top: Date? }
+    private final class Offset {
+        var top: Date?
+        var height: CGFloat = 0
+        var lastPinch: ContinuousClock.Instant?
+    }
+    @State private var scale = 1.0
+    @State private var pinch: (scale: Double, instant: Date)?
     @State private var offset = Offset()
     @State private var interacting = false
     @State private var selectedHour: Date?
@@ -378,7 +368,7 @@ struct ActivityComparison: View {
         let dates = continuous ? axis.neighbors(center) : [center]
         return dates.filter { $0 <= today }.map { axis.clock.dayInterval(containing: $0) }
     }
-    private let hour = DayViewport.defaultHour
+    private var hour: CGFloat { DayViewport.defaultHour * scale }
     private let gutter: CGFloat = 46
 
     nonisolated static func recordings(_ records: [JSON], in day: DateInterval, now: Date, axis: DayAxis) -> [DayItem] {
@@ -432,6 +422,23 @@ struct ActivityComparison: View {
             }
         }
         .scrollPosition($scroll)
+        .accessibilityIdentifier("appActivity.comparison")
+        .scrollDisabled(pinch != nil)
+        .simultaneousGesture(MagnifyGesture().onChanged { value in
+            guard let top = offset.top else { return }
+            // Hold the clock at the reading line even if the pinch straddles midnight.
+            if pinch == nil {
+                pinch = (scale, top.addingTimeInterval(offset.height / 3 * 3600 / hour))
+            }
+            guard let pinch else { return }
+            scale = DayViewport.zoom(pinch.scale * value.magnification)
+            let viewport = DayViewport(axis: axis, selected: day.start, scale: scale, height: offset.height)
+            let target = viewport.top(showing: pinch.instant)
+            scroll.scrollTo(y: max(0, target.timeIntervalSince(first) * viewport.hour / 3600))
+        }.onEnded { _ in
+            offset.lastPinch = .now
+            pinch = nil
+        })
         .onChange(of: first) { _, origin in
             guard let top = offset.top else { return }
             scroll.scrollTo(y: max(0, top.timeIntervalSince(origin) * hour / 3600))
@@ -441,10 +448,11 @@ struct ActivityComparison: View {
             CGSize(width: $0.contentOffset.y + $0.contentInsets.top, height: $0.containerSize.height)
         } action: { _, size in
             guard size.height > 0 else { return }
+            offset.height = size.height
             if offset.top == nil {
                 let opening = items.first?.interval.start ?? min(now, axis.gridTime(480, on: day.start))
                 let target = day.start == today
-                    ? DayViewport(axis: axis, selected: today, scale: 1, height: size.height).top(showing: now)
+                    ? DayViewport(axis: axis, selected: today, scale: scale, height: size.height).top(showing: now)
                     : max(day.start, opening.addingTimeInterval(-3600))
                 offset.top = target
                 scroll.scrollTo(y: target.timeIntervalSince(first) * hour / 3600)
@@ -452,7 +460,7 @@ struct ActivityComparison: View {
             }
             let visible = first.addingTimeInterval(size.width * 3600 / hour)
             offset.top = visible
-            guard continuous, interacting else { return }
+            guard continuous, interacting, pinch == nil else { return }
             let reading = axis.day(visible.addingTimeInterval(size.height / 3 * 3600 / hour))
             if reading >= first, reading <= today, reading != day.start {
                 onReadingDate(reading)
@@ -481,8 +489,8 @@ struct ActivityComparison: View {
         .overlay {
             HStack(alignment: .top, spacing: 6) {
                 Color.clear.frame(width: gutter)
-                ZStack(alignment: .topLeading) {
-                    Color.clear
+                // Give each lane the same width as its background, even while the report is empty.
+                Color.clear.overlay(alignment: .topLeading) {
                     ForEach(items) { item in
                         let height = item.interval.duration * hour / 3600
                         DayCard(item: item, axis: axis, interval: item.interval,
@@ -493,12 +501,13 @@ struct ActivityComparison: View {
                             .accessibilityLabel("\(item.title), \(axis.spokenRange(item.interval, on: day.start))")
                             .offset(y: item.interval.start.timeIntervalSince(day.start) * hour / 3600)
                     }
-                }.frame(maxWidth: .infinity)
-                ScreenTimeReport(surface: .lane, interval: day)
-                    .allowsHitTesting(false)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                Color.clear
+                    .overlay { ScreenTimeReport(surface: .lane, interval: day).allowsHitTesting(false) }
                     .overlay {
                         Color.clear.contentShape(Rectangle()).onTapGesture { point in
+                            guard pinch == nil else { return }
+                            if let last = offset.lastPinch, last.duration(to: .now) < .milliseconds(180) { return }
                             let time = day.start.addingTimeInterval(point.y * 3600 / hour)
                             if time <= now { selectedHour = time }
                         }

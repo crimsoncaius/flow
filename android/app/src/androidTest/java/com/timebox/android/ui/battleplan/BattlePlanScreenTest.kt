@@ -4,6 +4,12 @@ import com.timebox.android.ui.undo.UndoNoticeHost
 import com.timebox.android.ui.undo.UndoNotice
 import com.timebox.android.ui.undo.UndoPhase
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +24,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -38,6 +45,8 @@ import com.timebox.android.data.BattleTask
 import com.timebox.android.data.BlockedFilter
 import com.timebox.android.data.PriorityLevel
 import com.timebox.android.data.Project
+import com.timebox.android.data.TaskDisplay
+import com.timebox.android.data.TaskGrouping
 import com.timebox.android.data.TaskCollection
 import com.timebox.android.data.TaskStatus
 import com.timebox.android.data.TaskType
@@ -83,7 +92,7 @@ class BattlePlanScreenTest {
         compose.onNodeWithContentDescription("Task title").performTextInput("Prepare launch notes")
         compose.onNodeWithText("General").performClick()
         compose.onNodeWithText("Timebox").performClick()
-        compose.onNodeWithText("Unset").performScrollTo().performClick()
+        compose.onNodeWithText("Task Type").performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and !hasContentDescription("Task title")).performTextInput("des")
         compose.onNodeWithText("Design", useUnmergedTree = true).performScrollTo().performClick()
         compose.onNodeWithText("To Do").performScrollTo().performClick()
@@ -135,7 +144,7 @@ class BattlePlanScreenTest {
                 BattlePlanScreen(
                     state = BattlePlanUiState(
                         loading = false,
-                        display = com.timebox.android.data.TaskDisplay(properties = com.timebox.android.data.TaskProperty.entries.toSet()),
+                        display = TaskDisplay(grouping = TaskGrouping.None, properties = com.timebox.android.data.TaskProperty.entries.toSet()),
                         tasks = listOf(
                             battleTask(1).copy(
                                 title = "Blocked task",
@@ -397,7 +406,8 @@ class BattlePlanScreenTest {
         compose.onNodeWithContentDescription("Complete task").assertIsNotEnabled()
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Discard this field edit?").fetchSemanticsNode()
-        compose.onNode(hasText("Discard field edit") and hasAnyAncestor(isDialog())).performClick()
+        val confirmation = isDialog() and hasAnyDescendant(hasText("Discard this field edit?"))
+        compose.onNode(hasText("Discard field edit") and hasAnyAncestor(confirmation)).performClick()
         compose.runOnIdle {
             check(saves == 1)
             check(discards == 1)
@@ -532,7 +542,22 @@ class BattlePlanScreenTest {
         }
         compose.onNodeWithText("All Tasks", substring = true).performClick()
         compose.onNodeWithText("Task Types").assertDoesNotExist()
-        compose.onNodeWithText("Recurring").assertExists()
+        compose.onNodeWithText("Recurring tasks").assertExists()
+    }
+
+    @Test
+    fun narrowHeaderKeepsAddSeparateFromDisplayWithActiveFilters() {
+        compose.setContent {
+            TimeboxTheme(darkTheme = true) {
+                Box(Modifier.width(320.dp)) {
+                    BattlePlanScreen(state = BattlePlanUiState(loading = false, urgencyFilter = setOf("high")), onRetry = {})
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Filter tasks").assertIsDisplayed()
+        val display = compose.onNodeWithContentDescription("Display").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val add = compose.onNodeWithContentDescription("New task").assertIsDisplayed().getUnclippedBoundsInRoot()
+        check(add.left - display.right >= 11.dp)
     }
 
     @Test
@@ -748,6 +773,7 @@ class BattlePlanScreenTest {
                 TimeboxTheme(darkTheme = false) {
                     BattlePlanScreen(
                         state = BattlePlanUiState(
+                            display = TaskDisplay(grouping = TaskGrouping.None),
                             loading = false,
                             tasks = listOf(battleTask(1), battleTask(2), battleTask(3)),
                         ),
@@ -796,6 +822,7 @@ class BattlePlanScreenTest {
             TimeboxTheme(darkTheme = false) {
                 BattlePlanScreen(
                     state = BattlePlanUiState(
+                        display = TaskDisplay(grouping = TaskGrouping.None),
                         loading = false,
                         tasks = listOf(battleTask(1)),
                     ),
@@ -838,6 +865,7 @@ class BattlePlanScreenTest {
             TimeboxTheme(darkTheme = false) {
                 BattlePlanScreen(
                     state = BattlePlanUiState(
+                        display = TaskDisplay(grouping = TaskGrouping.None),
                         loading = false,
                         tasks = listOf(battleTask(1).copy(status = TaskStatus.Completed)),
                         selectedStatus = TaskStatus.Completed,
@@ -882,7 +910,10 @@ class BattlePlanScreenTest {
             CompositionLocalProvider(LocalHapticFeedback provides haptics) {
                 TimeboxTheme(darkTheme = false) {
                     BattlePlanScreen(
-                        state = BattlePlanUiState(loading = false, tasks = listOf(battleTask(1), battleTask(2))),
+                        state = BattlePlanUiState(
+                            display = TaskDisplay(grouping = TaskGrouping.None),
+                            loading = false, tasks = listOf(battleTask(1), battleTask(2)),
+                        ),
                         onRetry = {},
                         taskActions = BattlePlanTaskActions(drop = { _, _, _ -> dropped = true }),
                     )
@@ -916,7 +947,10 @@ class BattlePlanScreenTest {
             CompositionLocalProvider(LocalHapticFeedback provides haptics) {
                 TimeboxTheme(darkTheme = false) {
                     BattlePlanScreen(
-                        state = BattlePlanUiState(loading = false, tasks = listOf(battleTask(1), battleTask(2))),
+                        state = BattlePlanUiState(
+                            display = TaskDisplay(grouping = TaskGrouping.None),
+                            loading = false, tasks = listOf(battleTask(1), battleTask(2)),
+                        ),
                         onRetry = {},
                         taskActions = BattlePlanTaskActions(drop = { _, _, _ -> dropped = true }),
                     )

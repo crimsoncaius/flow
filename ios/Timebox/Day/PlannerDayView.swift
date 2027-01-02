@@ -622,7 +622,10 @@ struct PlannerDayView: View {
         let now = axis.clock.now
         let items = model.items(instant, now: now)
         let day = axis.clock.dayInterval(containing: instant)
-        if actual && day.start >= now { model.notice = "Choose a past time to add an Actual Block."; return nil }
+        if actual && DayPlanning.futureActualTap(instant, now: now) {
+            model.notice = "You can’t record future time in Actual."
+            return nil
+        }
         let window = DateInterval(start: day.start, end: actual ? min(day.end, now) : day.end)
         let occupied = items.filter { $0.actual == actual }.map(\.interval)
         let grid = actual ? nil : axis
@@ -710,4 +713,32 @@ func displayToggle(_ name: String, icon: String, value: Binding<Bool>) -> some V
     .tint(Color.planned)
     .frame(minHeight: 64)
     .overlay(alignment: .bottom) { Color.hairline.frame(height: 1) }
+}
+
+struct DisplaySettingsSheet<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    let height: CGFloat
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Display settings").font(.heading(27, weight: .ultraLight)).tracking(-1.2)
+                    .accessibilityAddTraits(.isHeader)
+                content
+            }
+            .font(.timeboxBody(13.5, weight: .medium)).foregroundStyle(Color.ink)
+            .padding(.horizontal, 24).padding(.top, 28)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button { dismiss() } label: {
+                Text("Done").font(.timeboxBody(14, weight: .medium))
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .foregroundStyle(Color.paper).background(Color.ink, in: RoundedRectangle(cornerRadius: 14))
+            }.padding(.horizontal, 24).padding(.vertical, 14)
+        }
+        .background(Color.paper)
+        .presentationDetents([.height(height), .large])
+    }
 }

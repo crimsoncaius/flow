@@ -13,16 +13,18 @@ class AppActivityAxisTest {
     private val utc = ZoneOffset.UTC
     private val midnight = date.atStartOfDay(utc).toInstant().toEpochMilli()
 
-    @Test fun renders120And30MinuteBlocksOnOneDescendingAxisWithARealGap() {
+    @Test fun renders120And30MinuteBlocksOnOneAscendingAxisWithARealGap() {
         val earlier = session("mail", 15 * 60, 30)
         val later = session("video", 16 * 60, 120)
         val axis = AppActivityAxis(appSessionBlocks(listOf(earlier, later), utc).values.flatten(), 1f)
-        val (long, short) = axis.blocks
+        val (short, long) = axis.blocks
 
         assertEquals(later.startMillis, long.block.startMillis)
         assertEquals(480f, long.span.height, .001f)
         assertEquals(120f, short.span.height, .001f)
-        assertEquals(120f, short.span.top - long.span.bottom, .001f)
+        assertEquals(120f, long.span.top - short.span.bottom, .001f)
+        assertEquals(ActivitySpan(120f, 240f), axis.pauses.single().span)
+        assertEquals(listOf(earlier.startMillis, later.endMillis), axis.clockLabels(emptyList()))
         assertEquals(720f, axis.height, .001f)
         assertEquals(listOf(0f, 240f, 480f, 720f), axis.hours(date, utc).map(axis::offset))
     }
@@ -38,9 +40,9 @@ class AppActivityAxisTest {
 
         assertEquals(20 * 60_000 + 30_000L, only.block.durationMillis)
         assertEquals(168f, only.span.height, .001f)
-        assertEquals(80f, switch.top, .001f)
+        assertEquals(84f, switch.top, .001f)
         assertEquals(4f, switch.height, .001f)
-        assertEquals(4f, axis.offset(start.endMillis) - switch.bottom, .001f)
+        assertEquals(4f, switch.top - axis.offset(start.endMillis), .001f)
     }
 
     @Test fun shortChecksKeepTheirRealHeightAndGainA48DpMarker() {
@@ -67,7 +69,7 @@ class AppActivityAxisTest {
         val axis = AppActivityAxis(blocks, 1f)
 
         assertEquals(listOf(2, 2, 1), axis.markers.map { it.blocks.size })
-        assertEquals(blocks.asReversed(), axis.markers.flatMap { marker -> marker.blocks.map { it.block } })
+        assertEquals(blocks, axis.markers.flatMap { marker -> marker.blocks.map { it.block } })
         assertTrue(axis.markers.zipWithNext().all { (first, second) -> first.span.bottom <= second.span.top })
         assertEquals(listOf(1, 1, 1, 1, 1), AppActivityAxis(blocks, 2f).markers.map { it.blocks.size })
     }
@@ -81,7 +83,7 @@ class AppActivityAxisTest {
         val axis = AppActivityAxis(listOf(block), 1f)
 
         assertEquals(listOf(0f, 240f, 480f, 720f, 960f), axis.hours(fallBack, zone).map(axis::offset))
-        assertEquals(listOf("03:00", "02:00", "01:00²", "01:00", "00:00"),
+        assertEquals(listOf("00:00", "01:00", "01:00²", "02:00", "03:00"),
             axis.hours(fallBack, zone).map { activityClockLabel(it, zone) })
     }
 

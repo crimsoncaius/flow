@@ -87,7 +87,8 @@ internal fun AppActivityTimeline(
         return
     }
     val zoom = rememberSaveable(saver = TimelineZoom.Saver) { TimelineZoom() }
-    val scroll = rememberScrollState()
+    // The first measurement clamps to the bottom. Later scroll and zoom keep their own anchor.
+    val scroll = rememberScrollState(initial = Int.MAX_VALUE)
     val axis = remember(blocks, zoom.scale) { AppActivityAxis(blocks, zoom.scale) }
     var selected by remember(blocks) { mutableStateOf<ActivitySelection?>(null) }
     val density = LocalDensity.current

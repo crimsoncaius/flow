@@ -308,7 +308,6 @@ private fun NavGraphBuilder.chronicleRoute(dependencies: TimeboxNavigationDepend
                         trendsContent = {
                             TrendsScreen(
                                 chronicleState, chronicleViewModel,
-                                onOpenAppActivity = { navController.navigate(AppRoutes.AppActivity) },
                                 onOpenDay = { navController.navigate(AppRoutes.day(chronicleState.today)) },
                                 onOpenCalendar = { navController.navigate(AppRoutes.Chronicle) },
                             )

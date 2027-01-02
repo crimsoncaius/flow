@@ -10,6 +10,7 @@ struct CalendarView: View {
     @State private var loadedPeriod: CalendarPeriod?
     @State private var directory: CalendarTrackerKind?
     @State private var dayToOpen: Date?
+    @State private var displayOpen = false
     @State private var showBlocks = false
 
     private var selection: CalendarSelection { pages.calendar }
@@ -35,11 +36,17 @@ struct CalendarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TimeboxTopBar("Calendar") { modeControl }
+            TimeboxTopBar("Calendar") {
+                modeControl
+                Button { displayOpen = true } label: {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 19, weight: .semibold))
+                        .frame(width: 44, height: 44).foregroundStyle(Color.muted).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Display settings").accessibilityIdentifier("calendar.display")
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     periodControls
-                    layers
                     if let focus { focusControl(focus) }
                     if mode == .month {
                         monthGrid.simultaneousGesture(periodSwipe)
@@ -65,6 +72,19 @@ struct CalendarView: View {
         .navigationTitle("Calendar").navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $dayToOpen) { ReportDay($0) }
+        .sheet(isPresented: $displayOpen) {
+            DisplaySettingsSheet(height: 430) {
+                VStack(spacing: 0) {
+                    ForEach(CalendarLayer.allCases) { layer in
+                        displayToggle(layer.rawValue, icon: layer.icon, value: Binding(
+                            get: { selection.visible.contains(layer) },
+                            set: { if $0 != selection.visible.contains(layer) { pages.calendar.toggle(layer) } }
+                        ))
+                        .accessibilityIdentifier("calendar.layer." + layer.rawValue)
+                    }
+                }
+            }
+        }
         .sheet(item: $directory) { kind in
             @Bindable var pages = pages
             CalendarChooser(kind: kind, trackers: trackers, selection: $pages.calendar, storage: planner.storage)
@@ -166,43 +186,6 @@ struct CalendarView: View {
         DragGesture(minimumDistance: 30).onEnded { drag in
             let dx = drag.translation.width
             if abs(dx) > max(50, abs(drag.translation.height)) { move(dx < 0 ? 1 : -1) }
-        }
-    }
-
-    private var layers: some View {
-        let items = typeSize.isAccessibilitySize
-            ? Array(repeating: GridItem(.flexible(), spacing: 5), count: 2)
-            : [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5),
-               GridItem(.flexible(), spacing: 5), GridItem(.flexible(minimum: 83), spacing: 5)]
-        return LazyVGrid(columns: items, spacing: 5) {
-            ForEach(CalendarLayer.allCases) { layer in
-                let on = selection.visible.contains(layer)
-                Button { pages.calendar.toggle(layer) } label: {
-                    HStack(spacing: 4) {
-                        let shape = RoundedRectangle(cornerRadius: 4)
-                        shape.fill(on ? layer.color : .clear)
-                            .overlay { shape.strokeBorder(on ? Color.clear : .outlineVariant) }
-                            .overlay {
-                                if on {
-                                    Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(layer == .actual ? Color.onActual : layer == .planned ? .onAccent : .field)
-                                }
-                            }
-                            .frame(width: 14, height: 14).accessibilityHidden(true)
-                        Text(layer.rawValue).font(.timeboxBody(11.5)).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .padding(.horizontal, 3)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(on ? Color.field : .clear, in: .rect(cornerRadius: 10))
-                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.gridSoft) }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                .accessibilityValue(on ? "Shown" : "Hidden")
-                .accessibilityIdentifier("calendar.layer." + layer.rawValue)
-            }
         }
     }
 
@@ -451,6 +434,15 @@ struct CalendarView: View {
 }
 
 private extension CalendarLayer {
+    var icon: String {
+        switch self {
+        case .planned: "calendar"
+        case .actual: "clock"
+        case .habits: "checkmark.circle"
+        case .goals: "target"
+        }
+    }
+
     var color: Color {
         switch self {
         case .planned: .planned

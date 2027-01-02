@@ -11,6 +11,8 @@ Open **Calendar** from the main navigation or go to `/history`. Month opens firs
 
 ## Check shared selections
 
+On Android and iPhone, open **Display settings** beside Month and Week. Toggle Planned, Actual, Habits and Time Goals individually. Close with Done, change the period and reopen settings. Check that the same layers are visible and the individual tracker choices are intact.
+
 1. With at least four tracked Habits and two Time Goals, use **Choose Habits** to select all. Search for one name and clear the matches. Check that unrelated selections remain. Repeat with **Choose Time Goals**.
 2. Hide **Actual**, switch to **Week** and check the same date, selections and hidden layer. Re-enable **Actual** and select a goal to check its credited blocks. Compare the weekly cells with `GET /api/days/calendar?view=week&date=YYYY-MM-DD`.
 3. Return to **Month**. Check that a selected Habit shows its daily status and a selected Time Goal shows credited time. Reload and confirm the individual selections persist.

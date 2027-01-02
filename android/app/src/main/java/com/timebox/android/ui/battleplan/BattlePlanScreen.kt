@@ -439,6 +439,7 @@ private fun MobileKanbanBoard(
                     state, filterActions, projectActions, taskActions.archiveCompleted, onOpenRecurring,
                 )
             }
+            Spacer(Modifier.width(12.dp))
             IconButton(
                 onClick = { onShowComposer(true) }, enabled = !state.saving,
                 modifier = Modifier.clip(TimeboxShapes.chip)

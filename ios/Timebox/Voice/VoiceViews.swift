@@ -65,6 +65,8 @@ struct VoiceButton: View {
     let voice: VoiceCapture
     var screen: JSON = .null
     var draftOnly = false
+    var dockSession: AssistantSession?
+    @State private var fromDock = false
     let onText: (String) -> Void
     @State private var recording = false
     @State private var failure: String?
@@ -72,7 +74,10 @@ struct VoiceButton: View {
     var body: some View {
         HStack(spacing: 4) {
             if recording && !draftOnly {
-                AmbientRecording(recorder: voice.recorder, cancel: cancel)
+                AmbientRecording(recorder: voice.recorder) {
+                    cancel()
+                    if fromDock { dockSession?.expanded = false }
+                }
             } else {
                 if recording { VoiceMeter(samples: voice.recorder.levels, compact: true) }
                 Button {
@@ -92,6 +97,14 @@ struct VoiceButton: View {
                         .accessibilityLabel("Discard recording")
                 }
             }
+        }
+        .onAppear {
+            guard let session = dockSession, session.requestedInput == .voice else { return }
+            session.requestedInput = nil
+            guard !session.working, !session.decisions.pending, !session.decisions.busy,
+                  !voice.recorder.active, !voice.busy, session.planner.account.canCapture else { return }
+            fromDock = true
+            start()
         }
         .onChange(of: voice.recorder.message) { _, message in
             if recording, let message { recording = false; failure = message }

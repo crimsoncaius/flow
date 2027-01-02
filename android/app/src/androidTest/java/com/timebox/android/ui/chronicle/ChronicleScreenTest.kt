@@ -52,11 +52,19 @@ class ChronicleScreenTest {
     @Test fun weekKeepsDateAndLayersThenAllowsFutureNavigation() {
         showChronicle()
         compose.onNodeWithTag("calendar-day-$older").performClick()
-        compose.onNodeWithTag("calendar-layer-actual").performClick()
+        compose.onNodeWithContentDescription("Display settings").performClick()
+        CalendarLayer.entries.forEach { layer ->
+            val row = compose.onNode(hasText(layer.label) and hasAnyAncestor(isDialog()))
+            row.assertIsOn().performClick().assertIsOff()
+            if (layer != CalendarLayer.Actual) row.performClick().assertIsOn()
+        }
+        compose.onNodeWithText("Done").performClick()
         compose.onNodeWithText("Week").performClick().assertIsSelected()
         compose.onNodeWithTag("calendar-week").assertExists()
         compose.onNodeWithTag("calendar-day-$older").assertIsSelected()
-        compose.onNodeWithTag("calendar-layer-actual").assertIsOff()
+        compose.onNodeWithContentDescription("Display settings").performClick()
+        compose.onNode(hasText("Actual") and hasAnyAncestor(isDialog())).assertIsOff()
+        compose.onNodeWithText("Done").performClick()
         compose.onNodeWithContentDescription("Next week").performClick()
         compose.onNodeWithTag("calendar-day-${older.plusWeeks(1)}").assertIsSelected()
     }
@@ -102,10 +110,11 @@ class ChronicleScreenTest {
         val viewModel = ChronicleViewModel(TimeboxRepository(api))
         compose.setContent {
             val state by viewModel.state.collectAsState()
-            TimeboxTheme(darkTheme = false) { TrendsScreen(state, viewModel, {}, {}, {}) }
+            TimeboxTheme(darkTheme = false) { TrendsScreen(state, viewModel, {}, {}) }
         }
         compose.runOnIdle { viewModel.selectView(ChronicleView.Trends) }
         compose.waitUntil(5_000) { viewModel.state.value.trends != null }
+        compose.onNodeWithText("App Activity").assertDoesNotExist()
         compose.onNodeWithText("home").performClick()
         compose.onNodeWithText("reading").performClick()
         compose.onNodeWithText("(direct)").performClick()

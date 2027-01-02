@@ -5,6 +5,13 @@ import TimeboxCore
 
 @MainActor
 struct PlannerPagesTests {
+    @Test func generalLeadsProjectGroupingOnly() {
+        let names = ["Zulu", "Alpha", "General"]
+        #expect(names.sorted(by: TaskGrouping.project.precedes) == ["General", "Alpha", "Zulu"])
+        #expect(names.sorted(by: TaskGrouping.type.precedes) == ["Alpha", "General", "Zulu"])
+        #expect(TaskGrouping(rawValue: "None") == TaskGrouping.none)
+    }
+
     @Test func dayShortcutAndOvernightReturnUseReportingToday() throws {
         let zone = try #require(TimeZone(identifier: "Asia/Singapore"))
         let instant = try Date("2026-11-06T15:59:00Z", strategy: .iso8601)

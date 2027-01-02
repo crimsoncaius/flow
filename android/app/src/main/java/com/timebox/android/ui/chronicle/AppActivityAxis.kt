@@ -27,13 +27,13 @@ internal class AppActivityAxis(grouped: List<AppSessionBlock>, scale: Float) {
     private val earliest = grouped.minOf { it.startMillis }
     private val dpPerMillis = scale * 4.0 / 60_000.0
 
-    val height = offset(earliest)
-    val blocks = grouped.sortedByDescending { it.endMillis }.map {
+    val height = offset(latest)
+    val blocks = grouped.sortedBy { it.startMillis }.map {
         ActivityBlock(it, span(it.startMillis, it.endMillis))
     }
-    val pauses = blocks.zipWithNext().mapNotNull { (newer, older) ->
+    val pauses = blocks.zipWithNext().mapNotNull { (older, newer) ->
         val millis = newer.block.startMillis - older.block.endMillis
-        if (millis <= 0) null else ActivityPause(ActivitySpan(newer.span.bottom, older.span.top), millis)
+        if (millis <= 0) null else ActivityPause(ActivitySpan(older.span.bottom, newer.span.top), millis)
     }
     val markers = buildList {
         val short = this@AppActivityAxis.blocks.filter { it.needsMarker }
@@ -47,19 +47,19 @@ internal class AppActivityAxis(grouped: List<AppSessionBlock>, scale: Float) {
         }
     }
 
-    fun offset(millis: Long): Float = ((latest - millis) * dpPerMillis).toFloat()
+    fun offset(millis: Long): Float = ((millis - earliest) * dpPerMillis).toFloat()
 
-    fun span(start: Long, end: Long) = ActivitySpan(offset(end), offset(start))
+    fun span(start: Long, end: Long) = ActivitySpan(offset(start), offset(end))
 
     fun hours(date: LocalDate, zone: ZoneId): List<Long> = (0L..24L).flatMap { hour ->
         val local = date.atStartOfDay().plusHours(hour)
         zone.rules.getValidOffsets(local).map { local.toInstant(it).toEpochMilli() }
-    }.filter { it in earliest..latest }.sortedDescending()
+    }.filter { it in earliest..latest }.sorted()
 
     fun clockLabels(hours: List<Long>): List<Long> = buildList {
-        if (hours.firstOrNull()?.let { offset(it) >= 24f } != false) add(latest)
+        if (hours.firstOrNull()?.let { offset(it) >= 24f } != false) add(earliest)
         addAll(hours)
-        if (height - offset(last()) >= 24f) add(earliest)
+        if (height - offset(last()) >= 24f) add(latest)
     }
 }
 

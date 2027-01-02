@@ -47,6 +47,7 @@ struct AccountPlanner: View {
     @State private var quickActivation = UUID()
     @State private var unlocked = UIApplication.shared.isProtectedDataAvailable
     @State private var extras: JSON = [:]
+    @AppStorage private var assistantMode: AssistantInputMode
     @State private var assistant: AssistantSession
     @State private var noticePage: Destination?
     @State private var noticeTarget: JSON = [:]
@@ -60,6 +61,7 @@ struct AccountPlanner: View {
         self.tracking = tracking
         _workouts = State(initialValue: WorkoutStore(account: planner.account, storage: planner.storage, tracking: tracking))
         _dayModel = State(initialValue: DayModel(planner: planner, tracking: tracking, scrollRelay: scrollRelay))
+        _assistantMode = AppStorage(wrappedValue: .voice, "assistant.input." + planner.account.id.uuidString)
         let day = DayAssistant(planner: planner)
         _assistant = State(initialValue: AssistantSession(planner: planner, tracking: tracking, day: day))
         _voice = State(initialValue: VoiceCapture(planner: planner, tracking: tracking))
@@ -129,6 +131,26 @@ struct AccountPlanner: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
+    private func openAssistant(_ mode: AssistantInputMode) {
+        guard activeAccount else { return }
+        more = false
+        assistant.day.answerVisit = nil
+        assistant.requestedInput = assistant.ended ? nil : mode
+        assistant.expanded = true
+    }
+
+    private var assistantButton: AssistantDockButton {
+        AssistantDockButton(mode: assistantMode,
+            sending: assistant.sending && !assistant.commands.contains(where: \.pending),
+            open: { openAssistant(assistantMode) },
+            switchMode: {
+                let next = assistantMode.other
+                assistantMode = next
+                if next == .text { openAssistant(next) }
+            },
+            quickTracking: { more = false; quick = true })
+    }
+
     @ViewBuilder private var bottom: some View {
         if pages.selection != .conversation && assistant.expanded {
             if pages.selection == .day, !dayModel.planning, let visit = assistant.day.answerVisit,
@@ -140,18 +162,21 @@ struct AccountPlanner: View {
         } else {
             HStack(spacing: 12) {
                 ShortcutBar(selection: shortcutSelection, pinned: layout.wrappedValue.pinned) { more = true }
-                if pages.selection == .conversation && planner.ready {
+                // More owns the trailing button. Keep an active dictation mounted
+                // because removing its VoiceButton cancels the recording.
+                if pages.selection == .conversation && planner.ready && (!more || voice.recorder.active) {
                     ConversationMic(session: assistant, voice: voice)
                         .padding(.bottom, 8)
-                } else if planner.ready {
-                    AssistantDockButton(sending: assistant.sending && !assistant.commands.contains(where: \.pending)) { assistant.expanded = true }
-                        .padding(.bottom, 8)
-                        .accessibilityHint("Touch and hold for Quick Tracking.")
-                        .contextMenu { Button("Quick Tracking", systemImage: "mic") { quick = true } }
+                } else if planner.ready && !more {
+                    assistantButton.padding(.bottom, 8)
                 }
             }
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
+            // Preserve the page inset without showing the bar behind the menu.
+            .opacity(more ? 0 : 1)
+            .accessibilityHidden(more)
+            .animation(nil, value: more)
             .background { ScrollEdgeGradient(bottom: true).ignoresSafeArea(edges: .bottom) }
         }
     }
@@ -287,9 +312,10 @@ struct AccountPlanner: View {
             if more {
                 ShortcutMenu(selection: shortcutSelection, layout: layout, presented: $more,
                              accountLabel: accountLabel,
-                             assistant: pages.selection == .conversation ? nil : { assistant.expanded = true },
+                             assistant: pages.selection == .conversation ? nil : assistantButton,
                              shortcutChanges: shortcutChanges,
                              persistShortcuts: { savedLayout = $0 })
+                    .transition(.identity)
                     .task {
                         guard accountLabel == nil, let info = try? await planner.account.info(),
                               !Task.isCancelled, session.active === planner.account else { return }

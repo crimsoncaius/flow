@@ -16,7 +16,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.timebox.android.data.remote.ActivitySnapshotDto
+import com.timebox.android.ui.day.ActivityComparison
 import com.timebox.android.ui.day.UntrackedGap
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.swipeUp
 import com.timebox.android.ui.theme.TimeboxTheme
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -144,10 +148,50 @@ class AppActivityScreenTest {
         }
         compose.onNodeWithContentDescription("2 nearby blocks", substring = true).performClick()
         compose.onNodeWithText("Nearby activity").assertIsDisplayed()
-        compose.onNodeWithText("14:35", substring = true).performClick()
+        compose.onNodeWithText("14:35:00–14:35:15").performClick()
         compose.onNodeWithText("14:35:00–14:35:15").assertIsDisplayed()
         compose.onNodeWithText("Compare with Actual").performClick()
         compose.runOnIdle { assertEquals(listOf(875), visits) }
+    }
+
+    @Test fun chronologicalTimelineOpensAtLatestAndScrollsBackToEarlierSessions() {
+        val earlier = session.copy(startMillis = start - 10 * 3600_000, endMillis = start - 9 * 3600_000)
+        val data = report.copy(week = mapOf(date to usageForDay(date, ZoneOffset.UTC, listOf(session, earlier), true)))
+        compose.setContent {
+            TimeboxTheme { UsageContent(data, UsageTab.Timeline, emptyMap(), {}, { _, _ -> }, {}, {}, {}) }
+        }
+        val latest = compose.onNodeWithTag("appActivity.timeline.block.$start")
+        val first = compose.onNodeWithTag("appActivity.timeline.block.${earlier.startMillis}")
+        latest.assertIsDisplayed()
+        assertTrue(first.getUnclippedBoundsInRoot().top < latest.getUnclippedBoundsInRoot().top)
+        first.performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Compare with Actual").assertIsDisplayed()
+    }
+
+    @Test fun comparisonPinchScalesBothLanesTogetherAndStillScrolls() {
+        val snapshot = ActivitySnapshotDto(cursor = 1, serverAt = "2026-12-23T15:00:00Z",
+            reportingTimezone = "UTC", current = null, records = emptyList())
+        compose.setContent {
+            TimeboxTheme { ActivityComparison(snapshot, report, 875, false, date, date) {} }
+        }
+        val viewport = compose.onNodeWithTag("appActivity.comparison")
+        fun bounds(lane: String) = compose.onNodeWithTag("day-lane-$lane").getUnclippedBoundsInRoot()
+        val before = bounds("actual")
+        viewport.performTouchInput {
+            down(0, center - Offset(0f, 50f))
+            down(1, center + Offset(0f, 50f))
+            moveTo(0, center - Offset(0f, 100f))
+            moveTo(1, center + Offset(0f, 100f))
+            up(0)
+            up(1)
+        }
+        val after = bounds("actual")
+        assertTrue(after.bottom - after.top > before.bottom - before.top)
+        assertEquals(after.top, bounds("apps").top)
+        assertEquals(after.bottom, bounds("apps").bottom)
+        viewport.performTouchInput { swipeUp() }
+        assertTrue(bounds("actual").top < after.top)
+        assertEquals(bounds("actual").top, bounds("apps").top)
     }
 
     @Test fun pinchAndAccessibleZoomResizeTheSameSessionWithoutOpeningIt() {

@@ -67,7 +67,7 @@ enum class TaskGrouping(val label: String) {
 }
 
 data class TaskDisplay(
-    val grouping: TaskGrouping = TaskGrouping.None,
+    val grouping: TaskGrouping = TaskGrouping.Project,
     val lines: Int = 2,
     val properties: Set<TaskProperty> = defaults,
 ) {
@@ -181,7 +181,12 @@ class AppPreferences internal constructor(
         val plannedBlockReminderLead = intPreferencesKey("planned_block_reminder_lead_minutes")
     }
 
+    // Account view filters are session-only. Keep the grouping choice across launches
+    // without storing project IDs or sharing it with another planner.
+    private val accountGroupingKey = accountPartition?.let { stringPreferencesKey("battle_plan_grouping_$it") }
+
     val battlePlanPreferences: Flow<BattlePlanPreferences> = store.data.map { prefs ->
+        val grouping = prefs[Keys.taskGrouping] ?: accountGroupingKey?.let { deviceStore.data.first()[it] }
         BattlePlanPreferences(
             scope = prefs[Keys.battlePlanScope] ?: "all",
             status = prefs[Keys.battlePlanStatus]
@@ -189,7 +194,7 @@ class AppPreferences internal constructor(
                 ?: TaskStatus.Open,
             sort = BattlePlanSort.fromWire(prefs[Keys.battlePlanSort]),
             display = TaskDisplay(
-                grouping = TaskGrouping.entries.find { it.name == prefs[Keys.taskGrouping] } ?: TaskGrouping.None,
+                grouping = TaskGrouping.entries.find { it.name == grouping } ?: TaskGrouping.Project,
                 lines = prefs[Keys.taskLines]?.coerceIn(1, 3) ?: 2,
                 properties = prefs[Keys.taskProperties]?.split(",")?.let { names ->
                     TaskProperty.entries.filterTo(mutableSetOf()) { it.name in names }
@@ -354,6 +359,9 @@ class AppPreferences internal constructor(
     }
 
     suspend fun setBattlePlanView(preferences: BattlePlanPreferences) {
+        accountGroupingKey?.let { key ->
+            deviceStore.edit { it[key] = preferences.display.grouping.name }
+        }
         store.edit { prefs ->
             prefs[Keys.blockedFilter] = preferences.blocked.name
             prefs[Keys.battlePlanScope] = preferences.scope
