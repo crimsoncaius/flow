@@ -49,7 +49,7 @@ Never use `gpt-6.3-astra` for tests or benchmarks unless the user explicitly req
 
 ## USB phones
 
-- The locally enrolled iPhone 17e and Samsung SM-S918B are approved for **Flow Dev with synthetic data** on this Mac. Use them for hardware checks or interactive overflow when Windows and Mac Android slots or suitable iOS simulators are busy. Keep regression suites on virtual devices. Report any outstanding virtual parity checks.
+- The locally enrolled iPhone 17e and Samsung SM-S918B are approved for **Flowbox Dev with synthetic data** on this Mac. Use them for hardware checks or interactive overflow when Windows and Mac Android slots or suitable iOS simulators are busy. Keep regression suites on virtual devices. Report any outstanding virtual parity checks.
 - For UI interaction on the reserved physical iPhone, use the [focused XCUITest workflow](docs/agents/usb-phones.md#physical-iphone-xcuitest). Use `python3 ios/Testing/usb_ui.py "$TOKEN" --port "$PORT"` with your synthetic server. Stop for lock, trust, permission or automation prompts. Never request or enter a passcode.
 - Follow [phone reservations](docs/agents/usb-phones.md) before use. One thread per phone. Run `python3 scripts/usb-phone.py reserve ios --owner "task-id"` or substitute `android`. Renew every five minutes, mark reviews before handoff and release when finished. Use T3 for Samsung and Xcode for the physical iPhone. Never shut down, wipe, unlock or reset a phone or touch production apps and personal data.
 

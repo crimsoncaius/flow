@@ -104,7 +104,7 @@ struct AppActivityView: View {
                         }
                         LabeledContent("Screen Time access", value: approved ? "Allowed" : "Off")
                     } footer: {
-                        Text("Excludes Flow, Settings and system navigation when identifiable. Manage access in Settings → Screen Time. Your iPhone controls how much history is available. Flow doesn’t store or sync it.")
+                        Text("Excludes Flowbox, Settings and system navigation when identifiable. Manage access in Settings → Screen Time. Your iPhone controls how much history is available. Flowbox doesn’t store or sync it.")
                     }
                 }
                 .navigationTitle("App Activity").navigationBarTitleDisplayMode(.inline)
@@ -119,7 +119,7 @@ struct AppActivityView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("See time spent in other apps and your busiest hours. Usage stays on this device and won’t change your recorded time.")
-                Text("Allow Screen Time access for Flow to view your report.").foregroundStyle(Color.muted)
+                Text("Allow Screen Time access for Flowbox to view your report.").foregroundStyle(Color.muted)
                 if failed || authorization.authorizationStatus == .denied {
                     Text("Couldn’t load activity. Check Screen Time access in Settings and try again.")
                         .foregroundStyle(Color.error)

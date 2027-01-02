@@ -16,7 +16,7 @@ def dev_port(apk):
         package = "com.timebox.android.issue353.dev"
         if ("AndroidManifest.xml" not in archive.namelist()
                 or package.encode("utf-16le") not in archive.read("AndroidManifest.xml")):
-            raise ValueError("Expected the Flow Dev APK built by assembleDev.")
+            raise ValueError("Expected the Flowbox Dev APK built by assembleDev.")
         ports = {int(port) for name in archive.namelist()
                  if re.fullmatch(r"classes\d*\.dex", name)
                  for port in re.findall(rb"http://10\.0\.2\.2:(\d{1,5})/", archive.read(name))}
@@ -44,7 +44,7 @@ def check_dev(port):
         finally:
             connection.close()
         raise RuntimeError(f"Windows port {port} failed {path}. Check server ownership and APK port.")
-    print(f"Windows Dev health and synthetic auth route reachable on {port}. Verify account in Flow.")
+    print(f"Windows Dev health and synthetic auth route reachable on {port}. Verify account in Flowbox.")
 
 
 def relay_matches(pid, serial):
@@ -135,7 +135,7 @@ def video_preflight(serial):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apk", type=Path, help="Flow Dev emulator APK")
+    parser.add_argument("--apk", type=Path, help="Flowbox Dev emulator APK")
     parser.add_argument("--serial", help="This thread's bound emulator-NNNN")
     args = parser.parse_args()
     if not args.apk and not args.serial:

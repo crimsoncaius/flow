@@ -20,11 +20,11 @@ final class QuickTrackingLaunch {
     }
 }
 
-/// The control launches Flow. Only the foreground app may request microphone access,
+/// The control launches Flowbox. Only the foreground app may request microphone access,
 /// access a signed-in account or start the microphone.
 struct QuickTrackingIntent: AppIntent {
     static let title: LocalizedStringResource = "Quick Tracking"
-    static let description = IntentDescription("Open Flow to speak or type an activity.")
+    static let description = IntentDescription("Open Flowbox to speak or type an activity.")
     static let openAppWhenRun = true
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 

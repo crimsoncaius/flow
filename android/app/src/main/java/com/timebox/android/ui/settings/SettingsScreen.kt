@@ -172,7 +172,7 @@ fun SettingsScreen(
             SettingsGroup(title = "ChatGPT plan", scope = "All devices",
                 description = "Assistant and Quick Tracking use the plan connected on your computer.") {
                 if (plan.model == null) {
-                    Text("Connect ChatGPT in Flow on your computer under Settings → Connection.",
+                    Text("Connect ChatGPT in Flowbox on your computer under Settings → Connection.",
                         style = TimeboxTheme.type.bodySmall)
                 } else {
                     SettingRow(title = "Model", description = plan.models.find { it.slug == plan.model }?.name ?: plan.model) {
@@ -259,8 +259,8 @@ fun SettingsScreen(
                 val available = settings.canUploadVoice()
                 val scope = rememberCoroutineScope()
                 SettingRow(title = "Cloud transcription", description = if (available)
-                    "Send up to 30 seconds of English audio through Flow to Microsoft MAI-Transcribe via OpenRouter. Changing this setting resets personal hints."
-                else "Cloud transcription requires a secure connection to Flow. Android handles voice input when available.") {
+                    "Send up to 30 seconds of English audio through Flowbox to Microsoft MAI-Transcribe via OpenRouter. Changing this setting resets personal hints."
+                else "Cloud transcription requires a secure connection to Flowbox. Android handles voice input when available.") {
                     if (available) TimeboxSwitch(checked = settings.cloudTranscription, label = "Cloud transcription",
                         onCheckedChange = { value -> scope.launch { preferences.setCloudTranscription(value) } })
                 }
@@ -469,7 +469,7 @@ private fun PlannedBlockReminderRows(
         }
     } }
     if (settings.enabled && !exactAlarmsAllowed) {
-        SettingRow(title = "Reminders may arrive a few minutes late", description = "Exact alarms are not allowed for Flow") {
+        SettingRow(title = "Reminders may arrive a few minutes late", description = "Exact alarms are not allowed for Flowbox") {
             TextButton(onClick = onRequestExactAlarms) { Text("Allow exact alarms") }
         }
     }

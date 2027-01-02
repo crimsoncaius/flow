@@ -102,7 +102,7 @@ internal fun RangeQuestion(
             .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.AutoAwesome, "Flow Assistant", Modifier.size(20.dp), tint = colors.accent)
+                    Icon(Icons.Outlined.AutoAwesome, "Flowbox Assistant", Modifier.size(20.dp), tint = colors.accent)
                     Text("${draft.name} · $date · What time?", Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite }, style = type.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Dismiss draft") }

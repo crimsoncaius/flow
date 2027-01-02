@@ -136,9 +136,9 @@ struct CalendarEventEditor: View {
                 .disabled(note.count > 50_000)
                 .accessibilityIdentifier("calendar.previewMetadata")
         } header: {
-            Text("Flow details")
+            Text("Flowbox details")
         } footer: {
-            Text("Creating a Task Type saves it to your catalog. Changes to this meeting stay in Flow and require confirmation.")
+            Text("Creating a Task Type saves it to your catalog. Changes to this meeting stay in Flowbox and require confirmation.")
         }
     }
 

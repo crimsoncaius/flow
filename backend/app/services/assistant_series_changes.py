@@ -533,7 +533,7 @@ def prepare(db, command, now, *, apply=False):
         savepoint.rollback()
     configuration = _configuration_details(before, after, fields)
     if action == "create_series" and "task_type_id" not in fields:
-        configuration.append("After saving, Flow may reuse a Task Type or create a broad category.")
+        configuration.append("After saving, Flowbox may reuse a Task Type or create a broad category.")
     if backfill and backfill.past_cycles:
         configuration.append(f"Backfill {backfill.past_cycles} past periods and {backfill.past_tasks} past Tasks")
     guard = [today, saved, before, after, effects]

@@ -274,11 +274,11 @@ internal fun DeliverySettings(permission: Boolean, settings: () -> Unit) {
     val request = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) scope.launch { model.register() }
-        else model.issue = "Allow notifications in system settings. Updates stay in Flow."
+        else model.issue = "Allow notifications in system settings. Updates stay in Flowbox."
     }
 
     SettingsGroup("Notifications", "This device") {
-        SettingRow("Assistant alerts", if (!model.available) "System delivery is unavailable. Updates stay in Flow."
+        SettingRow("Assistant alerts", if (!model.available) "System delivery is unavailable. Updates stay in Flowbox."
             else "Get a notification when Assistant finishes while you’re away.") {
             TextButton({
                 if (model.subscribed) scope.launch { model.change("disable") }
@@ -291,7 +291,7 @@ internal fun DeliverySettings(permission: Boolean, settings: () -> Unit) {
         model.issue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
     SettingsGroup("Privacy", "All devices") {
-        SettingRow("Show previews", "Private commands stay in Flow.") {
+        SettingRow("Show previews", "Private commands stay in Flowbox.") {
             Box {
                 TextButton({ menu = true }) { Text(options.getValue(model.mode) + " ▾") }
                 DropdownMenu(menu, { menu = false }) {

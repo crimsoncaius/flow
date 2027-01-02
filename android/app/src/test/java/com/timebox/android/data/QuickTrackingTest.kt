@@ -131,7 +131,7 @@ class QuickTrackingTest {
             val reference = repository.freshQuickReference().toString()
             val expected = now.plusSeconds(13 * 60L).toString()
             assertEquals(expected, reference)
-            val command = result(at = reference, timing = "now").copy(receivedAt = reference, blockName = "Flow")
+            val command = result(at = reference, timing = "now").copy(receivedAt = reference, blockName = "Flowbox")
             repository.applyQuick(command, repository.quickFingerprint())
             val saved = repository.state.value.snapshot!!
             assertEquals(expected, saved.records.single { it.id == row.id }.endAt)

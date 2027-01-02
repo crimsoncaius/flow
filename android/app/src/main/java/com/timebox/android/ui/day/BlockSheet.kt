@@ -211,7 +211,7 @@ internal fun BlockSheet(
         }
         if (block?.googleCalendar != null) {
             Text(
-                "ONLY IN FLOW", Modifier.padding(top = 8.dp).semantics { heading() },
+                "ONLY IN FLOWBOX", Modifier.padding(top = 8.dp).semantics { heading() },
                 style = TimeboxTheme.type.laneLabel, color = colors.onVariant,
             )
         } else if (state.draft?.taskId != null) {
@@ -278,7 +278,7 @@ internal fun BlockSheet(
         lane = Lane.Planned,
         kicker = "Planned block",
         title = if (block.googleCalendar != null && !block.googleCalendar.frozen) "Leave this meeting out?" else "Delete planned block ${hhmm(block.startMinute)} – ${hhmm(block.endMinute)}?",
-        body = if (block.googleCalendar != null) "The Flow plan is removed. The Google event and recorded activity stay unchanged." else "The plan is removed. Recorded time is unchanged.",
+        body = if (block.googleCalendar != null) "The Flowbox plan is removed. The Google event and recorded activity stay unchanged." else "The plan is removed. Recorded time is unchanged.",
         onDismiss = { deleting = false },
         tone = DialogTone.Destructive,
         primary = SheetPrimary.Action(if (block.googleCalendar != null && !block.googleCalendar.frozen) "Leave out" else "Delete block") { deleting = false; onDelete() },

@@ -520,9 +520,9 @@ it('keeps Undo and the exact retry when a Task Type change never arrived', async
   const { repository, server, id, reading, meals } = await typeChange()
   server.deliver = false
   server.reply = false
-  await expect(repository.changeQuickType(id, reading)).rejects.toThrow('Cannot reach Flow')
-  await expect(repository.changeQuickType(id, reading)).rejects.toThrow('Cannot reach Flow')
-  await expect(repository.changeQuickType(id, meals)).rejects.toThrow('Cannot reach Flow')
+  await expect(repository.changeQuickType(id, reading)).rejects.toThrow('Cannot reach Flowbox')
+  await expect(repository.changeQuickType(id, reading)).rejects.toThrow('Cannot reach Flowbox')
+  await expect(repository.changeQuickType(id, meals)).rejects.toThrow('Cannot reach Flowbox')
   const operations = server.types.map(body => body.operation_id)
   expect(operations[1]).toBe(operations[0])
   expect(operations[2]).not.toBe(operations[0])

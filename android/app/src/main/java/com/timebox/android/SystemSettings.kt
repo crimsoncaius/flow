@@ -29,7 +29,7 @@ internal enum class SystemSetting(val unavailable: String) {
     UsageAccess("Couldn’t open usage access. Search Android Settings for Usage access."),
     Assistant("Couldn’t open assistant settings. Check Default apps in Android Settings."),
     VoiceInput("Couldn’t open voice input settings. Check Voice input in Android Settings."),
-    AppDetails("Couldn’t open app settings. Check Flow permissions in Android Settings.");
+    AppDetails("Couldn’t open app settings. Check Flowbox permissions in Android Settings.");
 
     internal fun intents(packageName: String, sdk: Int): List<Intent> = buildList {
         val app = Uri.fromParts("package", packageName, null)

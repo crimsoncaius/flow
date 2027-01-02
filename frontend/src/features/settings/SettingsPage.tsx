@@ -18,7 +18,7 @@ export function SettingsPage() {
   const { hash, search, key } = useLocation()
   const sections: ComponentProps<typeof SettingsSection>[] = [
     { id: 'settings-plugins', title: 'Plugins', scope: 'shared', children: <WorkoutPluginSettings /> },
-    { id: 'settings-google', title: 'Google Calendar', scope: 'shared', description: multiUser ? 'Connecting Calendar is separate from signing in to Flow.' : undefined, children: <GoogleCalendar /> },
+    { id: 'settings-google', title: 'Google Calendar', scope: 'shared', description: multiUser ? 'Connecting Calendar is separate from signing in to Flowbox.' : undefined, children: <GoogleCalendar /> },
     { id: 'settings-day', title: 'Day & time', scope: 'shared', children: <ReportingTimezoneSettings /> },
     { id: 'settings-focus', title: 'Focus & check-ins', scope: 'device', children: <><FocusWakeSettings /><CheckInSettings /></> },
     { id: 'settings-assistant', title: 'Assistant & voice', scope: 'shared', children: <AssistantSettings /> },
@@ -27,7 +27,7 @@ export function SettingsPage() {
       id: 'settings-reminders',
       title: 'Reminders',
       scope: 'device',
-      description: multiUser ? 'Configure account schedules under Notifications.' : 'Keep Flow open. Daily reminders only appear during the scheduled minute, so a sleeping device can miss them. Allow browser notifications for background tabs.',
+      description: multiUser ? 'Configure account schedules under Notifications.' : 'Keep Flowbox open. Daily reminders only appear during the scheduled minute, so a sleeping device can miss them. Allow browser notifications for background tabs.',
       children: multiUser ? <button className="p-4 text-sm text-accent" onClick={() => { const panel=document.querySelector<HTMLDetailsElement>('#account-reminders'); if(panel) { panel.open=true; panel.scrollIntoView() } }}>Reminder schedules</button> : <LocalReminderSettings />,
     },
     ...multiUser ? [] : [{ id: 'settings-connection', title: 'Connection', scope: 'device' as const, children: <><ApiKeySetting /><ChatGPTSettings /></> }],

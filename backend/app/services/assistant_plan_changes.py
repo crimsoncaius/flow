@@ -362,7 +362,7 @@ def prepare(db, command, now, *, apply=False):
         title = f"Create Planned Block {task.title if task else body.name or type_name}"
         details = [span(a, b, zone), f"Task Type · {type_name}"]
         if body.name and not task and "task_type_id" not in data:
-            details.append("After saving, Flow may reuse a Task Type or create a broad category.")
+            details.append("After saving, Flowbox may reuse a Task Type or create a broad category.")
         if task:
             details.append(f"Link to {task.title}.")
             if task.ready_to_plan:

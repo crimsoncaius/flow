@@ -41,7 +41,7 @@ def register(server, request, day_details, resolve_days):
 
     @server.tool(annotations=CHANGE)
     async def update_planned_block(day: Day, block_id: Id, changes: BlockChanges) -> dict[str, Any]:
-        """Move, resize, rename, or relink a Flow-managed Planned Block. day identifies its original day.
+        """Move, resize, rename, or relink a Flowbox-managed Planned Block. day identifies its original day.
         Linked blocks display the task title. Rename the task to change it.
         changes.day moves it to another date. Null name or task_id clears that field. Returns the original day.
         """
@@ -58,7 +58,7 @@ def register(server, request, day_details, resolve_days):
 
     @server.tool(annotations=CHANGE)
     async def delete_planned_block(day: Day, block_id: Id) -> dict[str, Any]:
-        """Remove a Flow-managed Planned Block and return the updated day."""
+        """Remove a Flowbox-managed Planned Block and return the updated day."""
         resolved_day, = await resolve_days(day)
         await check_planned(resolved_day, block_id)
         return day_details(await request("DELETE", f"/days/{resolved_day}/blocks/{block_id}"))

@@ -10,7 +10,7 @@ from app.services import voice_transcription as voice
 
 PATH = "/assistant/transcribe"
 HEADERS = {"X-API-Key": "device"}
-RECORDING = {"pcm": "AQIDBA==", "hints": ["Flow", "Weekly Wrap"]}
+RECORDING = {"pcm": "AQIDBA==", "hints": ["Flowbox", "Weekly Wrap"]}
 
 
 @pytest.fixture(autouse=True)
@@ -55,10 +55,10 @@ def test_transcription_contract(client, monkeypatch):
         with wave.open(io.BytesIO(base64.b64decode(json["input_audio"]["data"]))) as audio:
             assert audio.getparams()[:4] == (1, 2, 16000, 2)
             assert audio.readframes(2) == bytes([1, 2, 3, 4])
-        return httpx.Response(200, json={"text": " Open Flow ", "private": True}, request=httpx.Request("POST", url))
+        return httpx.Response(200, json={"text": " Open Flowbox ", "private": True}, request=httpx.Request("POST", url))
 
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
-    assert client.post(PATH, headers=HEADERS, json=RECORDING).json() == {"text": "Open Flow"}
+    assert client.post(PATH, headers=HEADERS, json=RECORDING).json() == {"text": "Open Flowbox"}
 
 
 @pytest.mark.parametrize("failure", [429, 500, None, [], {"text": " "}, {"text": "x" * 4001}, {"text": 42}])

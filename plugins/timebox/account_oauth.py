@@ -25,7 +25,7 @@ def secure_url(value):
         or "\\" in value
     ):
         raise ValueError(
-            "Flow requires HTTPS or HTTP loopback URLs without credentials, query or fragment."
+            "Flowbox requires HTTPS or HTTP loopback URLs without credentials, query or fragment."
         )
     return value.rstrip("/")
 
@@ -97,11 +97,11 @@ class LocalAuthorization:
                 )
                 if not response.is_success:
                     self.refresh = None
-                    raise ValueError("Flow authorization expired or was revoked. Connect again.")
+                    raise ValueError("Flowbox authorization expired or was revoked. Connect again.")
                 tokens = response.json()
                 self.grant = await self.verifier.verify_token(tokens["access_token"])
                 if not self.grant:
-                    raise ValueError("Flow rejected this MCP grant.")
+                    raise ValueError("Flowbox rejected this MCP grant.")
                 self.refresh = {
                     "client_id": data["client_id"],
                     "grant_type": "refresh_token",
@@ -132,7 +132,7 @@ class LocalAuthorization:
                     result.set_result(query.get("code", [None])[0])
                     writer.write(
                         b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\n"
-                        b"Connection: close\r\n\r\nReturn to your Flow client. You may close this tab."
+                        b"Connection: close\r\n\r\nReturn to your Flowbox client. You may close this tab."
                     )
                 await writer.drain()
             except (ValueError, TimeoutError, OSError):
@@ -146,7 +146,7 @@ class LocalAuthorization:
             registration = await client.post(
                 "/oauth/register",
                 json={
-                    "client_name": os.getenv("TIMEBOX_MCP_CLIENT_NAME", "Flow local plugin"),
+                    "client_name": os.getenv("TIMEBOX_MCP_CLIENT_NAME", "Flowbox local plugin"),
                     "redirect_uris": [redirect],
                     "token_endpoint_auth_method": "none",
                     "scope": scope,
@@ -169,13 +169,13 @@ class LocalAuthorization:
             if not await asyncio.to_thread(
                 webbrowser.open, self.verifier.issuer + "/oauth/authorize?" + query
             ):
-                raise ValueError("Could not open your browser to authorize Flow.")
+                raise ValueError("Could not open your browser to authorize Flowbox.")
             try:
                 code = await asyncio.wait_for(result, timeout=300)
             except TimeoutError:
-                raise ValueError("Flow approval timed out.") from None
+                raise ValueError("Flowbox approval timed out.") from None
             if not code:
-                raise ValueError("Flow access was not approved.")
+                raise ValueError("Flowbox access was not approved.")
             return {
                 "client_id": client_id,
                 "grant_type": "authorization_code",

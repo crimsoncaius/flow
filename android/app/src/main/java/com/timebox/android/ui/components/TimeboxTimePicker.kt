@@ -106,7 +106,7 @@ internal fun snapToStep(time: LocalTime, step: Int, latest: LocalTime = LocalTim
     return minOf(LocalTime.of(time.hour, minute), LocalTime.of(latest.hour, latest.minute / step * step))
 }
 
-/** Always 24-hour: Flow shows `HH:mm` everywhere. */
+/** Always 24-hour: Flowbox shows `HH:mm` everywhere. */
 internal fun pickerLabel(time: LocalTime): String = "%02d:%02d".format(time.hour, time.minute)
 
 /** Compact chip duration: `30m`, `1h`, `1h 30m`. */
@@ -117,7 +117,7 @@ fun shortDuration(minutes: Long): String {
 }
 
 /**
- * Flow's one time picker: a bottom sheet with a kicker, the chosen time as the title, optional
+ * Flowbox's one time picker: a bottom sheet with a kicker, the chosen time as the title, optional
  * presets, hour and minute wheels and a minute step. Scrolling never commits; Set does, and Cancel,
  * Back, swipe or the scrim leave the caller unchanged. [problem] names why a time cannot be set, and
  * the primary button shows it instead of Set. [lane] colors the kicker only; selection and Set use

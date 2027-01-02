@@ -743,7 +743,7 @@ private struct TypeDetail: View {
         Form {
             if let message { Text(message).foregroundStyle(.red) }
             if reserved {
-                Section("Path") { Text("Flow reserves unspecified for unclassified Blocks.") }
+                Section("Path") { Text("Flowbox reserves unspecified for unclassified Blocks.") }
             } else {
                 Section("Path") {
                     Text(deletion?.name ?? type["name"].string ?? "")

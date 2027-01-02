@@ -12,7 +12,7 @@ final class AccountStorage {
             switch self {
             case .storage: "Couldn’t save or read account data. Check available storage and retry."
             case .locked: "Can’t open this account’s saved data. Unlock the phone and retry."
-            case .newerVersion: "Update Flow to open this account’s saved data."
+            case .newerVersion: "Update Flowbox to open this account’s saved data."
             }
         }
     }

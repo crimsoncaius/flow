@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 
 test.describe('Theme behavior', () => {
   test('system-dark-preference', async ({ page }) => {
-    // 1. Open Flow with no saved theme while the browser prefers dark colors.
+    // 1. Open Flowbox with no saved theme while the browser prefers dark colors.
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.addInitScript(() => localStorage.removeItem('timebox-theme'))
     await page.goto('/settings')

@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { expect, it, vi } from 'vitest'
 
 const source = readFileSync('public/assistant-push.js', 'utf8')
-const message = { binding: 'alice', id: 'notice', version: 3, revision: 7, title: 'Flow',
+const message = { binding: 'alice', id: 'notice', version: 3, revision: 7, title: 'Flowbox',
   text: 'Assistant has a question.', actions: ['reply'], badge: 1 }
 function worker() {
   const handlers = {}

@@ -53,7 +53,7 @@ isolates the effect of the hub restart.
    host maintenance with the owner. Check wrapper invocation and relay
    discovery before considering a hub restart, testing one change at a time.
 
-## Separate Flow Dev symptom
+## Separate Flowbox Dev symptom
 
 The local Dev APK used 10.0.2.2:18056 and Windows served 127.0.0.1:18056.
 The staged Windows APK could not be read, so the installed origin is unverified.
@@ -77,7 +77,7 @@ unresponsive dialogs. This checks still capture and interaction. Continuous
 panel playback was not independently observed. The original stall did not recur.
 
 With a dedicated Windows Dev server on port 18495, sign in as Alice, stop
-only that disposable server and relaunch. The probe failed health and Flow
+only that disposable server and relaunch. The probe failed health and Flowbox
 showed “Could not verify this account”. Start a fresh synthetic server on the
 same port. Health and auth probes now pass. Retry showed “Your session has
 expired. Sign in again.” Signing in again restored the planner through another

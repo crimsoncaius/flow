@@ -85,9 +85,9 @@ def test_privacy_claim_reconciliation_and_withdrawal(sim, chat, mode, platform):
     data = packet[2].data
     assert data["badge"] == 1 and data["id"] == key
     if mode in ("summary", "hidden"):
-        assert data["title"] == "Flow"
+        assert data["title"] == "Flowbox"
     if mode == "hidden":
-        assert data["text"] == "Open Flow to see the update."
+        assert data["text"] == "Open Flowbox to see the update."
     assert ("Secret" in json.dumps(data)) == (mode == "full")
     assert ("reply" in data["actions"]) == (mode != "hidden")
     assert "diary" not in json.dumps(data)

@@ -185,7 +185,7 @@ internal fun AccountSettings(
     if (page == null) directory(account?.email, grants?.distinctBy { it.groupId }?.size)
     if (page == SettingsPage.Account) SettingsGroup(title = "Account", scope = "Google") {
         val identity = account
-        SettingRow(identity?.email ?: "Flow account", identity?.let {
+        SettingRow(identity?.email ?: "Flowbox account", identity?.let {
             (if (it.admin) "Administrator" else "Member") + " · ${it.status} · This device"
         }) {
             TextButton(onClick = {
@@ -205,7 +205,7 @@ internal fun AccountSettings(
                         return@TextButton
                     }
                     runAction {
-                        val explanation = "This ends all Flow app and browser sessions for ${identity.email}. Connected assistants keep their access. Unsent commands and recordings on this device will be discarded."
+                        val explanation = "This ends all Flowbox app and browser sessions for ${identity.email}. Connected assistants keep their access. Unsent commands and recordings on this device will be discarded."
                         val detail = if (planner.workouts.hasPendingChanges()) "$explanation\n\n$PendingWorkoutSignOut" else explanation
                         confirmation = Confirmation("Sign out everywhere?", detail, label = "Sign out everywhere") {
                             api.signOutAll()
@@ -230,7 +230,7 @@ internal fun AccountSettings(
                         message = "Sync or review your task changes before deleting your account."
                         return@TextButton
                     }
-                    confirmation = Confirmation("Delete account?", "${identity.email} will lose access to Flow. Sign in again within 30 days to recover this planner. After that, deletion is permanent.", label = "Delete account", tone = DialogTone.Destructive) {
+                    confirmation = Confirmation("Delete account?", "${identity.email} will lose access to Flowbox. Sign in again within 30 days to recover this planner. After that, deletion is permanent.", label = "Delete account", tone = DialogTone.Destructive) {
                         api.deleteAccount()
                         if (planner.lease.active) onSignOut()
                     }

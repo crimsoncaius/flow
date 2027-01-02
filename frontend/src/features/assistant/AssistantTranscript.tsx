@@ -283,7 +283,7 @@ export function AssistantTranscript({ savedTaskResults, submissions, getScreen, 
           update(run.id, { status: 'stopped' })
         }
       } else if (active.current === run) {
-        if (!hasAssistantReply(exchange)) throw new Error('Flow returned an empty response. Please retry.')
+        if (!hasAssistantReply(exchange)) throw new Error('Flowbox returned an empty response. Please retry.')
         tasks.complete(run.id)
         previous.current.push(run.id)
         markEarlier(run.id)
@@ -403,7 +403,7 @@ export function AssistantTranscript({ savedTaskResults, submissions, getScreen, 
       {exchange === last && exchange.error !== waiting && (exchange.status === 'stopped' || exchange.status === 'interrupted') &&
         <button type="button" disabled={busy || composerBlocked} onClick={() => void send(exchange.question, exchange.replyTo)}>Retry</button>}
     </article>)}</div>
-    {busy && <p role="status" className="assistant-tool-status">{stopping ? 'Stopping…' : reading ? 'Reading Flow data…' : 'Thinking…'}</p>}
+    {busy && <p role="status" className="assistant-tool-status">{stopping ? 'Stopping…' : reading ? 'Reading Flowbox data…' : 'Thinking…'}</p>}
     {controlError && <p role="alert">{controlError}</p>}
     {earlier && <button className="assistant-earlier" onClick={() => {
       document.querySelector('[data-exchange="' + earlier + '"]')?.scrollIntoView({ block: 'center' })

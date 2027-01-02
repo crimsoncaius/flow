@@ -309,11 +309,11 @@ final class WorkoutStore {
         } catch let failure as HTTPFailure where failure.kind == .forbidden && !change.enablesWorkouts {
             try await fetch()
             guard journal.confirmed?["enabled"] == true else { return false }
-            try reject(failure.detail ?? "Flow couldn’t save this change. Review the entry and retry.")
+            try reject(failure.detail ?? "Flowbox couldn’t save this change. Review the entry and retry.")
             return false
         } catch let failure as HTTPFailure where (400..<500).contains(failure.status) &&
             failure.kind != .unauthorized && failure.kind != .upgradeRequired && failure.status != 429 {
-            try reject(failure.detail ?? "Flow couldn’t save this change. Review the entry and retry.")
+            try reject(failure.detail ?? "Flowbox couldn’t save this change. Review the entry and retry.")
             return false
         }
     }

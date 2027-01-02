@@ -65,7 +65,7 @@ sealed interface PlanningCommitOutcome {
     data object Ignored : PlanningCommitOutcome
 }
 
-/** Internal seam between planning policy and the owned Flow transport. */
+/** Internal seam between planning policy and the owned Flowbox transport. */
 internal interface PlanningSessionTransport {
     suspend fun loadScopedTasks(planningDate: LocalDate?): Result<List<BattleTask>>
     suspend fun commit(placements: List<PlanningCommitPlacement>): Result<List<Day>>

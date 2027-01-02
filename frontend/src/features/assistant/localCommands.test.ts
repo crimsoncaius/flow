@@ -67,7 +67,7 @@ it('retains review decisions until an explicit edit, cancellation or sign-out', 
 
 it('retains wrapped network failures and outages, and respects explicit rejections', () => {
   const attempt = (run_id: string, error: Error) => stage({ run_id, message: 'List my tasks' })?.wait(error)
-  expect(attempt('one', new Error('Cannot reach Flow.', { cause: new TypeError() }))).toBe(true)
+  expect(attempt('one', new Error('Cannot reach Flowbox.', { cause: new TypeError() }))).toBe(true)
   expect(attempt('two', new ApiHttpError(503, 'Service temporarily unavailable'))).toBe(true)
   expect(attempt('three', new ApiHttpError(409, 'Conversation changed'))).toBe(false)
   expect(pendingLocal().map((row) => row.body.run_id).sort()).toEqual(['one', 'two'])

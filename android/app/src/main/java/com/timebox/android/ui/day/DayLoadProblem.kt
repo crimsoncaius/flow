@@ -55,7 +55,7 @@ internal fun staleDayStatus(problem: LoadProblem): String = when (problem) {
     LoadProblem.Other -> "Couldn't refresh this day. Showing what was last loaded."
 }
 
-private val signedOutMessage = if (com.timebox.android.BuildConfig.MULTI_USER) "Sign in to Flow again."
+private val signedOutMessage = if (com.timebox.android.BuildConfig.MULTI_USER) "Sign in to Flowbox again."
     else "This server needs a valid API key. Check it in Settings."
 
 private val couldNotLoadFormatter = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)

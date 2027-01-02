@@ -55,7 +55,7 @@ class GoogleCalendarSettingsTest {
             var selection by remember { mutableStateOf<List<String>?>(null) }
             TimeboxTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    GoogleCalendarSettings(snapshot, null, if (offline) "Cannot reach Flow." else null, null, false,
+                    GoogleCalendarSettings(snapshot, null, if (offline) "Cannot reach Flowbox." else null, null, false,
                         selection, { selection = it }, onConnect = {}, onRefresh = {}, onRetry = { offline = false },
                         onReview = { reviews++ }, onDisconnect = {}, onForget = {}, onDismissError = {})
                 }
@@ -81,7 +81,7 @@ class GoogleCalendarSettingsTest {
         var retries = 0
         compose.setContent {
             TimeboxTheme {
-                GoogleCalendarSettings(null, null, "Cannot reach Flow.", null, false, null, {},
+                GoogleCalendarSettings(null, null, "Cannot reach Flowbox.", null, false, null, {},
                     onConnect = {}, onRefresh = {}, onRetry = { retries++ }, onReview = {},
                     onDisconnect = {}, onForget = {}, onDismissError = {})
             }

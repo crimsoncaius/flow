@@ -116,7 +116,7 @@ struct ExcludedAppsEditor: View {
                     ContentUnavailableView("Couldn’t load excluded apps", systemImage: "exclamationmark.triangle",
                         description: Text("Reopen App Activity and try again."))
                 } else {
-                    FamilyActivityPicker(headerText: "Choose individual apps. Flow, Settings and system navigation are already excluded when identifiable.",
+                    FamilyActivityPicker(headerText: "Choose individual apps. Flowbox, Settings and system navigation are already excluded when identifiable.",
                                          selection: $draft)
                         .id(reset)
                     if hasUnsupportedItems {

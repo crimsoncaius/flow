@@ -1,4 +1,4 @@
-"""Optional PostHog export for authenticated Flow accounts."""
+"""Optional PostHog export for authenticated Flowbox accounts."""
 
 import datetime as dt
 import logging

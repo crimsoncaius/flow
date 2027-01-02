@@ -1,6 +1,6 @@
 # USB phone reservations
 
-Use the enrolled iPhone 17e or Samsung SM-S918B for interactive Flow Dev
+Use the enrolled iPhone 17e or Samsung SM-S918B for interactive Flowbox Dev
 hardware tests and overflow on the Mac. Prefer an available iPhone simulator
 for ordinary checks. For Android, try Windows and then the Mac with
 [nonblocking admission](android-emulators.md#host-queues). Try the phone

@@ -223,7 +223,7 @@ final class TrackingStore {
 
     static func message(_ error: Error) -> String {
         if let failure = error as? HTTPFailure { return failure.detail ?? "Couldn’t sync activity. Try again." }
-        if error is URLError { return "Couldn’t reach Flow. Saved changes will retry when connected." }
+        if error is URLError { return "Couldn’t reach Flowbox. Saved changes will retry when connected." }
         return error.localizedDescription
     }
 

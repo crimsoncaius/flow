@@ -7,9 +7,9 @@ export const assistantCapabilities = ['account_policy_v1', 'questions_v1', 'trac
 export const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
 
 export function assistantError(error: unknown) {
-  if (error instanceof TypeError) return 'Cannot reach Flow. Check your connection and retry.'
-  if (error instanceof Error && error.name === 'TimeoutError') return 'Flow took too long to respond. Please retry.'
-  return error instanceof Error ? error.message : 'Could not connect to Flow. Please retry.'
+  if (error instanceof TypeError) return 'Cannot reach Flowbox. Check your connection and retry.'
+  if (error instanceof Error && error.name === 'TimeoutError') return 'Flowbox took too long to respond. Please retry.'
+  return error instanceof Error ? error.message : 'Could not connect to Flowbox. Please retry.'
 }
 
 export async function streamAssistant(
@@ -33,7 +33,7 @@ export async function streamAssistant(
   }
   accepted?.()
   refreshCommands()
-  if (!response.body) throw new Error('Flow returned no response. Please retry.')
+  if (!response.body) throw new Error('Flowbox returned no response. Please retry.')
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()

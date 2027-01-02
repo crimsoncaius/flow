@@ -1,15 +1,16 @@
 import { Fragment, useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { productName } from '../../lib/brand'
 import { applyDocumentTheme, preferredTheme, THEME_STORAGE_KEY } from '../../lib/theme'
 import type { AccountSession, createStagingAuth } from './stagingAuth'
 import './StagingAuthGate.css'
 
 const messages = {
   checking: 'Checking your session…',
-  'signed-out': 'Use the Google account invited to Flow.',
+  'signed-out': `Use the Google account invited to ${productName}.`,
   failed: 'Google sign-in didn’t finish. Please try again.',
   invalid: 'Your session expired. Sign in again.',
-  refused: 'Flow is invite-only. This Google account hasn’t been invited.',
-  unavailable: 'Couldn’t reach Flow. Check your connection and try again.',
+  refused: `${productName} is invite-only. This Google account hasn’t been invited.`,
+  unavailable: `Couldn’t reach ${productName}. Check your connection and try again.`,
   recoverable: 'Your account is scheduled for deletion. Recover it within 30 days of your request to keep your planner.',
   'recovery-failed': 'Couldn’t recover your account. Try again or sign in with another account.',
 }
@@ -49,7 +50,7 @@ export function StagingAuthGate({ auth, children }: {
       <section className="staging-auth-login">
         <div className="staging-auth-brand">
           <img className="staging-auth-mark" src="/favicon.svg" alt="" />
-          Flow
+          {productName}
         </div>
         <h1>Open your day</h1>
         <p role="status" className="staging-auth-status" data-error={error || undefined}>{messages[state]}</p>

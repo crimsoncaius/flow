@@ -626,7 +626,7 @@ struct DayEditor: View {
         } message: { _ in
             Text("This ends any current recording for the Task and removes its future plans. Recorded time stays in your history.")
         }
-        .confirmationDialog(excludeMeeting ? "Exclude this meeting from Flow? It will remain in Google Calendar." :
+        .confirmationDialog(excludeMeeting ? "Exclude this meeting from Flowbox? It will remain in Google Calendar." :
                                 "Delete this Planned Block?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(excludeMeeting ? "Exclude" : "Delete", role: .destructive) {
                 guard let item else { return }

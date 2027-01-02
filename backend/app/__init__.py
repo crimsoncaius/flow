@@ -1,1 +1,1 @@
-"""Flow API application package."""
+"""Flowbox API application package."""

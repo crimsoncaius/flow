@@ -1,8 +1,8 @@
-# Flow
+# Flowbox
 
-Timebox is now [Flow](https://flow-dayplanner.vercel.app). Your existing account and planner still work. See [switching web addresses](docs/DEPLOYMENT.md#flow-compatibility) for sign-in and pending edits.
+Flow is now [Flowbox](https://flow-dayplanner.vercel.app). Your existing account and planner still work. See [switching web addresses](docs/DEPLOYMENT.md#flowbox-compatibility) for sign-in and pending edits.
 
-Flow combines a dual-lane daily planner with a task and project backlog. The **React + Tailwind** web app, native **Kotlin + Compose** Android app and [SwiftUI iPhone client](ios/README.md) share a **FastAPI + Postgres** backend. The iPhone client supports synthetic Dev accounts and requires separate configuration for signed testing.
+Flowbox combines a dual-lane daily planner with a task and project backlog. The **React + Tailwind** web app, native **Kotlin + Compose** Android app and [SwiftUI iPhone client](ios/README.md) share a **FastAPI + Postgres** backend. The iPhone client supports synthetic Dev accounts and requires separate configuration for signed testing.
 
 Plan and track **planned** vs **actual** time blocks on a 30-minute grid, pull Ready to Plan tasks onto the day, and manage projects, subtasks, deadlines, reminders, recurring work, archives, and trash. The backend uses a **fixed app timezone** (`APP_TIMEZONE`) so every device agrees on “today”.
 
@@ -14,7 +14,7 @@ The [benchmark catalog](benchmarks/README.md) lists the routing, Assistant, voic
 
 ## MCP plugins and connectors
 
-Manage tasks, plans, recorded activity, Habits, recurring routines, Time Goals, and the shared Reporting Time Zone from ChatGPT, Codex, or Claude. Read Chronicle and Trends for progress reports. [Install the Flow MCP plugin or connect a hosted server](plugins/timebox/README.md).
+Manage tasks, plans, recorded activity, Habits, recurring routines, Time Goals, and the shared Reporting Time Zone from ChatGPT, Codex, or Claude. Read Chronicle and Trends for progress reports. [Install the Flowbox MCP plugin or connect a hosted server](plugins/timebox/README.md).
 
 ## Prerequisites
 
@@ -62,7 +62,7 @@ On Windows, the review launcher verifies the registered ports, Postgres identity
 .\scripts\launch-timebox.ps1
 ```
 
-It writes logs and machine-readable `status.json` under `%LOCALAPPDATA%\Temp\timebox-launch`. Use `.\scripts\stop-timebox.ps1` to stop only processes and containers whose Flow identity is verified. Pass `-KeepDatabase` or `-KeepAndroid` when those surfaces should remain running.
+It writes logs and machine-readable `status.json` under `%LOCALAPPDATA%\Temp\timebox-launch`. Use `.\scripts\stop-timebox.ps1` to stop only processes and containers whose Flowbox identity is verified. Pass `-KeepDatabase` or `-KeepAndroid` when those surfaces should remain running.
 
 To use a personal ChatGPT subscription for Assistant, follow [Use a ChatGPT plan locally](docs/assistant.md#use-a-chatgpt-plan-locally) before starting the API.
 
@@ -86,7 +86,7 @@ npm run dev:review
 
 The review command proxies `/api` to `http://127.0.0.1:8001` by default. Open `http://127.0.0.1:5176`.
 
-These commands use the workspace's registered Flow ports. The Android emulator's debug build also defaults to API port `8001`.
+These commands use the workspace's registered Flowbox ports. The Android emulator's debug build also defaults to API port `8001`.
 
 ## Tests
 

@@ -5,6 +5,7 @@ import { getActivityRepository } from '../features/activity/activityRepository'
 import { plannerSync } from '../features/battle-plan/plannerSync'
 import { CurrentActivityControl } from '../features/activity/CurrentActivityControl'
 import { CommandBar } from '../features/activity/CommandBar'
+import { productName } from '../lib/brand'
 import { api } from '../lib/api'
 import { plannerKey } from '../lib/plannerSession'
 import { calendarIsoDateInTimeZone } from '../lib/time'
@@ -202,13 +203,13 @@ export function Layout({ children, mainClassName }: { children: ReactNode; mainC
   return <div className="min-h-screen bg-surface font-body text-on-surface selection:bg-primary-container selection:text-on-primary-container dark:bg-dark-background dark:text-dark-on-surface">
     <aside className={`fixed inset-y-0 left-0 z-60 hidden overflow-y-auto border-r border-outline-variant/40 bg-surface pb-4 lg:block ${collapsed ? 'w-14 px-1' : 'w-[232px] px-2'}`}>
       <div className={`sticky top-0 z-20 mb-2 flex h-(--app-header-height) items-center bg-surface ${collapsed ? 'justify-center' : 'justify-between pl-3'}`}>
-        {!collapsed && <span className="font-headline text-lg font-bold tracking-tight">Flow</span>}
+        {!collapsed && <span className="font-headline text-lg font-bold tracking-tight">{productName}</span>}
         <button className={iconButton} aria-label={toggleLabel} aria-expanded={!collapsed} aria-keyshortcuts="[" title={`${toggleLabel} ([)`} onClick={() => setCollapsed(!collapsed)}><Icon name={collapsed ? 'left_panel_open' : 'left_panel_close'} /></button>
       </div>
       {directory(true)}
     </aside>
     <dialog ref={menu} aria-label="Navigation" className="m-auto max-h-[90dvh] w-80 rounded-2xl bg-surface p-4 text-on-surface backdrop:bg-black/50 dark:bg-dark-background dark:text-dark-on-surface">
-      <div className="flex items-center justify-between pl-3">Flow<button aria-label="Close navigation" className={iconButton} onClick={() => menu.current?.close()}><Icon name="close" /></button></div>
+      <div className="flex items-center justify-between pl-3">{productName}<button aria-label="Close navigation" className={iconButton} onClick={() => menu.current?.close()}><Icon name="close" /></button></div>
       {directory(false)}
     </dialog>
     {editing && <ShortcutEditor shortcuts={visibleShortcuts} pages={pages} save={items => setShortcuts(items)} close={() => setEditing(false)} />}

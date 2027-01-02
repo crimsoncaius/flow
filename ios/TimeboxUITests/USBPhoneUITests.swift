@@ -1,7 +1,7 @@
 #if os(iOS) && !targetEnvironment(simulator) && !TIMEBOX_REVIEW && !TIMEBOX_BETA
 import XCTest
 
-/// One explicit, leased Flow Dev journey. Never address SpringBoard or another app.
+/// One explicit, leased Flowbox Dev journey. Never address SpringBoard or another app.
 final class USBPhoneUITests: XCTestCase {
     @MainActor func testJourney() throws {
         continueAfterFailure = false
@@ -11,7 +11,7 @@ final class USBPhoneUITests: XCTestCase {
         let steps = try JSONDecoder().decode([String].self, from: Data(encoded.utf8))
         XCTAssertTrue((1...20).contains(steps.count))
         addUIInterruptionMonitor(withDescription: "Stop on system prompts") { _ in
-            XCTFail("System prompt interrupted Flow Dev. Review it on the phone.")
+            XCTFail("System prompt interrupted Flowbox Dev. Review it on the phone.")
             return true
         }
         let host = try XCTUnwrap(env["TIMEBOX_USB_HOST"])
@@ -32,7 +32,7 @@ final class USBPhoneUITests: XCTestCase {
                 try describe(app.snapshot())
             case "screenshot":
                 let attachment = XCTAttachment(screenshot: app.screenshot())
-                attachment.name = "Flow-\(index + 1)"
+                attachment.name = "Flowbox-\(index + 1)"
                 attachment.lifetime = .keepAlways
                 add(attachment)
             case "swipe":

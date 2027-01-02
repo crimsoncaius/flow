@@ -35,7 +35,7 @@ from starlette.routing import Route
 from scripts.mcp_benchmark.services import free_port
 
 FORWARDED_HEADERS = ("accept", "content-type", "mcp-session-id", "mcp-protocol-version", "last-event-id")
-LOST_WRITE = "Flow could not be reached. Check the affected records before retrying an uncertain change."
+LOST_WRITE = "Flowbox could not be reached. Check the affected records before retrying an uncertain change."
 CALL_LIMIT = "This conversation has reached its tool call limit."
 
 

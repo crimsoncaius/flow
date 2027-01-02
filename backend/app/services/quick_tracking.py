@@ -247,7 +247,7 @@ async def _interpret(body: QuickRequest):
         if body.ambient_v1:
             result["destination"] = choice
     elif choice == "clarify":
-        result.update(clarification=True, message=validation.get("question") or "What would you like Flow to do?")
+        result.update(clarification=True, message=validation.get("question") or "What would you like Flowbox to do?")
     # The queue scanner can be claiming other work while this result is
     # saved. Share writer admission, including on single-connection SQLite.
     with (

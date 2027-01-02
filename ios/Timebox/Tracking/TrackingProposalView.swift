@@ -72,7 +72,7 @@ struct TrackingProposalView: View {
                 TrackingIntervalRow(row: proposal["planned_block"])
             }
             if proposal["infer_task_type"] == true {
-                Text("Flow can suggest a Task Type after this save.").font(.footnote)
+                Text("Flowbox can suggest a Task Type after this save.").font(.footnote)
             }
             ForEach(Array(preview.steps.enumerated()), id: \.offset) { _, step in
                 stepDescription(step)

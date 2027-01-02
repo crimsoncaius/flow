@@ -19,7 +19,7 @@ enum PhonePlanError: LocalizedError {
     }
 }
 
-/// This is separate from Flow account admission. A provider grant must never
+/// This is separate from Flowbox account admission. A provider grant must never
 /// go to the planner origin or the planner bearer to an OpenAI endpoint.
 struct PhoneAuthorization {
     static let issuer = "https://auth.openai.com"
@@ -55,7 +55,7 @@ struct PhoneAuthorization {
             .init(name: "code_challenge_method", value: "S256"),
             .init(name: "code_challenge", value: proof.challenge)
         ]
-        if returning == nil { query.append(.init(name: "agent_name_hint", value: "Flow")) }
+        if returning == nil { query.append(.init(name: "agent_name_hint", value: "Flowbox")) }
         return URL(string: Self.issuer + "/api/accounts/authorize")!.appending(queryItems: query)
     }
 

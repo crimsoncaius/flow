@@ -1,6 +1,6 @@
 interface:
-  display_name: "Launch Flow"
-  short_description: "Launch Flow web, API, and Android"
+  display_name: "Launch Flowbox"
+  short_description: "Launch Flowbox web, API, and Android"
   default_prompt: "Use $launch-timebox to launch the frontend, backend, and Android app."
 
 policy:

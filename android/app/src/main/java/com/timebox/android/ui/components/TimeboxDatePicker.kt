@@ -132,7 +132,7 @@ private val MonthFormat = DateTimeFormatter.ofPattern("MMMM", Locale.getDefault(
 private val ShortMonthFormat = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
 
 /**
- * Flow's calendar date picker: a bottom sheet with the chosen date as its title, quick
+ * Flowbox's calendar date picker: a bottom sheet with the chosen date as its title, quick
  * picks, and a Monday-first month grid. Today carries an accent ring and the chosen day the
  * accent fill. Days outside [minDate]..[maxDate] cannot be chosen. Tap the month name to jump
  * by month and year; swipe the grid or use the arrows to page. Nothing is saved until "Set".

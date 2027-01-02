@@ -75,7 +75,7 @@ struct QuickFixtureTests {
         #expect(remote["id"] == silent["id"])
         #expect(!other.speakAgain(remote))
         try #require(capture.speakAgain(silent))
-        let audio = try VoicePolicy.transcription(pcm: Data([1, 2, 3, 4]), hints: ["Flow"])
+        let audio = try VoicePolicy.transcription(pcm: Data([1, 2, 3, 4]), hints: ["Flowbox"])
         let transcript = try await capture.planner.account.data(audio)
         let text = try #require(try JSONDecoder().decode(JSON.self, from: transcript)["text"].string)
         capture.submit(text, spoken: true)

@@ -103,11 +103,11 @@ struct CalendarReview: Identifiable {
         switch command["kind"].string {
         case "select": "Update imported plans using the selected calendars in this order."
         case "disconnect": "Remove future imported plans and disconnect Google. Keep started plans and remembered choices."
-        case "forget": "Disconnect Google, remove future imports and forget calendar choices and cached details. Started plans stay in Flow."
+        case "forget": "Disconnect Google, remove future imports and forget calendar choices and cached details. Started plans stay in Flowbox."
         case "exclude": "Leave this meeting out until its scheduled time changes in Google."
         case "include": "Include this meeting again. Overlapping plans may need attention."
-        case "resolve": "Make room for this meeting in Flow. Google events keep their original times."
-        default: "Update the Task, Task Type and Supporting Note in Flow only."
+        case "resolve": "Make room for this meeting in Flowbox. Google events keep their original times."
+        default: "Update the Task, Task Type and Supporting Note in Flowbox only."
         }
     }
 }
@@ -200,7 +200,7 @@ final class CalendarCoordinator {
             case 409: return http.detail ?? "The calendar changed. Review a new preview before confirming."
             case 422: return "Check the selected meetings and times, then try again."
             case 428: return "Sign out and sign in again to change your Calendar connection."
-            default: return "Flow couldn’t complete this request. Please try again."
+            default: return "Flowbox couldn’t complete this request. Please try again."
             }
         }
         return "Couldn’t check Calendar. Sync pending changes and check your connection, then try again."
@@ -236,7 +236,7 @@ final class CalendarCoordinator {
     func connect(moves: Bool) async -> URL? {
         guard !busy, configured, !unavailable, !moves || connected else { return nil }
         guard let origin, origin.scheme == "https" else {
-            error = "Google Calendar consent needs a hosted Flow account."
+            error = "Google Calendar consent needs a hosted Flowbox account."
             return nil
         }
         busy = true

@@ -14,7 +14,7 @@ class WindowsCheckTest(unittest.TestCase):
             apk = Path(tmp) / "dev.apk"
             with zipfile.ZipFile(apk, "w") as archive:
                 archive.writestr("classes2.dex", b"http://10.0.2.2:18056/")
-            with self.assertRaisesRegex(ValueError, "Flow Dev APK"):
+            with self.assertRaisesRegex(ValueError, "Flowbox Dev APK"):
                 probe.dev_port(apk)
             with zipfile.ZipFile(apk, "a") as archive:
                 archive.writestr("AndroidManifest.xml", "com.timebox.android.issue353.dev".encode("utf-16le"))

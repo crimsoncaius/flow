@@ -37,8 +37,8 @@ const statusLabels: Record<string, string> = {
   stale: 'The reviewed Task changed. Review the current details before confirming again.',
   replaced: 'A newer proposal replaced this one.',
   invalid: 'The proposal could not be applied.',
-  rejected: 'Flow rejected this submission.',
-  rolled_back: 'Flow rolled back this submission.',
+  rejected: 'Flowbox rejected this submission.',
+  rolled_back: 'Flowbox rolled back this submission.',
 }
 
 function resultLabel(record: SavedTaskRecord) {
@@ -48,7 +48,7 @@ function resultLabel(record: SavedTaskRecord) {
     if (result.undo_result?.status === 'applied') return isGenericUndo(result) ? 'Task changes were later undone.' : 'Task changes applied. Completion was later undone.'
     return 'Task changes applied.'
   }
-  if (result?.submission?.state === 'not_seen' && !record.resolved) return 'Flow has yet to see this submission. Its outcome is still unknown.'
+  if (result?.submission?.state === 'not_seen' && !record.resolved) return 'Flowbox has yet to see this submission. Its outcome is still unknown.'
   return statusLabels[result?.status ?? ''] ?? statusLabels[result?.submission?.state ?? ''] ?? 'The outcome still needs checking.'
 }
 

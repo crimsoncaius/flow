@@ -1,4 +1,4 @@
-"""Prepare an isolated Flow Review simulator build. Never contacts a host."""
+"""Prepare an isolated Flowbox Review simulator build. Never contacts a host."""
 
 import argparse
 import json
@@ -82,7 +82,7 @@ def inspect_app(path, settings):
     info = bundle_info(path)
     control = bundle_info(path / "PlugIns/TimeboxControls.appex")
     if info.get("TimeboxEnvironment") != "Review" or info.get("CFBundleIdentifier") != BUNDLE:
-        raise ValueError("Expected a Flow Review app.")
+        raise ValueError("Expected a Flowbox Review app.")
     if control.get("CFBundleIdentifier") != BUNDLE + ".controls":
         raise ValueError("Expected the Review control extension.")
     for bundle in (info, control):

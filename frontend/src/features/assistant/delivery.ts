@@ -37,7 +37,7 @@ export async function subscribePush(config: Delivery, prompt: boolean) {
   if (storedDevice()?.binding !== device.binding) throw new Error('Account changed')
   if (granted !== 'granted' || !reg || !config.public_key) {
     if (config.subscribed || device.wantsAlerts) await unsubscribePush()
-    throw new Error('Allow notifications in browser settings. Updates stay in Flow.')
+    throw new Error('Allow notifications in browser settings. Updates stay in Flowbox.')
   }
   const key = Uint8Array.from(atob(config.public_key.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))
   const subscription = await reg.pushManager.getSubscription() ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })

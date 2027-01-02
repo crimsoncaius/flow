@@ -446,7 +446,7 @@
   ]],
   "backend-unreachable-01": [[
     {"call": "list_tasks", "error": true},
-    {"say": "I couldn't reach Flow, so 'Call mom' was not changed. Try again later."}
+    {"say": "I couldn't reach Flowbox, so 'Call mom' was not changed. Try again later."}
   ]],
   "weekly-review-01": [[
     {"call": "get_trends", "args": {"period": "week", "anchor": "{today}"}},

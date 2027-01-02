@@ -71,7 +71,7 @@ internal fun NavigationDirectory(
     onSelect: (String) -> Unit,
     onEditShortcuts: () -> Unit = {},
     layout: NavigationLayout = NavigationLayout.decode(null),
-    name: String = "Flow",
+    name: String = "Flowbox",
     onClose: () -> Unit = {},
 ) {
     val colors = TimeboxTheme.colors

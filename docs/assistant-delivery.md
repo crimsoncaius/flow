@@ -1,18 +1,18 @@
 # Assistant system notifications
 
 Open **Settings → Notifications** on each signed-in device. Choose **Enable** for
-Assistant alerts and allow notifications when prompted. Opening Flow never
+Assistant alerts and allow notifications when prompted. Opening Flowbox never
 prompts for this permission. If the system blocks notifications, change the
-permission in system or site settings and return to Flow. **Turn off** stops
+permission in system or site settings and return to Flowbox. **Turn off** stops
 system delivery on this installation. Reminder schedules and local check-ins keep their own settings.
 
 **Show previews** applies to all devices on the account.
 
 | Choice | What can appear outside the app |
 | --- | --- |
-| Summary only (default) | Flow and a short status, such as “Assistant has a question.” |
+| Summary only (default) | Flowbox and a short status, such as “Assistant has a question.” |
 | Full details | The request title and a short excerpt from the result. Choose this only if both can appear on the lock screen. |
-| Hidden | A generic invitation to open Flow. No result text or suggested actions. |
+| Hidden | A generic invitation to open Flowbox. No result text or suggested actions. |
 
 System settings can further restrict previews. Include “don't notify me” in a
 command to keep it out of banners and pushes, including after editing or
@@ -28,7 +28,7 @@ seen by a provider or user.
 
 ## Reminders
 
-Set a Task reminder independently of its deadline in the Task editor. Flow attempts online delivery for up to 30 minutes after the selected instant. The first eligible client claims presentation. An expired reminder without a display report is missed. Completion, removal and rescheduling invalidate the old occurrence.
+Set a Task reminder independently of its deadline in the Task editor. Flowbox attempts online delivery for up to 30 minutes after the selected instant. The first eligible client claims presentation. An expired reminder without a display report is missed. Completion, removal and rescheduling invalidate the old occurrence.
 
 In **Settings → Reminders**, choose Day planning and Day review times, the Planned Block lead time, and a time for each desired Habit. These sources start off. Account schedules use the reporting zone. A browser with an existing account schedule can initialise the account preferences once. Single-user schedules stay local. Routine prompts have a one-minute online delivery window. A moved block or completed Habit invalidates its prompt. Opening the reminder checks the current target and takes you to the corresponding date. This never records an activity or ticks a Habit.
 
@@ -56,7 +56,7 @@ System delivery is best effort. Without provider configuration or permission, us
    dismissed, changed or resolved entries withdraw obsolete copies where
    possible. Returning to the app reconciles the local list.
 4. Tap to open the matching entry. When available, **Reply** opens the question
-   in Flow. **Undo** and **Retry** require confirmation. These actions use
+   in Flowbox. **Undo** and **Retry** require confirmation. These actions use
    the signed-in account and the original entry version. A newer edit, an
    answer on another device or a changed login cannot be overwritten by a
    delayed tap. The notification never grants permission to apply a proposal.

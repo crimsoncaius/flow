@@ -54,6 +54,6 @@ still unavailable when the phone stopped waiting. A warm timeout with no
 `inference_ms` happened before scoring began. Filter out timeouts when measuring
 completed inference. Older builds omit all three properties.
 
-Events share the internal Flow account UUID and platform. The service sends [PostHog batches](https://posthog.com/docs/api/capture) asynchronously. Delivery is best effort. A full queue, backend shutdown or network failure can lose events. Screen views require connectivity. Saved planner edits are observed at server commit time, including when local work syncs later. No historical backfill, automatic tap capture or session replay.
+Events share the internal Flowbox account UUID and platform. The service sends [PostHog batches](https://posthog.com/docs/api/capture) asynchronously. Delivery is best effort. A full queue, backend shutdown or network failure can lose events. Screen views require connectivity. Saved planner edits are observed at server commit time, including when local work syncs later. No historical backfill, automatic tap capture or session replay.
 
 Run `uv run --extra dev --extra eval python -m pytest tests/test_product_analytics.py` from the backend directory for synthetic checks with an intercepted PostHog transport.

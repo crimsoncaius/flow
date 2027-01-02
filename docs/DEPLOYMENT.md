@@ -2,7 +2,7 @@
 
 Railway schema deployment reviewed 2026-12-26.
 
-Flow deploys directly from GitHub through the Vercel and Railway Git integrations. GitHub Actions are not part of the deployment path.
+Flowbox deploys directly from GitHub through the Vercel and Railway Git integrations. GitHub Actions are not part of the deployment path.
 
 ## Release flow
 
@@ -19,7 +19,7 @@ Other branches and pull requests receive Vercel preview deployments. Railway pro
 
 We registered `flowbox.life` and `flowbox.day` through Porkbun on 1 January 2027. The primary domain and redirect setup are still undecided.
 
-## Flow compatibility
+## Flowbox compatibility
 
 Both Vercel domains point to the same project. Keep both exact HTTPS origins in Railway’s `CORS_ORIGINS`. The Supabase site URL and Railway’s `TIMEBOX_MCP_CONSENT_URL` use `https://flow-dayplanner.vercel.app/`. Supabase allows both web roots and the original `https://timebox-umber.vercel.app/callback/*` for installed clients. Keep the existing mobile callback host, API origin, OAuth issuer and scopes.
 

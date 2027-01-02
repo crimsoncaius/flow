@@ -64,7 +64,7 @@ internal fun needsQuickConfirmation(result: QuickInterpretation, snapshot: Activ
     }
 }
 
-private val askAssistant = Regex("^ask (?:flow|timebox|the assistant)\\b[\\s,:]*", RegexOption.IGNORE_CASE)
+private val askAssistant = Regex("^ask (?:flowbox|flow|timebox|the assistant)\\b[\\s,:]*", RegexOption.IGNORE_CASE)
 
 internal fun explicitAssistantRequest(text: String): String? {
     val request = text.trim()

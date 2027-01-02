@@ -296,7 +296,7 @@ internal fun rememberVoiceStart(speech: AssistantSpeech, enabled: Boolean, onSta
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             onStart()
         else if (!tryLaunchExternal { permission.launch(Manifest.permission.RECORD_AUDIO) }) {
-            speech.fail("Allow microphone access in Flow app settings.")
+            speech.fail("Allow microphone access in Flowbox app settings.")
         }
     }
 }

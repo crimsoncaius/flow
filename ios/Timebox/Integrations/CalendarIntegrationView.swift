@@ -37,7 +37,7 @@ struct CalendarIntegrationView: View {
                 if let error = model.error { Text(error).foregroundStyle(.red) }
                 if let message = model.message { Text(message).foregroundStyle(Color.actual) }
             } footer: {
-                Text("Calendar access is separate from Google sign-in. Importing a meeting creates a Planned Block. Flow never records it as actual time automatically.")
+                Text("Calendar access is separate from Google sign-in. Importing a meeting creates a Planned Block. Flowbox never records it as actual time automatically.")
             }
             if model.connected && model.configured { selection.disabled(model.unavailable) }
             if !model.unavailable {
@@ -60,9 +60,9 @@ struct CalendarIntegrationView: View {
     @ViewBuilder private var connection: some View {
         if !model.configured {
             Label("Setup needed", systemImage: "gearshape")
-            Text("Calendar access hasn’t been configured on this Flow server.")
+            Text("Calendar access hasn’t been configured on this Flowbox server.")
         } else if model.waitingForGoogle {
-            Text("Finish connecting in Google, then return to Flow.")
+            Text("Finish connecting in Google, then return to Flowbox.")
             Button("Check connection") { Task { await model.load() } }
             Button("Cancel") { model.waitingForGoogle = false }
         } else if model.connected {
@@ -276,7 +276,7 @@ extension View {
             planner.types.first { $0.id == id }?["name"].string ?? "Task Type \(id)"
         }
         let note = command["note"].string ?? ""
-        return Section("Flow details") {
+        return Section("Flowbox details") {
             LabeledContent("Task Type", value: type ?? "unspecified")
             LabeledContent("Task", value: task ?? "No linked Task")
             LabeledContent("Supporting Note", value: note.isEmpty ? "None" : note)

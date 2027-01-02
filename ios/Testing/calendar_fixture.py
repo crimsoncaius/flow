@@ -81,7 +81,7 @@ class Google:
         assert request.headers["If-Match"] == event["etag"]
         assert dict(request.url.params) == {"sendUpdates": "all"}
         change = json.loads(request.content)
-        assert change.keys() == {"start", "end"}  # Local metadata never leaves Flow.
+        assert change.keys() == {"start", "end"}  # Local metadata never leaves Flowbox.
         self.attempts += 1
         if self.attempts == 1:
             return httpx.Response(403)

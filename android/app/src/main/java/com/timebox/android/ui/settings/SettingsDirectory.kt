@@ -58,7 +58,7 @@ internal fun SettingsDirectory(
     open: (SettingsPage) -> Unit,
 ) {
     if (signedIn) DirectoryGroup {
-        Entry(SettingsPage.Account, email ?: "Flow account", open)
+        Entry(SettingsPage.Account, email ?: "Flowbox account", open)
     }
     DirectoryGroup("Planner") {
         Entry(SettingsPage.Appearance, if (dark) "Dark" else "Light", open)
@@ -74,7 +74,7 @@ internal fun SettingsDirectory(
         Entry(SettingsPage.Voice, if (settings.cloudTranscription && settings.canUploadVoice() &&
             android.os.Build.VERSION.SDK_INT >= 33) "Cloud" else "Device", open)
         if (signedIn || plan != null) Entry(SettingsPage.Plan, plan?.let { current ->
-            current.models.find { it.slug == current.model }?.name ?: current.model ?: "Flow AI"
+            current.models.find { it.slug == current.model }?.name ?: current.model ?: "Flowbox AI"
         }.orEmpty(), open)
     }
     DirectoryGroup("Connections") {

@@ -825,7 +825,7 @@ class TimeboxRepository private constructor(
             Result.failure(
                 ApiErrorException(
                     ApiError(
-                        message = "Cannot reach the Flow API. Check the server address in Settings.",
+                        message = "Cannot reach the Flowbox API. Check the server address in Settings.",
                         isNetwork = true,
                     )
                 )
@@ -865,8 +865,8 @@ internal fun apiErrorException(statusCode: Int, body: String?): ApiErrorExceptio
     }
     val code = detectErrorCode(detailElement, detailMessage)
     val message = when (statusCode) {
-        401 -> if (BuildConfig.MULTI_USER) "Sign in to Flow again." else "This server needs an API key. Add it in Settings."
-        403 -> if (BuildConfig.MULTI_USER) "Sign in to Flow again." else "The API key was rejected. Check it in Settings."
+        401 -> if (BuildConfig.MULTI_USER) "Sign in to Flowbox again." else "This server needs an API key. Add it in Settings."
+        403 -> if (BuildConfig.MULTI_USER) "Sign in to Flowbox again." else "The API key was rejected. Check it in Settings."
         428 -> "Sign out and sign in again before making this change."
         404 -> detailMessage ?: "Not found."
         409 -> detailMessage ?: "That conflicts with existing data."

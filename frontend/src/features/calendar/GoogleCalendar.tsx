@@ -86,10 +86,10 @@ export function GoogleCalendar({ date, onChanged }: { date?: string; onChanged?:
   if (date && !pending.length && !updates.length && !state?.error && !error) return null
   return <section aria-label="Google Calendar" className="mb-6 space-y-4 text-on-surface dark:text-dark-on-surface">
     {!date && <>
-      <ContextualHelp title="Google Calendar">Import commitments into your plan. Enable event moves to reschedule eligible events from Flow.</ContextualHelp>
+      <ContextualHelp title="Google Calendar">Import commitments into your plan. Enable event moves to reschedule eligible events from Flowbox.</ContextualHelp>
       {!state && !error && <p role="status">Loading calendar connection…</p>}
       {state && !state.configured && <div className="space-y-2 text-sm">
-        <p>Google Calendar connection is not available yet. You can keep planning in Flow.</p>
+        <p>Google Calendar connection is not available yet. You can keep planning in Flowbox.</p>
         <button className={button} onClick={() => void load().catch(e => setError(e.message))}>Check again</button>
         <details><summary className="min-h-11 cursor-pointer py-3">Setup details</summary><p className="text-on-surface-variant">Set up Google OAuth and authenticated access using the server deployment guide, then check again.</p></details>
       </div>}
@@ -197,8 +197,8 @@ export function ApiKeySetting() {
   const [value, setValue] = useState(() => sessionStorage.getItem('timebox.api-key') ?? '')
   const [saved, setSaved] = useState(false)
   return <form className="space-y-3" onSubmit={e => { e.preventDefault(); sessionStorage.setItem('timebox.api-key', value.trim()); setSaved(true); window.dispatchEvent(new Event('focus')) }}>
-    <label className="block text-sm">Flow API key<input className={field} type="password" autoComplete="off" value={value} onChange={e => { setValue(e.target.value); setSaved(false) }} /></label>
-    <ContextualHelp title="Flow API key">Stored for this browser tab’s session. Required when your server uses authenticated access.</ContextualHelp>
+    <label className="block text-sm">Flowbox API key<input className={field} type="password" autoComplete="off" value={value} onChange={e => { setValue(e.target.value); setSaved(false) }} /></label>
+    <ContextualHelp title="Flowbox API key">Stored for this browser tab’s session. Required when your server uses authenticated access.</ContextualHelp>
     <button className={button}>Save connection</button>{saved && <p role="status" className="text-sm">Connection saved.</p>}
   </form>
 }

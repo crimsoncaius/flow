@@ -150,7 +150,7 @@ class TimeboxApplication : Application() {
                 try {
                     preferences.clearLegacyConnection()
                 } catch (_: java.io.IOException) {
-                    android.util.Log.w("Flow", "Could not remove unused legacy connection settings.")
+                    android.util.Log.w("Flowbox", "Could not remove unused legacy connection settings.")
                 }
             }
             accountAuth = AccountAuth(this, applicationScope) { accountId, discardPending ->

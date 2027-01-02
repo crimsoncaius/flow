@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Flow is self-hosted, so the API is usually reached over plain HTTP on a LAN
+  Flowbox is self-hosted, so the API is usually reached over plain HTTP on a LAN
   address or the emulator host alias. Cleartext is permitted for those; anything
   else must be HTTPS.
 -->

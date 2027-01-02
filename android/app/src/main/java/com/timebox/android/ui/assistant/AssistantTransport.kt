@@ -176,7 +176,7 @@ class HttpAssistantTransport(
             throw AssistantEndedException(detail ?: "Conversation expired. Start a new conversation.")
         }
         throw AssistantHttpException(response.code, detail ?: when (response.code) {
-            401, 403 -> "Sign in to Flow again."
+            401, 403 -> "Sign in to Flowbox again."
             428 -> "Sign out and sign in again to confirm this change."
             410 -> "Conversation expired. Start a new conversation."
             else -> "Assistant could not respond (${response.code}). Please retry."

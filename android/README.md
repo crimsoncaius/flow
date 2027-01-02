@@ -1,6 +1,6 @@
-# Flow for Android
+# Flowbox for Android
 
-Native Kotlin + Jetpack Compose client for the Flow API, built from the
+Native Kotlin + Jetpack Compose client for the Flowbox API, built from the
 `Timebox Android.dc.html` design. It is a separate surface from the web frontend:
 both talk to the same FastAPI backend, and neither shares code with the other.
 
@@ -26,7 +26,7 @@ the quick-log FAB timer, and the lock-screen glance widget.
 
 - Android Studio (Ladybug or newer) with the Android SDK
 - JDK 17+ — Android Studio's bundled JBR works
-- A running Flow backend (see the root [README](../README.md))
+- A running Flowbox backend (see the root [README](../README.md))
 - Python 3 and `uv` on PATH for [phone routing](../backend/quick_owner/README.md). Gradle prepares the validated assets before building.
 
 ## First build
@@ -104,8 +104,8 @@ For a physical Samsung, follow the [USB phone workflow](../docs/agents/usb-phone
 The Dev-only `-PdevUsb=true` build connects to loopback through an ADB reverse
 port. Rebuild without that property for an emulator.
 
-Use **Flow Dev** on an Android emulator to work on the planner without a
-browser or Supabase project. It installs beside Flow and Flow Review.
+Use **Flowbox Dev** on an Android emulator to work on the planner without a
+browser or Supabase project. It installs beside Flowbox and Flowbox Review.
 
 1. Start Docker. From `backend/`, run `.venv/bin/python -m scripts.dev_accounts`
    and leave it running. The script starts a fresh PostgreSQL container and
@@ -128,12 +128,12 @@ Stop the server with Ctrl+C to discard the database and sessions. The next
 run creates new account IDs, so earlier on-device drafts won't reappear.
 Dev replaces the identity provider only. It still checks invitations and
 account status, rotates session tokens and uses PostgreSQL row security.
-Use Flow Review for the Google browser handoff and callback.
+Use Flowbox Review for the Google browser handoff and callback.
 
 ## Google sign-in review (#353)
 
 To test Google login against a disposable local planner, use
-**Flow Review** (`com.timebox.android.issue353`) on an emulator selected through the
+**Flowbox Review** (`com.timebox.android.issue353`) on an emulator selected through the
 [T3 device workflow](../docs/agents/t3-devices.md#emulators).
 It installs beside the ordinary app. It cannot connect to a production planner.
 
@@ -157,8 +157,8 @@ It installs beside the ordinary app. It cannot connect to a production planner.
    The [test provider](../scripts/auth-proof/android/README.md#configure-a-test-provider)
    must allow `https://<staging-host>/callback/*` for HTTPS review or
    `com.timebox.authproof://oauth/callback/*` for the default build. For HTTPS,
-   confirm Android verified the host and opened **Flow Review** directly.
-   For the custom scheme, choose **Flow Review** if the standalone proof is
+   confirm Android verified the host and opened **Flowbox Review** directly.
+   For the custom scheme, choose **Flowbox Review** if the standalone proof is
    installed too.
 
 ### Check account isolation
@@ -208,7 +208,7 @@ Run device tests through the [managed emulator helper](../docs/agents/android-em
 
 Debug builds without account or Google review configuration default to
 `http://10.0.2.2:8001/`, which is the emulator's alias for
-the host machine — run the backend on the registered Flow API port `8001` and it
+the host machine — run the backend on the registered Flowbox API port `8001` and it
 connects with no setup.
 
 For a physical device or another host, open **Settings → Advanced** in the app and set
@@ -290,21 +290,21 @@ webfont; the glyph names map one-to-one.
 
 ## App Activity
 
-Open **More → App Activity** or use the link in Trends. Allow Android usage access for this installation of Flow. If you already granted access for check-ins, the report can use it. Overview shows estimated foreground time in your planner’s reporting timezone. Tap an hour or an app to explore it. Timeline lists sessions, and Apps lets you compare app totals and session counts.
+Open **More → App Activity** or use the link in Trends. Allow Android usage access for this installation of Flowbox. If you already granted access for check-ins, the report can use it. Overview shows estimated foreground time in your planner’s reporting timezone. Tap an hour or an app to explore it. Timeline lists sessions, and Apps lets you compare app totals and session counts.
 
-App usage always excludes all Flow builds, Settings, Home launchers and Android System UI. Opening any of these ends the previous app’s session. Camera, Maps, Phone, Photos and other everyday apps count by default. Flow checks exact package IDs and asks Android which apps provide Home and system Settings. An uninstalled launcher with an unknown ID may still appear in old history.
+App usage always excludes all Flowbox builds, Settings, Home launchers and Android System UI. Opening any of these ends the previous app’s session. Camera, Maps, Phone, Photos and other everyday apps count by default. Flowbox checks exact package IDs and asks Android which apps provide Home and system Settings. An uninstalled launcher with an unknown ID may still appear in old history.
 
 In **App Activity → settings → Excluded apps**, search by app name or package ID. Check individual apps and choose **Save**. The list includes launchable apps, apps from the displayed week and saved choices, including uninstalled apps. **Cancel** discards edits. Uncheck an app or choose **Clear all** and save to include it again.
 
-Choices apply to past and future reports across planners in this Android profile. Flow keeps previously saved sessions and stops saving new sessions for excluded apps. Including an app again restores whatever is available from saved history and Android’s recent activity. Deleting the archive leaves these choices intact. The choices stay on this device and are excluded from backups.
+Choices apply to past and future reports across planners in this Android profile. Flowbox keeps previously saved sessions and stops saving new sessions for excluded apps. Including an app again restores whatever is available from saved history and Android’s recent activity. Deleting the archive leaves these choices intact. The choices stay on this device and are excluded from backups.
 
 The same filter applies to saved sessions, the Apps lane and suggestions when reviewing a gap. Older summaries that mixed excluded apps into hourly totals show only daily totals for the remaining apps. You can still log time manually.
 
-**Save usage history** is off by default. Turning it on archives the sessions Android still has and schedules a background refresh about every six hours. Android can delay this work, so older days may have gaps. Flow stores app identifiers and times in this Android profile’s private, backup-excluded storage. Anyone using Flow in this profile can see the history. Revoking usage access hides reports and stops collection. To erase the archive, turn off saving and confirm **Stop and delete**. Android’s own recent usage can still appear when access is allowed.
+**Save usage history** is off by default. Turning it on archives the sessions Android still has and schedules a background refresh about every six hours. Android can delay this work, so older days may have gaps. Flowbox stores app identifiers and times in this Android profile’s private, backup-excluded storage. Anyone using Flowbox in this profile can see the history. Revoking usage access hides reports and stops collection. To erase the archive, turn off saving and confirm **Stop and delete**. Android’s own recent usage can still appear when access is allowed.
 
-**Compare with Actual** opens a read-only timeline in App Activity. Today opens at the Now Line. Scroll across midnight to update the date and totals. Turn off **Continuous scrolling** in **Display settings** to stop at midnight. Flow remembers this choice independently of Day. Use the date arrows or picker to compare recordings with app sessions. Tap a session for details. Turn on **Show apps in Day** to keep it visible. Review a gap to see overlapping usage in the Log time editor. An app’s optional Suggested Task Type is local to the planner and appears when the app accounts for more than half the phone use in the draft. Choosing the suggestion still requires saving the log. Recorded time and these preferences survive archive deletion.
+**Compare with Actual** opens a read-only timeline in App Activity. Today opens at the Now Line. Scroll across midnight to update the date and totals. Turn off **Continuous scrolling** in **Display settings** to stop at midnight. Flowbox remembers this choice independently of Day. Use the date arrows or picker to compare recordings with app sessions. Tap a session for details. Turn on **Show apps in Day** to keep it visible. Review a gap to see overlapping usage in the Log time editor. An app’s optional Suggested Task Type is local to the planner and appears when the app accounts for more than half the phone use in the draft. Choosing the suggestion still requires saving the log. Recorded time and these preferences survive archive deletion.
 
-To verify, open Clock, go Home, visit Settings and open Phone. Return to Flow. Check that the hour and individual sessions include Clock and Phone and exclude Home, Settings and Flow. Open and cancel a gap review. Confirm that Actual is unchanged. Enable history, exclude Clock and cancel, then repeat and save. Check the Apps list, totals, Day and a gap after relaunch. Clear the selection, save and confirm Clock returns. Compare a saved day. Revoke usage access and check that the Apps lane disappears. Delete the archive in App Activity settings.
+To verify, open Clock, go Home, visit Settings and open Phone. Return to Flowbox. Check that the hour and individual sessions include Clock and Phone and exclude Home, Settings and Flowbox. Open and cancel a gap review. Confirm that Actual is unchanged. Enable history, exclude Clock and cancel, then repeat and save. Check the Apps list, totals, Day and a gap after relaunch. Clear the selection, save and confirm Clock returns. Compare a saved day. Revoke usage access and check that the Apps lane disappears. Delete the archive in App Activity settings.
 
 ## Logging past time
 
@@ -330,7 +330,7 @@ unlocked; without it, locked capture offers typing. Closing capture leaves the
 phone locked. Opening the full application still requires unlocking.
 
 To check entry behavior on an owned Android 36 emulator, install the debug APK,
-grant microphone permission, select Flow as the assistant, add its tile, and
+grant microphone permission, select Flowbox as the assistant, add its tile, and
 configure a test PIN with immediate locking. Set a long screen timeout so it does
 not sleep during assertions. Run `python scripts/check-locked-quick-tracking.py TOKEN`
 from the repository root. The check invokes a one-second power-button hold and

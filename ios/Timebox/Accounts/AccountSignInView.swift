@@ -124,11 +124,11 @@ struct AccountSignInView: View {
     }
 
     #if TIMEBOX_DEV
-    private var brand: String { "Flow Dev" }
+    private var brand: String { "Flowbox Dev" }
     private var prompt: String { "Choose a local test account." }
     #else
-    private var brand: String { "Flow" }
-    private var prompt: String { "Use the Google account invited to Flow." }
+    private var brand: String { "Flowbox" }
+    private var prompt: String { "Use the Google account invited to Flowbox." }
     #endif
 
     @ViewBuilder private var message: some View {
@@ -142,7 +142,7 @@ struct AccountSignInView: View {
             case .signedOut:
                 Text(prompt)
             case .browser:
-                Text("Finish Google sign-in in your browser, then return to Flow.")
+                Text("Finish Google sign-in in your browser, then return to Flowbox.")
             case .recovering:
                 Text("This account is scheduled for deletion. You can recover your planner within 30 days of the request.")
             default:

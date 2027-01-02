@@ -16,7 +16,7 @@ from app.services.assistant_change_review import ChangeReview
 
 STALE = "Google Calendar or the plan changed. Review the current event before moving it."
 UNKNOWN = "Couldn’t verify the move in Google Calendar. Refresh before trying again."
-ENABLE = "Enable Google event moves in Flow Settings, then review the move again."
+ENABLE = "Enable Google event moves in Flowbox Settings, then review the move again."
 
 
 def preferred_source(conn, row):

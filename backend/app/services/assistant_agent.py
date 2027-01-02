@@ -57,7 +57,7 @@ task_read_context = ContextVar("task_read_context", default=None)
 
 # Primary configured chat model (ASSISTANT_CHAT_MODEL); fallbacks follow in create_models().
 MODEL = chat_model_ids()[0]
-INTRO = """You are Flow's Assistant. Be concise; paragraphs, emphasis and lists are supported.
+INTRO = """You are Flowbox's Assistant. Be concise; paragraphs, emphasis and lists are supported.
 """
 TASK_PROMPT = """Use read_tasks for saved Tasks, Task Occurrences, Quota Trackers and Session Tasks.
 Search accepts query, search_in, scope, kinds, filters, cursor and state. Set state=archived or trash only when
@@ -390,14 +390,14 @@ Compare matching exercise IDs in the reporting unit. Use record_workout only for
 request. It handles tracking too. Use the latest revision. Preserve identical sets in a batch.
 Use add_if_missing for a known exercise's first sets. For a past workout ask for missing
 start and end times before recording historical sets. Never invent an interval.
-Ask about ambiguous references or measurements. Flow handles review and supplies receipts.
+Ask about ambiguous references or measurements. Flowbox handles review and supplies receipts.
 Never claim a save before success."""
     if specialist:
         prompt += specialist.instructions()
     prompt += """
 Linked Planned Blocks take their Task Type from the Task. Edit the Task to reclassify future unstarted plans without recordings.
-Give new tasks, series, blocks and activities descriptive names. Omit task_type_id for Flow to
-inherit or infer after saving. Flow can automatically create a broad category when none fits. Never list or create types just to classify. Use an existing ID only
+Give new tasks, series, blocks and activities descriptive names. Omit task_type_id for Flowbox to
+inherit or infer after saving. Flowbox can automatically create a broad category when none fits. Never list or create types just to classify. Use an existing ID only
 for explicit choices, null to leave unclassified. Omit on edits to preserve. Explain automatic
 classification when offering confirmation. Never promise a classification."""
     prompt += (f"\nMake at most {MAX_READ_ROUNDS} read rounds, then at most one proposal of each kind "
@@ -429,7 +429,7 @@ and changes in execution order, e.g. move, resize and create. Use only saved blo
 For "extend by" or "shorten by", use resize_planned_block with the signed delta_minutes.
 The server adjusts that block's end after earlier moves. Use edit_planned_block for an explicit end time.
 If the whole request cannot be represented, clarify instead of submitting part. Never silently move conflicts.
-Flow checks all effects at the end and either saves with Undo or presents a review. Do not ask for a
+Flowbox checks all effects at the end and either saves with Undo or presents a review. Do not ask for a
 second approval or claim success before a receipt. If the action fails, explain what needs resolving."""
     question_schema = assistant_questions.Question
     if context and context.get("questions_v1"):

@@ -1,4 +1,4 @@
-# Track strength workouts in Flow
+# Track strength workouts in Flowbox
 
 ## Enable Workouts
 
@@ -11,7 +11,7 @@ The plugin starts off for each account. Enabling it includes existing matching a
 
 ## Record a session
 
-On Android and iPhone, tap **Start empty workout** to start logging immediately. Flow uses the first linked Task Type and labels the session Morning Workout, Afternoon Workout or Evening Workout using the start time in your reporting time zone. Starting from a template uses its name. Existing session names stay intact. If another timer is running, confirm the switch. Select **Use planned workout** to keep a link to a matching planned block.
+On Android and iPhone, tap **Start empty workout** to start logging immediately. Flowbox uses the first linked Task Type and labels the session Morning Workout, Afternoon Workout or Evening Workout using the start time in your reporting time zone. Starting from a template uses its name. Existing session names stay intact. If another timer is running, confirm the switch. Select **Use planned workout** to keep a link to a matching planned block.
 
 **Repeat previous workout** copies the exercises you performed and opens them with no recorded sets. **Quick repeat** groups recent workouts by template or by the exercise IDs you used. A shared name like Morning Workout can appear more than once. Look at the exercises and date to choose the right one.
 

@@ -15,7 +15,7 @@ internal const val UTC_DAY_MS = 86_400_000L
 internal fun utcDayStart(time: Long) = Math.floorDiv(time, UTC_DAY_MS) * UTC_DAY_MS
 
 // A UTC day may cover two reporting dates. Keep coverage at modern time-zone boundaries
-// without retaining the precise timestamps of uncounted events (including Flow opens).
+// without retaining the precise timestamps of uncounted events (including Flowbox opens).
 private const val QUARTER_HOUR = 15 * 60_000L
 private fun observationBucket(time: Long) = time - Math.floorMod(time, QUARTER_HOUR)
 

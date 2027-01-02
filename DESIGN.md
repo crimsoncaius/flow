@@ -1,6 +1,6 @@
 ---
 version: alpha
-name: Flow Monastic Archive
+name: Flowbox Monastic Archive
 description: A calm, editorial design system for dual-lane timeboxing, balancing austere productivity with soft tonal depth.
 # Colors describe shared semantic roles. CSS measurements and component recipes
 # below are the web baseline; Android mappings are documented in the body.
@@ -388,7 +388,7 @@ components:
 
 ## Overview
 
-Flow should feel like a monastic archive for a day of work: quiet, precise, and intentionally sparse. Light editorial headings, paper-like neutral surfaces, and restrained color preserve the character of a high-end planner. On Android, compact hierarchy, predictable placement, and progressive disclosure create that calm without requiring desktop-sized headings or whitespace.
+Flowbox should feel like a monastic archive for a day of work: quiet, precise, and intentionally sparse. Light editorial headings, paper-like neutral surfaces, and restrained color preserve the character of a high-end planner. On Android, compact hierarchy, predictable placement, and progressive disclosure create that calm without requiring desktop-sized headings or whitespace.
 
 The signature experience is the dual-lane timeline. Planned and actual time sit side by side as calm, gridded columns, with only a few clear accents: blue for planned intent, teal for actual record, and muted red for destructive states. Most hierarchy comes from space, tone, and typography rather than decoration.
 

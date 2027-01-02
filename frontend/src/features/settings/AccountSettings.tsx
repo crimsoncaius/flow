@@ -33,7 +33,7 @@ export function AccountSettings() {
   function endSessions(action: 'delete' | 'sign-out-all') {
     const message = action === 'delete'
       ? `Delete ${data?.email} and disconnect its integrations? You can sign in to recover your planner for 30 days. After that it will be permanently deleted.`
-      : 'Sign out of Flow on all devices? Connected assistants will keep their access.'
+      : 'Sign out of Flowbox on all devices? Connected assistants will keep their access.'
     if (window.confirm(message)) void run(async () => {
       const revoke = () => fetchVoid(`/account/${action}`, { method: 'POST' })
       if (plannerSync) await plannerSync.withDrainedQueue(revoke)
@@ -48,7 +48,7 @@ export function AccountSettings() {
         <button className={button} onClick={session.signOut}>Sign out on this device</button>
       </SettingsRow>
       {data && <fieldset disabled={busy} className="min-w-0 space-y-2">
-        <SettingsRow label="Sign out everywhere" description="Ends all Flow sessions. Connected assistants keep their access.">
+        <SettingsRow label="Sign out everywhere" description="Ends all Flowbox sessions. Connected assistants keep their access.">
           <button className={button} onClick={() => endSessions('sign-out-all')}>Sign out on all devices</button>
         </SettingsRow>
         <SettingsRow label="Planner data" description="Download your saved data as a JSON file.">
@@ -150,7 +150,7 @@ function AccessSettings() {
     void run(() => fetchVoid(`/admin/accounts/${encodeURIComponent(account.id)}/status`, { method: 'POST', body: JSON.stringify({ status }) }))
   }
   return <SettingsSection id="settings-access" title="Invitations and accounts" scope="shared"
-    description="An invitation lets one Google account join within 30 days. Share the Flow address yourself.">
+    description="An invitation lets one Google account join within 30 days. Share the Flowbox address yourself.">
     {busy && <p role="status" className="px-4 text-sm">Updating access list…</p>}
     <AccountError error={error} reload={reload} />
     {data && <fieldset className="min-w-0 space-y-2 wrap-anywhere" disabled={busy}>

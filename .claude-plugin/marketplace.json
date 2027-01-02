@@ -1,6 +1,6 @@
 {
   "name": "timebox-plugins",
-  "description": "Flow planning tools for Claude Code.",
-  "owner": { "name": "Flow" },
+  "description": "Flowbox planning tools for Claude Code.",
+  "owner": { "name": "Flowbox" },
   "plugins": [{ "name": "timebox", "source": "./plugins/timebox" }]
 }

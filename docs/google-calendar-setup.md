@@ -2,7 +2,7 @@
 
 Calendar import uses one Google account for the deployment's shared dataset.
 Both web and Android use the backend connection. Google owns event titles and
-times; Flow stores local classification, notes and optional Task linkage.
+times; Flowbox stores local classification, notes and optional Task linkage.
 The accepted behavior is in [the specification](specs/google-calendar-import.md).
 
 ## Configure the backend
@@ -30,11 +30,11 @@ or losing it makes stored refresh tokens unreadable and requires reconnecting.
 Do not commit secrets or log OAuth callback query parameters.
 
 Initial consent requests `calendar.calendarlist.readonly` and
-`calendar.events.readonly`. In Flow Settings, connect Google, select calendars
+`calendar.events.readonly`. In Flowbox Settings, connect Google, select calendars
 in priority order, and confirm the impact preview. Until calendars are selected,
 no events are imported.
 
-**Enable Google event moves** in Flow Settings requests
+**Enable Google event moves** in Flowbox Settings requests
 `calendar.events.owned` for the connected account. Add that scope to the Google
 Cloud OAuth consent configuration. The move uses the same encrypted backend
 connection. Declining the extra permission keeps import working with the

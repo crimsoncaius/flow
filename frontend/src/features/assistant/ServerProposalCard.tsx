@@ -14,7 +14,7 @@ const statusLabels: Record<string, string> = {
   expired: 'This proposal expired. Ask again.',
   invalid: 'The response did not finish.',
   rejected: 'The change could not be applied.',
-  checking: 'The result is unknown. Check with Flow.',
+  checking: 'The result is unknown. Check with Flowbox.',
 }
 
 export function ServerProposalCard({ proposal, sourceStatus, readOnly }: {
@@ -58,7 +58,7 @@ export function ServerProposalCard({ proposal, sourceStatus, readOnly }: {
     <header><h3>{proposal.title}</h3></header>
     <ul>{proposal.details.map((line, index) => <li key={index}>{line}</li>)}</ul>
     {proposal.appliesOnDevice && <p>This change applies on Android devices.</p>}
-    {(busy || state.message || statusLabels[status]) && <p role="status">{busy ? 'Checking with Flow…' : state.message ?? statusLabels[status]}</p>}
+    {(busy || state.message || statusLabels[status]) && <p role="status">{busy ? 'Checking with Flowbox…' : state.message ?? statusLabels[status]}</p>}
     {canAct && status === 'pending' && <footer>
       <button type="button" disabled={busy} onClick={() => void act('dismiss')}>Dismiss proposal</button>
       <button type="button" className="assistant-proposal-confirm" disabled={busy} onClick={() => void act('confirm')}>{proposal.confirmLabel}</button>

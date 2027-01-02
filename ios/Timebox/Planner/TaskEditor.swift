@@ -205,7 +205,7 @@ struct TaskEditor: View {
             ContentUnavailableView {
                 Label("Couldn’t read the saved Task draft", systemImage: "lock")
             } description: {
-                Text(draftError ?? "Reopen Flow to try again. You can also discard the draft on this iPhone.")
+                Text(draftError ?? "Reopen Flowbox to try again. You can also discard the draft on this iPhone.")
             } actions: {
                 Button("Close") { dismiss() }
                 Button("Discard draft", role: .destructive) { discard = true }

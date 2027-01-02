@@ -1,12 +1,12 @@
-# Flow MCP
+# Flowbox MCP
 
-Connect a Flow backend to Codex, Claude Code, ChatGPT, or Claude. The server calls the same HTTP API as the Flow clients. It needs a running Flow backend and uv. It can run on a separate machine from the backend.
+Connect a Flowbox backend to Codex, Claude Code, ChatGPT, or Claude. The server calls the same HTTP API as the Flowbox clients. It needs a running Flowbox backend and uv. It can run on a separate machine from the backend.
 
 Version 0.4 uses account OAuth by default. Each connection starts read-only (`timebox`). A client can also request `timebox.write`, but the owner must separately check **Also allow changes to my planner**. The tool catalog and annotations describe capabilities, not permissions. Neither scope allows account administration, security settings, export, or linking a calendar.
 
 After migration `055_assistant_access`, Settings groups connections with the same client name, allowlisted HTTPS callback and MCP resource. Local connections group only within a client registration. Expand a group to revoke one connection, or use Disconnect to remove every connection listed for the group. A connection added after the list was loaded keeps its access and appears when the list refreshes. Turning off **Allow changes to my planner** keeps read access. Turning it back on restores only previously approved writes. For a read-only assistant, reconnect and explicitly approve changes first.
 
-Change History labels MCP changes **External agent** and puts them in **Needs review**. The account backend checks the grant on every planner call. `X-Timebox-Source: mcp` alone never grants access. In Flow Settings, check the client, date and permissions and revoke individual connections. Signing out leaves grants intact. Suspension or a deletion request invalidates them permanently, including unfinished approvals bound to that account.
+Change History labels MCP changes **External agent** and puts them in **Needs review**. The account backend checks the grant on every planner call. `X-Timebox-Source: mcp` alone never grants access. In Flowbox Settings, check the client, date and permissions and revoke individual connections. Signing out leaves grants intact. Suspension or a deletion request invalidates them permanently, including unfinished approvals bound to that account.
 
 | Area | Read tools | Write tools |
 | --- | --- | --- |
@@ -31,8 +31,8 @@ Change History labels MCP changes **External agent** and puts them in **Needs re
 - **Set up a routine.** Pass a `rule` to `preview_recurrence`, then pass it with a title to `create_recurring_series`. For example, a weekly quota can use `{"mode":"quota","frequency":"weekly","start_date":"2026-12-02","quota_count":3}`. Use `options.create_habit` for a new linked Habit or set `options.habit_id` to an existing positive ID from `list_habits`. A Task Type is optional. If you suggest creating one, set up the Habit first and ask for approval of the new path. For scheduled pre-planning, choose `ready_to_plan` or supply `planned_time` and `preplanning_schedule.slots`. A backfill conflict reports how many past tasks would be created for the user to review.
 - **Edit a task.** Use IDs from `list_tasks`. Pass only the fields to change, such as `{"task_id":42,"changes":{"project_id":7,"reminder_at":null}}`. A date-only deadline uses YYYY-MM-DD. Timed reminders and deadlines require a UTC offset. Use `get_task(include_description=true)` when the user asks for their Task Description.
 - **Use relative dates.** Day reads, Planned Block tools, each `commit_plan` placement's `date`, and `list_tasks.planning_date` accept a relative day such as `{"day_offset":-1}`. Set `day_offset` to `-1` for yesterday, `0` for today, or `1` for tomorrow in the Reporting Time Zone. For `record_actual_block` timestamps, add a local clock time, such as `{"day_offset":-1,"local_time":"07:00"}`. If the local time is ambiguous or skipped during a daylight saving transition, supply an explicit timestamp with a UTC offset. ISO dates and timestamps remain supported.
-- **Plan and record time.** Planned Blocks use minutes from local midnight. The day response identifies their source and whether Flow can edit them. For a Google-linked block, direct the user to Google Calendar. Use `commit_plan` for an atomic batch of incomplete, unblocked Tasks. Active (`in_progress`) Tasks are suggested automatically. Scheduling a To Do (`open`) Task leaves its status unchanged. Actual Blocks use timestamps with UTC offsets. Every block also carries `start_local` and `end_local` in the Reporting Time Zone. `record_actual_block` refuses an interval that overlaps recorded time and names the block; pass `check_only` to list conflicts without writing. Google Calendar syncs in the Flow app; `get_shared_settings` reports whether it is connected. For a switch or stop, first call `get_activity` and pass the observed ID as `current_id`. Tracking writes and the Reporting Time Zone setter require Activity Tracking enabled on the backend.
-- **Review changes with side effects.** Completing a task can stop linked tracking and remove future plans. The result includes an undo token. Project deletion removes its assigned tasks and requires explicit confirmation. For Task Type merges, show the preview. The user completes the permanent change in Flow by renaming the source to the existing target under Task Types, then choosing Review merge and Confirm merge. Changing a Time Goal target takes effect in the next period.
+- **Plan and record time.** Planned Blocks use minutes from local midnight. The day response identifies their source and whether Flowbox can edit them. For a Google-linked block, direct the user to Google Calendar. Use `commit_plan` for an atomic batch of incomplete, unblocked Tasks. Active (`in_progress`) Tasks are suggested automatically. Scheduling a To Do (`open`) Task leaves its status unchanged. Actual Blocks use timestamps with UTC offsets. Every block also carries `start_local` and `end_local` in the Reporting Time Zone. `record_actual_block` refuses an interval that overlaps recorded time and names the block; pass `check_only` to list conflicts without writing. Google Calendar syncs in the Flowbox app; `get_shared_settings` reports whether it is connected. For a switch or stop, first call `get_activity` and pass the observed ID as `current_id`. Tracking writes and the Reporting Time Zone setter require Activity Tracking enabled on the backend.
+- **Review changes with side effects.** Completing a task can stop linked tracking and remove future plans. The result includes an undo token. Project deletion removes its assigned tasks and requires explicit confirmation. For Task Type merges, show the preview. The user completes the permanent change in Flowbox by renaming the source to the existing target under Task Types, then choosing Review merge and Confirm merge. Changing a Time Goal target takes effect in the next period.
 
 ## Local plugins
 
@@ -43,12 +43,12 @@ Save the following settings in `~/.config/timebox/mcp.env`, readable only by you
 ```dotenv
 TIMEBOX_API_URL=https://api.example.com
 TIMEBOX_MCP_PUBLIC_URL=https://timebox-mcp.example.com/mcp
-TIMEBOX_MCP_CLIENT_NAME=Flow on my laptop
+TIMEBOX_MCP_CLIENT_NAME=Flowbox on my laptop
 ```
 
 Use the account API origin and exact MCP resource configured by the operator. Defaults for local development are `http://127.0.0.1:8000` and `http://127.0.0.1:8765/mcp`. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on the client's PATH. The plugin starts over stdio; no HTTP MCP listener is needed.
 
-On the first tool call, the plugin opens the system browser. Sign in to Flow, check the account, client name and temporary loopback return address, then approve or deny. Only approve a request you started. The plugin checks the callback state and uses PKCE. It keeps credentials in memory and refreshes them while running. Each new process requires approval again. To request write access, set `TIMEBOX_MCP_REQUEST_WRITE=1`, restart, and opt in on the approval page. The environment setting alone cannot enable writes.
+On the first tool call, the plugin opens the system browser. Sign in to Flowbox, check the account, client name and temporary loopback return address, then approve or deny. Only approve a request you started. The plugin checks the callback state and uses PKCE. It keeps credentials in memory and refreshes them while running. Each new process requires approval again. To request write access, set `TIMEBOX_MCP_REQUEST_WRITE=1`, restart, and opt in on the approval page. The environment setting alone cannot enable writes.
 
 From the **repository root**, choose your client.
 
@@ -59,7 +59,7 @@ codex plugin marketplace add .
 codex plugin add timebox@timebox-plugins
 ```
 
-Start a new session and open `/mcp` to see the Flow tools.
+Start a new session and open `/mcp` to see the Flowbox tools.
 
 **Claude Code**
 
@@ -96,7 +96,7 @@ TIMEBOX_MCP_CONSENT_URL=https://app.example.com/
 TIMEBOX_MCP_REDIRECT_URIS=https://client.example.com/oauth/callback
 ```
 
-The issuer is an origin without a path. The consent URL is the Flow web root. Use only exact, trusted HTTPS callback URLs, comma separated without spaces, query strings or fragments. HTTP callbacks are limited to loopback with a port. Never configure a wildcard or an open redirect. If both issuer and consent URL are omitted, OAuth issuance and planner access via MCP are disabled; owners can still revoke grants.
+The issuer is an origin without a path. The consent URL is the Flowbox web root. Use only exact, trusted HTTPS callback URLs, comma separated without spaces, query strings or fragments. HTTP callbacks are limited to loopback with a port. Never configure a wildcard or an open redirect. If both issuer and consent URL are omitted, OAuth issuance and planner access via MCP are disabled; owners can still revoke grants.
 
 For **one combined host**, include both `backend/` and `plugins/timebox/` in the deployment context, not just the legacy `backend/` root. Keep the [account API settings and restricted database role](../../docs/account-rollout.md), set `TIMEBOX_MCP_MODE=accounts`, and set `TIMEBOX_MCP_PUBLIC_URL` to the exact issuer origin plus `/mcp`. Build and start from the repository root:
 
@@ -138,10 +138,10 @@ Redacted integration checks (2026-12-12): a synthetic read grant listed projects
 
 Linked Planned Blocks inherit the Task Type. Change it on the Task to update future unstarted plans without recordings. For standalone blocks the type stays editable.
 
-Give tasks and recurring series descriptive titles. Use `name` for a standalone plan and `selection.name` for starts, switches and backfills. Omit `task_type_id` to inherit a link or let Flow classify after saving. The immediate result may still show null or `unspecified`. Flow can create one broad root when no saved path fits, including on the first capture. Never list or create categories just to classify. Pass an existing ID for an explicit choice, or null to leave unclassified. Omission on an edit preserves the current value. An adopted plan keeps its category.
+Give tasks and recurring series descriptive titles. Use `name` for a standalone plan and `selection.name` for starts, switches and backfills. Omit `task_type_id` to inherit a link or let Flowbox classify after saving. The immediate result may still show null or `unspecified`. Flowbox can create one broad root when no saved path fits, including on the first capture. Never list or create categories just to classify. Pass an existing ID for an explicit choice, or null to leave unclassified. Omission on an edit preserves the current value. An adopted plan keeps its category.
 
 Use `get_classification_questions` on request. Only with the user's explicit permission, call `answer_classification_question` with the offered name and ID to remember it for future matching names. To create an offered root, pass its exact path as `new_root` with a null ID. Leave both null to skip. Answers do not edit previous entries. See [ADR 0035](../../docs/adr/0035-agent-task-type-inference.md).
 
 ### Workouts
 
-Enable **Settings → Plugins → Workouts** in Flow before using the connector. Only the planner can configure the plugin. A read grant can call `read_workouts` to resolve exercise IDs, inspect sets and find the current revision. A write grant can call `record_workout` with one change, including a batch of sets. Reuse the same operation ID and exact arguments after a timeout. Request clarification for ambiguous references and confirm before deleting data or switching activities. See [Workout commands](../../docs/workouts.md#api-and-tools).
+Enable **Settings → Plugins → Workouts** in Flowbox before using the connector. Only the planner can configure the plugin. A read grant can call `read_workouts` to resolve exercise IDs, inspect sets and find the current revision. A write grant can call `record_workout` with one change, including a batch of sets. Reuse the same operation ID and exact arguments after a timeout. Request clarification for ambiguous references and confirm before deleting data or switching activities. See [Workout commands](../../docs/workouts.md#api-and-tools).

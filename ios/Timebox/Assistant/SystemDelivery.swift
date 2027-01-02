@@ -181,8 +181,8 @@ final class AssistantDelivery {
             return .newData
         }
         let content = UNMutableNotificationContent()
-        content.title = data["title"].string ?? "Flow"
-        content.body = data["text"].string ?? "Open Flow to see the update."
+        content.title = data["title"].string ?? "Flowbox"
+        content.body = data["text"].string ?? "Open Flowbox to see the update."
         content.sound = .default
         content.badge = NSNumber(value: data["badge"].int ?? 0)
         content.userInfo = ["binding": binding, "id": id, "version": version]
@@ -209,7 +209,7 @@ final class AssistantAppDelegate: NSObject, UIApplicationDelegate, UNUserNotific
         centre.setNotificationCategories(Set(["undo", "retry", "reply", "view"].map { name in
             let button = UNNotificationAction(identifier: name, title: name.capitalized, options: [.foreground, .authenticationRequired])
             return UNNotificationCategory(identifier: name, actions: name == "view" ? [] : [button],
-                                          intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "Flow", options: [])
+                                          intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "Flowbox", options: [])
         }))
         return true
     }

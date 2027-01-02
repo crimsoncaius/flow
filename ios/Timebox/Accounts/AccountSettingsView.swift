@@ -148,7 +148,7 @@ private struct VoicePreferences: View {
         let recipients = voice.cloud ? "Apple and Microsoft MAI-Transcribe via OpenRouter" : "Apple’s speech service"
         VStack(spacing: 8) {
             preferenceToggle("Cloud transcription",
-                "Send up to 30 seconds of English audio through Flow to Microsoft MAI-Transcribe via OpenRouter. Changing this setting resets personal hints.",
+                "Send up to 30 seconds of English audio through Flowbox to Microsoft MAI-Transcribe via OpenRouter. Changing this setting resets personal hints.",
                 Binding(get: { voice.cloud }, set: { voice.cloud = $0 }))
             preferenceToggle("Personal voice hints",
                 "Share task types, activity names and task titles with \(recipients). They may be processed online.",
@@ -234,7 +234,7 @@ struct AccountSettingsView: View {
                                 .background(Color.planned.opacity(0.12), in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Account").font(.heading(16))
-                                Text(info?.email ?? "Flow account").foregroundStyle(Color.muted)
+                                Text(info?.email ?? "Flowbox account").foregroundStyle(Color.muted)
                             }
                             Spacer()
                             chevron
@@ -315,7 +315,7 @@ struct AccountSettingsView: View {
     private var planSummary: String {
         let plan = planner.account.phonePlan
         if plan.locked || plan.connecting || plan.disconnecting { return "Manage" }
-        guard let current = plan.selected else { return "Flow AI" }
+        guard let current = plan.selected else { return "Flowbox AI" }
         return plan.models.first(where: { $0.id == current })?.name ?? current
     }
 
@@ -417,7 +417,7 @@ struct AccountSettingsView: View {
 
     private var account: some View {
         PreferenceGroup(title: "Account", scope: accountScope) {
-            PreferenceRow(title: info?.email ?? "Flow account",
+            PreferenceRow(title: info?.email ?? "Flowbox account",
                           detail: info.map { "\($0.admin ? "Administrator" : "Member") · \($0.status) · This device" }) {
                 Button("Sign out") {
                     guard session.active === work.account else { return }
@@ -435,7 +435,7 @@ struct AccountSettingsView: View {
                 PreferenceRow(title: "All phones and browsers", detail: "Connected assistants keep their access.") {
                     Button("Sign out all") {
                         confirmation = Confirmation(title: "Sign out everywhere?",
-                            detail: "End all Flow app and browser sessions for \(info.email). Unsent commands and recordings on this device will be discarded. Connected assistants keep their access.",
+                            detail: "End all Flowbox app and browser sessions for \(info.email). Unsent commands and recordings on this device will be discarded. Connected assistants keep their access.",
                             action: "Sign out everywhere", change: .signOutEverywhere)
                     }
                     .accessibilityLabel("Sign out everywhere")
@@ -455,7 +455,7 @@ struct AccountSettingsView: View {
                     PreferenceRow(title: "Delete account", detail: "Recoverable for 30 days.") {
                         Button("Delete", role: .destructive) {
                             confirmation = Confirmation(title: "Delete account?",
-                                detail: "\(info.email) will lose access to Flow. Sign in again within 30 days to recover your planner. Deletion is permanent after that.",
+                                detail: "\(info.email) will lose access to Flowbox. Sign in again within 30 days to recover your planner. Deletion is permanent after that.",
                                 action: "Delete account", change: .delete, destructive: true)
                         }
                         .accessibilityLabel("Delete account")
@@ -646,7 +646,7 @@ private struct DeliveryPreferences: View {
         PreferenceGroup(title: "Notifications", scope: "This device") {
             PreferenceRow(title: "Assistant alerts", detail: model.available
                 ? "Get a notification when Assistant finishes while you’re away."
-                : "System delivery is unavailable. Updates stay in Flow.") {
+                : "System delivery is unavailable. Updates stay in Flowbox.") {
                 Button(model.subscribed ? "Turn off" : "Enable") {
                     Task {
                         if model.subscribed { await model.disable() }
@@ -663,7 +663,7 @@ private struct DeliveryPreferences: View {
         }
 
         PreferenceGroup(title: "Privacy", scope: "All devices") {
-            PreferenceRow(title: "Show previews", detail: "Private commands stay in Flow.") {
+            PreferenceRow(title: "Show previews", detail: "Private commands stay in Flowbox.") {
                 Picker("Show previews", selection: Binding(get: { model.mode }, set: { value in
                     Task { await model.change("preview", ["preview": .string(value)]) }
                 })) {

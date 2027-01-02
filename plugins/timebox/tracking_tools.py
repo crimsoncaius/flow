@@ -77,7 +77,7 @@ def register(server, request, block_details):
     @server.tool(annotations=READ)
     async def get_shared_settings() -> dict[str, Any]:
         """Read the shared Reporting Time Zone, Today, and whether Google Calendar is connected and syncing.
-        Flow syncs Google Calendar itself; these tools cannot import or refresh it.
+        Flowbox syncs Google Calendar itself; these tools cannot import or refresh it.
         """
         result = await request("GET", "/health")
         settings = {"reporting_timezone": result["timezone"], "today": result["today"]}
@@ -87,7 +87,7 @@ def register(server, request, block_details):
                 "connected": calendar["connected"],
                 "last_synced_at": calendar["last_success"],
                 "error": calendar["error"],
-                "sync": "Automatic in the Flow app. Not available through these tools.",
+                "sync": "Automatic in the Flowbox app. Not available through these tools.",
             }
         except (ValueError, KeyError, TypeError):
             pass
@@ -213,7 +213,7 @@ def register(server, request, block_details):
             response["recorded"] = block_details(recorded, timezone)
             if (response["recorded"]["task_type"] == "unspecified" and selection.name
                     and not selection.task_id and "task_type_id" not in selection.model_fields_set):
-                response["note"] = "Saved. Flow may classify this activity after saving."
+                response["note"] = "Saved. Flowbox may classify this activity after saving."
         return response
 
     async def correct(actual_block_id, kind, fields):

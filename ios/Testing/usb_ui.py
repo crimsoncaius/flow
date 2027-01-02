@@ -135,7 +135,7 @@ def run(token, port, steps):
         raise SystemExit("iPhone reservation changed during build.")
     verify_fixture(port)
     phone, mac = usb_fixture.discover(device)
-    result = out / "Flow.xcresult"
+    result = out / "Flowbox.xcresult"
     with usb_fixture.Relay((mac, port), usb_fixture.Forward) as relay:
         relay.phone = phone
         relay.fixture_port = port

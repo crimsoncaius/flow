@@ -1,4 +1,4 @@
-"""Shared input types and effects advertised by the Flow tools."""
+"""Shared input types and effects advertised by the Flowbox tools."""
 
 from datetime import date, timedelta
 from typing import Annotated, Literal
@@ -34,7 +34,7 @@ class Fields(BaseModel):
 
 
 class DayOffset(Fields):
-    """A calendar day relative to Today in Flow's Reporting Time Zone."""
+    """A calendar day relative to Today in Flowbox's Reporting Time Zone."""
 
     day_offset: int = Field(strict=True, description="Calendar days from Today: -1 yesterday, 0 today, 1 tomorrow.")
 

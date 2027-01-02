@@ -669,7 +669,7 @@ final class AccountSession {
             } else if temporary && !(error is URLError) {
                 message = "The sign-in server is having a problem. Try again shortly."
             } else {
-                message = "Couldn’t reach Flow. Check your connection and try again."
+                message = "Couldn’t reach Flowbox. Check your connection and try again."
             }
         }
     }

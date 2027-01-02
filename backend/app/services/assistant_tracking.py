@@ -211,7 +211,7 @@ def model_result(result: dict) -> dict:
              "block_name": proposal["block_name"],
              "at": local_time(proposal["at"], proposal["reporting_timezone"]) if proposal["at"] else "the moment of confirmation"}
     if proposal.get("infer_task_type"):
-        shown["classification"] = "After saving, Flow may reuse a Task Type or create a broad category."
+        shown["classification"] = "After saving, Flowbox may reuse a Task Type or create a broad category."
     return {**result, "proposal": shown}
 
 

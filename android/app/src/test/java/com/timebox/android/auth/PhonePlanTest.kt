@@ -89,7 +89,7 @@ class PhonePlanTest {
                     assertEquals("text/html; charset=utf-8", it.header("Content-Type"))
                     val page = it.body!!.string()
                     assertTrue(page.contains("package=${com.timebox.android.BuildConfig.APPLICATION_ID};end"))
-                    assertTrue(page.contains("Open Flow"))
+                    assertTrue(page.contains("Open Flowbox"))
                     assertFalse(page.contains("auth-code"))
                     assertFalse(page.contains(url.queryParameter("state")!!))
                 }
@@ -108,7 +108,7 @@ class PhonePlanTest {
     @Test fun deniedCallbackOffersReturnWithoutClaimingSuccess() {
         val page = planCallbackResponse(false).decodeToString()
         assertTrue(page.contains("Access not granted"))
-        assertTrue(page.contains("Open Flow"))
+        assertTrue(page.contains("Open Flowbox"))
         assertFalse(page.contains("Finish connecting"))
     }
 

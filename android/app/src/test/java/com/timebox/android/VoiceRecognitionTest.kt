@@ -18,13 +18,13 @@ class VoiceRecognitionTest {
             current = block, records = listOf(block), taskTypes = listOf(type, TaskTypeDto(2, "unspecified"),
                 TaskTypeDto(3, "x".repeat(65)), TaskTypeDto(4, "two\nlines")) + (5..100).map { TaskTypeDto(it, "Type $it") })
         val screen = AssistantScreenContext(AssistantPage.habits, habits = listOf(
-            AssistantScreenContext.Row(1, " Creatine "), AssistantScreenContext.Row(2, "FLOW")))
+            AssistantScreenContext.Row(1, " Creatine "), AssistantScreenContext.Row(2, "FLOWBOX")))
         val hints = personalVoiceHints(snapshot, screen)
         assertEquals(40, hints.size)
-        assertTrue(hints.containsAll(listOf("Flow", "Creatine", "Programming", "Grokbot", "Fix sync")))
+        assertTrue(hints.containsAll(listOf("Flowbox", "Creatine", "Programming", "Grokbot", "Fix sync")))
         assertEquals(hints.size, hints.distinctBy { it.lowercase() }.size)
         assertFalse(hints.any { it == block.note || it == "unspecified" || it.length > 64 || '\n' in it })
-        assertTrue(personalVoiceHints(null, null).contains("Ask Flow"))
+        assertTrue(personalVoiceHints(null, null).contains("Ask Flowbox"))
     }
 
     @Test fun closeScoresAllowAnAttestedNameButNeverInventOne() {

@@ -51,7 +51,7 @@ internal fun AmbientNotification(
     ) {
         Column {
             Row(Modifier.padding(start = 16.dp, end = if (hasCancel) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.AutoAwesome, "Flow Assistant", Modifier.size(20.dp), tint = colors.accent)
+                Icon(Icons.Outlined.AutoAwesome, "Flowbox Assistant", Modifier.size(20.dp), tint = colors.accent)
                 Box(Modifier.weight(1f).padding(start = 10.dp, end = if (hasCancel) 0.dp else 10.dp, top = 10.dp, bottom = 10.dp)
                     .heightIn(max = screenHeight * .16f).verticalScroll(rememberScrollState())
                     .semantics { liveRegion = LiveRegionMode.Polite }) {

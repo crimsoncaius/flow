@@ -41,7 +41,7 @@ struct VoicePolicyTests {
                              ["name": "a\u{00a0}b"], ["name": "a\u{2028}b"]]
         let tasks: [JSON] = (1...50).map { ["title": .string("Task \($0)")] }
         let defaults = VoicePolicy.hints(personal: false, records: records, types: types, tasks: tasks)
-        #expect(defaults.contains("Flow"))
+        #expect(defaults.contains("Flowbox"))
         #expect(!defaults.contains("Working on iOS"))
         let terms = VoicePolicy.hints(personal: true, records: records, types: types, tasks: tasks)
         #expect(terms.count == 40)

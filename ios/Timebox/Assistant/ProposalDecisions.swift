@@ -234,8 +234,8 @@ final class ProposalDecisions {
         try save(.null)
         // The card explains a refused Undo or a stale review. Otherwise nothing else would.
         if refused, undoing ? results[id]?["undo_result"]["status"] != "conflict" : response["status"] == "pending" {
-            issue = undoing ? "Flow couldn’t undo these changes. Nothing was changed."
-                : "Flow couldn’t save these changes. Nothing was changed."
+            issue = undoing ? "Flowbox couldn’t undo these changes. Nothing was changed."
+                : "Flowbox couldn’t save these changes. Nothing was changed."
         } else { issue = nil }
     }
 

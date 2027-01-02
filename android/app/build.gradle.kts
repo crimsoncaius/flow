@@ -83,7 +83,7 @@ android {
                 manifestPlaceholders["callbackHost"] = callbackHost!!
                 manifestPlaceholders["callbackScheme"] = "https"
                 manifestPlaceholders["verifyCallback"] = "true"
-                resValue("string", "review_app_name", if (variant == "debug" && providers.gradleProperty("reviewApplicationIdSuffix").isPresent) "Flow Review" else "Flow")
+                resValue("string", "review_app_name", if (variant == "debug" && providers.gradleProperty("reviewApplicationIdSuffix").isPresent) "Flowbox Review" else "Flowbox")
             }
             sourceSets.getByName(variant).manifest.srcFile("src/accountReview/AndroidManifest.xml")
         }
@@ -106,14 +106,14 @@ android {
             val usb = providers.gradleProperty("devUsb").getOrElse("false").toBooleanStrict()
             val devHost = if (usb) "127.0.0.1" else "10.0.2.2"
             buildConfigField("String", "DEFAULT_BASE_URL", "\"http://$devHost:$devPort/\"")
-            resValue("string", "review_app_name", "Flow Dev")
+            resValue("string", "review_app_name", "Flowbox Dev")
         }
         debug {
             buildConfigField("boolean", "RECORDING_PROTOTYPE", providers.gradleProperty("recordingPrototype").getOrElse("false"))
             // Optional isolated review install; ordinary debug builds keep their identity.
             applicationIdSuffix = providers.gradleProperty("reviewApplicationIdSuffix").orNull
             // 10.0.2.2 is the host machine from inside the emulator.
-            // Port 8001 is the registered Flow API allocation on this workspace.
+            // Port 8001 is the registered Flowbox API allocation on this workspace.
             val apiUrl = providers.gradleProperty("reviewApiBaseUrl").getOrElse("http://10.0.2.2:8001/")
             val projectRef = providers.gradleProperty("reviewSupabaseProject").orNull
             val publishableKey = providers.gradleProperty("reviewSupabasePublishableKey").orNull
@@ -136,7 +136,7 @@ android {
                 buildConfigField("boolean", "BATTLE_PLAN_WRITES", (sync && providers.gradleProperty("battlePlanWrites").getOrElse("true") == "true").toString())
                 buildConfigField("String", "SUPABASE_PROJECT", "\"$projectRef\"")
                 buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$publishableKey\"")
-                resValue("string", "review_app_name", "Flow Review")
+                resValue("string", "review_app_name", "Flowbox Review")
                 sourceSets.getByName("debug").manifest.srcFile("src/accountReview/AndroidManifest.xml")
             }
             if (!accounts) buildConfigField("String", "DEFAULT_BASE_URL", "\"${apiUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")

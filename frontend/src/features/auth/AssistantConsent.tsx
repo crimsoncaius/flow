@@ -30,7 +30,7 @@ export function AssistantConsent({ requestId }: { requestId: string }) {
   }
 
   return <main className="mx-auto max-w-xl space-y-6 wrap-anywhere px-6 py-12 text-on-surface dark:text-dark-on-surface">
-    <h1 className="font-headline text-3xl font-light tracking-tight">Connect an assistant to Flow?</h1>
+    <h1 className="font-headline text-3xl font-light tracking-tight">Connect an assistant to Flowbox?</h1>
     {(busy || account.busy) && <p role="status">Checking request…</p>}
     <AccountError error={error} reload={reload} />
     <AccountError error={account.error} reload={account.reload} />
@@ -53,6 +53,6 @@ export function AssistantConsent({ requestId }: { requestId: string }) {
         <button className="min-h-11 rounded-full bg-planned px-5 text-sm text-on-planned disabled:opacity-50" disabled={busy} onClick={() => decide(true)}>Allow</button>
       </div>
     </>}
-    <a className="inline-block py-2 text-sm underline" href="/">Return to Flow</a>
+    <a className="inline-block py-2 text-sm underline" href="/">Return to Flowbox</a>
   </main>
 }

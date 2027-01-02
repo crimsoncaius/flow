@@ -31,7 +31,7 @@ from app.services.account_context import current_owner
 ACTIVE = dt.timedelta(seconds=8)
 EXPIRE = dt.timedelta(days=30)
 MAX_AGE = dt.timedelta(minutes=5)
-APP = "Flow"
+APP = "Flowbox"
 log = logging.getLogger(__name__)
 
 
@@ -148,7 +148,7 @@ def change(body):
         elif body.action == "enable":
             if not available:
                 raise HTTPException(
-                    503, "System notifications are unavailable. Notifications stay in Flow."
+                    503, "System notifications are unavailable. Notifications stay in Flowbox."
                 )
             if not body.address or not assistant_push.validate(body.platform, body.address):
                 raise HTTPException(422, "Invalid notification subscription.")
@@ -266,7 +266,7 @@ def present(db, installation, rows):
 
 def preview(item, mode):
     if mode == "hidden":
-        return APP, "Open Flow to see the update.", []
+        return APP, "Open Flowbox to see the update.", []
     if item.get("source") in ("reminder", "digest"):
         return (
             (item["title"][:80], item["detail"][:240], [])
@@ -289,7 +289,7 @@ def preview(item, mode):
         action = None
     actions = [action] if action else []
     if mode == "full":
-        return item["title"][:80], item["detail"][:240] or "Open Flow for details.", actions
+        return item["title"][:80], item["detail"][:240] or "Open Flowbox for details.", actions
     return (
         APP,
         {

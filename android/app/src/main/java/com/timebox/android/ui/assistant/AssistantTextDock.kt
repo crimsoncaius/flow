@@ -61,7 +61,7 @@ internal fun AssistantTextDock(
                 maxLines = 5,
                 decorationBox = { field ->
                     Box {
-                        if (text.isEmpty()) Text(if (replying) "Your answer" else "Ask Flow…", style = TimeboxTheme.type.body, color = colors.onVariant)
+                        if (text.isEmpty()) Text(if (replying) "Your answer" else "Ask Flowbox…", style = TimeboxTheme.type.body, color = colors.onVariant)
                         field()
                     }
                 })
@@ -98,7 +98,7 @@ internal fun AssistantReplyDock(
     ) {
         Row(Modifier.heightIn(min = 60.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onStop != null && !reducedMotion) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.accent)
-            else Icon(Icons.Outlined.AutoAwesome, "Flow Assistant", Modifier.size(20.dp), tint = colors.accent)
+            else Icon(Icons.Outlined.AutoAwesome, "Flowbox Assistant", Modifier.size(20.dp), tint = colors.accent)
             Text(message, Modifier.weight(1f, fill = false).padding(horizontal = 10.dp, vertical = 6.dp),
                 style = TimeboxTheme.type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (action != null) TextButton(onClick = onAction) { Text(action, color = colors.accent) }

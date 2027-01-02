@@ -135,7 +135,7 @@ it('shows tool progress, stops the active run, and keeps interrupted output in t
   const { user, send } = view()
   await send('Compare my day')
   await act(() => stream.emit(['started'], ['tool_started']))
-  expect(screen.getByRole('status')).toHaveTextContent('Reading Flow data')
+  expect(screen.getByRole('status')).toHaveTextContent('Reading Flowbox data')
   await act(() => stream.emit(['tool_completed'], ['text_delta', { text: 'Partial answer' }]))
   expect(screen.getByRole('status')).toHaveTextContent('Thinking')
   const { run_id } = JSON.parse(String(request.mock.calls[0][1].body))

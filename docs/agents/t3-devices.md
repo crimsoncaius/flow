@@ -39,8 +39,8 @@ Reinstalling can preserve app data. Check the signed-in account before testing.
    [production release and in-place update checks](apk-distribution.md)
    instead of the development build and install commands below.
    Choose the [Android build](../../android/README.md#local-accounts-without-google-353).
-   Default to Flow Dev with synthetic data. Check server ownership before a
-   restart, which discards all Dev sessions and data. Use Flow Review for
+   Default to Flowbox Dev with synthetic data. Check server ownership before a
+   restart, which discards all Dev sessions and data. Use Flowbox Review for
    OAuth and callbacks, or ordinary debug for single-user behavior.
 2. Build from `android/` with `./gradlew testDevUnitTest assembleDev` for Dev
    or `./gradlew testDebugUnitTest assembleDebug` for ordinary debug. Follow
@@ -60,7 +60,7 @@ Reinstalling can preserve app data. Check the signed-in account before testing.
 
    For Review use `com.timebox.android.issue353`, and for ordinary debug use
    `com.timebox.android`. Both use `app/build/outputs/apk/debug/app-debug.apk`.
-5. Confirm the snapshot shows Flow. An `Opened:` line can appear even when
+5. Confirm the snapshot shows Flowbox. An `Opened:` line can appear even when
    Android rejects a launch. If the launcher remains visible, repeat the launch
    with `--debug` to inspect Android's response. Exercise the affected flow and
    use `device_screenshot` for visual checks.
@@ -77,14 +77,14 @@ Windows thread, use that desktop's local T3 host. Both routes share the same
 AVDs and [Windows queue](android-emulators.md#windows-offload).
 
 If the task needs a backend, check its reachability from Windows before booting.
-`10.0.2.2` points to Windows for these guests. [Flow Dev](../../android/README.md#local-accounts-without-google-353)
-uses port 18054 and [Flow Review](../../android/README.md#google-sign-in-review-353)
+`10.0.2.2` points to Windows for these guests. [Flowbox Dev](../../android/README.md#local-accounts-without-google-353)
+uses port 18054 and [Flowbox Review](../../android/README.md#google-sign-in-review-353)
 uses 18053. Use a matching Windows backend or a verified private route to
 the intended server. If only the Mac can reach it, select the Mac unless
 Windows was explicitly required. Never expose the Dev server or restart another
 chat's server to make a device eligible.
 
-From a Mac, check the exact Flow Dev APK before reserving. Run from the repo
+From a Mac, check the exact Flowbox Dev APK before reserving. Run from the repo
 root. The probe reads the emulator URL from the APK, checks Windows loopback
 health and expects the synthetic auth route to reject an empty profile. It
 creates no sessions. The default is 18054. For an isolated port, match
@@ -139,7 +139,7 @@ For Dev, use the bound command to relaunch, inspect the snapshot and confirm
 the intended account and fixture after sync. Host checks cannot validate a
 saved session or guest networking. If signed out after a server restart,
 sign back into the intended synthetic profile and verify the data again.
-For “Could not verify this account”, check the route, retry through Flow
+For “Could not verify this account”, check the route, retry through Flowbox
 once after connectivity returns and report persistent failure. Never extract
 credentials, clear app data or reset a shared server to diagnose this.
 

@@ -1,4 +1,4 @@
-"""The only place Flow reaches AI providers (ADR 0038).
+"""The only place Flowbox reaches AI providers (ADR 0038).
 
 Features own their prompts, choices and confidence thresholds. This package owns
 provider choice, credentials, transport, response checks, errors and traces:

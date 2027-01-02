@@ -101,7 +101,7 @@ internal class AccountLease(
     private fun verifyOrigin(url: HttpUrl) {
         if (url.scheme != origin.scheme || url.host != origin.host || url.port != origin.port ||
             url.username.isNotEmpty() || url.password.isNotEmpty()
-        ) throw IOException("The planner request is outside the Flow server origin.")
+        ) throw IOException("The planner request is outside the Flowbox server origin.")
     }
 
     private fun validate(call: Call, response: Response, sent: AccountBearer): Response {

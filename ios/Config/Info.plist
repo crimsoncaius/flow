@@ -26,7 +26,7 @@
 #if TIMEBOX_USB
     -->
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Connect to the synthetic Flow Dev fixture on your Mac.</string>
+    <string>Connect to the synthetic Flowbox Dev fixture on your Mac.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>

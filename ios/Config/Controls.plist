@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key>
-    <string>Flow Quick Tracking</string>
+    <string>Flowbox Quick Tracking</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key>

@@ -1,4 +1,4 @@
-"""Launch Flow with synthetic accounts on loopback and a disposable database."""
+"""Launch Flowbox with synthetic accounts on loopback and a disposable database."""
 
 import argparse
 import os

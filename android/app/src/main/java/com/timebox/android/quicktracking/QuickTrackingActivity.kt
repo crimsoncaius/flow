@@ -219,15 +219,15 @@ class QuickTrackingActivity : ComponentActivity() {
                             TextButton(onClick = { finish() }) { Text("Close") }
                         }
                         if (setup) {
-                            Text("Speak an activity to record it automatically. Say “Ask Flow” followed by a question or another request to open the Assistant.")
-                            Text(if (assistantAssigned) "Flow is your default digital assistant." else "Flow is not your default digital assistant.")
+                            Text("Speak an activity to record it automatically. Say “Ask Flowbox” followed by a question or another request to open the Assistant.")
+                            Text(if (assistantAssigned) "Flowbox is your default digital assistant." else "Flowbox is not your default digital assistant.")
                             Button(onClick = ::chooseAssistant) { Text(if (assistantAssigned) "Assistant settings" else "Choose default assistant") }
                             Button(onClick = ::addTile) { Text("Add Quick Settings tile") }
                             var showSetup by remember { mutableStateOf(false) }
                             TextButton(onClick = { showSetup = !showSetup }) {
                                 Text(if (showSetup) "Hide setup instructions" else "How to set up your assistant")
                             }
-                            if (showSetup) Text("Choose Flow as your default digital assistant to use the system assistant gesture.\n\nOn Samsung: Settings → Apps → Choose default apps → Digital assistant app → Flow. Then Advanced features → Side button → Long press → Digital assistant. Availability and menu names depend on your model and One UI version.\n\nOn gesture navigation, enable the device’s assistant gesture. A button assigned to Bixby or the power menu will not open Flow.", style = TimeboxTheme.type.bodySmall)
+                            if (showSetup) Text("Choose Flowbox as your default digital assistant to use the system assistant gesture.\n\nOn Samsung: Settings → Apps → Choose default apps → Digital assistant app → Flowbox. Then Advanced features → Side button → Long press → Digital assistant. Availability and menu names depend on your model and One UI version.\n\nOn gesture navigation, enable the device’s assistant gesture. A button assigned to Bixby or the power menu will not open Flowbox.", style = TimeboxTheme.type.bodySmall)
                             speech.status?.let { Text(it) }
                             TextButton(onClick = {
                                 finish()
@@ -309,7 +309,7 @@ class QuickTrackingActivity : ComponentActivity() {
         else if (getSystemService(KeyguardManager::class.java).isDeviceLocked) {
             microphoneUnavailable("Unlock your phone to enable microphone access.")
         } else if (!tryLaunchExternal { permission.launch(Manifest.permission.RECORD_AUDIO) }) {
-            microphoneUnavailable("Allow microphone access in Flow app settings.")
+            microphoneUnavailable("Allow microphone access in Flowbox app settings.")
         }
     }
 
@@ -411,7 +411,7 @@ internal fun QuickTrackingSignedOutFeedback(
                     paneTitle = "Feedback"
                     dismiss { currentDismiss(); true }
                 },
-                actionLabel = "Open Flow",
+                actionLabel = "Open Flowbox",
                 onAction = onOpenTimebox,
                 onDismiss = currentDismiss,
             )

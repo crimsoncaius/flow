@@ -135,7 +135,7 @@ def refresh(db: Session = Depends(get_db), settings: Settings = Depends(get_sett
 @protected.post("/connect")
 def connect(moves: bool | None = None, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     if not configured(db, settings):
-        raise HTTPException(503, "Configure authenticated Flow access and Google OAuth on the backend first.")
+        raise HTTPException(503, "Configure authenticated Flowbox access and Google OAuth on the backend first.")
     conn = calendar.connection(db)
     moves = bool(conn.data.get("moves_enabled")) if moves is None else moves
     if moves and not conn.credentials:
@@ -152,14 +152,14 @@ def callback(state: str, code: str | None = None, error: str | None = None,
     conn = db.get(GoogleCalendarConnection, 1, with_for_update=True)
     encrypted = conn and conn.data.get("oauth")
     if not encrypted or not configured(db, settings):
-        raise HTTPException(400, "Connection request expired. Start again in Flow Settings.")
+        raise HTTPException(400, "Connection request expired. Start again in Flowbox Settings.")
     oauth = source.unseal(settings, encrypted)
     if not secrets.compare_digest(oauth["nonce"], hashlib.sha256(state.encode()).hexdigest()) or dt.datetime.fromisoformat(oauth["expires"]) <= utc_now():
         raise HTTPException(400, "Invalid or expired connection request.")
     conn.data = {**conn.data, "oauth": None}
     db.commit()  # Consume once, including failed/declined callbacks.
     if error or not code:
-        return "<h1>Google connection cancelled</h1><p>Return to Flow Settings to try again.</p>"
+        return "<h1>Google connection cancelled</h1><p>Return to Flowbox Settings to try again.</p>"
     try:
         return complete_connection(db, settings, conn, oauth, code)
     except source.GoogleUnavailable as exc:
@@ -173,7 +173,7 @@ def complete_connection(db, settings, conn, oauth, code):
     if not credentials.get("refresh_token") or not set(source.SCOPES) <= set(scopes):
         raise HTTPException(400, "Read-only calendar access was not granted. Reconnect and allow both requested permissions.")
     if oauth.get("moves") and source.MOVE_SCOPE not in scopes:
-        return "<h1>Google event moves were not enabled</h1><p>Return to Flow Settings to try again.</p>"
+        return "<h1>Google event moves were not enabled</h1><p>Return to Flowbox Settings to try again.</p>"
     google = source.GoogleReader(credentials["access_token"])
     try:
         calendars = google.calendars()
@@ -190,8 +190,8 @@ def complete_connection(db, settings, conn, oauth, code):
                  "moves_enabled": moves_enabled}
     db.commit()
     if moves_enabled:
-        return "<h1>Google event moves enabled</h1><p>Return to Flow to review a move.</p>"
-    return "<h1>Google Calendar connected</h1><p>Return to Flow Settings to select calendars.</p>"
+        return "<h1>Google event moves enabled</h1><p>Return to Flowbox to review a move.</p>"
+    return "<h1>Google Calendar connected</h1><p>Return to Flowbox Settings to select calendars.</p>"
 
 
 @protected.post("/move")

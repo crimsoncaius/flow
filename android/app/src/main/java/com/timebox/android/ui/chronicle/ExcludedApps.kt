@@ -131,7 +131,7 @@ internal fun ExcludedAppsPicker(
             }))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp)) {
             if (query.isBlank()) item {
-                SheetHelp("Flow, Settings and system navigation are already excluded. Flow keeps past sessions and stops saving new ones for the apps you select.",
+                SheetHelp("Flowbox, Settings and system navigation are already excluded. Flowbox keeps past sessions and stops saving new ones for the apps you select.",
                     Modifier.padding(bottom = 8.dp), colors.onVariant)
             }
             if (filtered.isEmpty()) item {

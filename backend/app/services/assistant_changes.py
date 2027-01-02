@@ -132,7 +132,7 @@ def propose_command(command, conversation_id, run_id, *, review_type=False):
         if review_type:
             payload["review_task_type"] = True
         if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > 32 * 1024:
-            raise ValueError("The review has too many changes. Review this operation on its Flow surface.")
+            raise ValueError("The review has too many changes. Review this operation on its Flowbox surface.")
         db.add(AssistantChange(id=proposal_id, run_id=run_id, proposal=payload, command=command,
                                guard=google_calendar.digest(review.guard)))
         return payload

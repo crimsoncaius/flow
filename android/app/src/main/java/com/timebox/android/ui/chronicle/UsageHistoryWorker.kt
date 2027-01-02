@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 internal fun Context.canReadUsage() = getSystemService(AppOpsManager::class.java)
     .checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
 
-// Resolve on each report so a new launcher is picked up without restarting Flow.
+// Resolve on each report so a new launcher is picked up without restarting Flowbox.
 // CATEGORY_LAUNCHER would match ordinary apps such as Camera and Phone.
 @Suppress("DEPRECATION")
 internal fun Context.usageExclusions(): Set<String> = buildSet {

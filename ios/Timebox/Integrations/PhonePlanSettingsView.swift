@@ -26,19 +26,19 @@ struct PhonePlanSettingsView: View {
                     if plan.enabled {
                         Button("Reconnect ChatGPT") { plan.connect() }.disabled(plan.busy)
                     }
-                    Button("Disconnect and use Flow AI", role: .destructive) {
+                    Button("Disconnect and use Flowbox AI", role: .destructive) {
                         Task { await plan.disconnect() }
                     }
                 } else if plan.enabled {
                     Button("Continue with ChatGPT") { plan.connect() }
                 } else {
-                    Text("This build uses Flow AI. Personal ChatGPT plans aren’t enabled.")
+                    Text("This build uses Flowbox AI. Personal ChatGPT plans aren’t enabled.")
                 }
                 if let error = plan.error { Text(error).foregroundStyle(.red) }
             } header: {
                 Text(plan.selected == nil ? "This iPhone" : "Using ChatGPT plan")
             } footer: {
-                Text("A connected plan uses your ChatGPT allowance for Assistant and Quick Tracking. This phone sends messages and planner context to OpenAI. Flow receives answers and tool calls.")
+                Text("A connected plan uses your ChatGPT allowance for Assistant and Quick Tracking. This phone sends messages and planner context to OpenAI. Flowbox receives answers and tool calls.")
             }
         }
         .navigationTitle("ChatGPT plan")

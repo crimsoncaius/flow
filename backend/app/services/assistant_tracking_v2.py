@@ -728,7 +728,7 @@ def model_result(result: dict) -> dict:
     zone = p["reporting_timezone"]
     shown = {"action": p["action"]}
     if p.get("infer_task_type"):
-        shown["classification"] = "After saving, Flow may reuse a Task Type or create a broad category."
+        shown["classification"] = "After saving, Flowbox may reuse a Task Type or create a broad category."
     if p["task_types"]:
         shown["task_types"] = [t["path"] for t in p["task_types"]]
     for key in ("block_name",):

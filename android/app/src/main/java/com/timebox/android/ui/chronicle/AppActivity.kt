@@ -174,7 +174,7 @@ internal fun AppActivityScreen(
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("See time spent in other apps and your busiest hours. Usage stays on this device and won’t change your recorded time.", style = type.body)
-                Text("Allow usage access for Flow in Settings. Android keeps only a few days of detailed history.",
+                Text("Allow usage access for Flowbox in Settings. Android keeps only a few days of detailed history.",
                     style = type.body, color = colors.onVariant)
                 if (denied) Text("Check usage access in Settings and try again.", color = colors.error)
                 PrimaryButton("View app usage", requestAccess, Modifier.fillMaxWidth())
@@ -336,7 +336,7 @@ private fun ActivityOptions(allowed: Boolean, report: UsageReport?, zone: ZoneId
                 if (it) setSaving(true) else confirm = true
             }
             if (!allowed) SheetHelp("Allow usage access below to save activity.")
-            SheetHelp("Keep recent and future app names, session times and totals on this Android profile until deleted. Anyone using Flow on this profile can view them.")
+            SheetHelp("Keep recent and future app names, session times and totals on this Android profile until deleted. Anyone using Flowbox on this profile can view them.")
             if (archived && saving == false) {
                 SheetHelp("Your earlier summaries are still available. Turn on saving to keep new sessions.")
                 TextButton(onClick = { confirm = true }) { Text("Delete saved summaries", color = colors.error) }
@@ -359,13 +359,13 @@ private fun ActivityOptions(allowed: Boolean, report: UsageReport?, zone: ZoneId
             SheetRowLink("Customize shortcuts", onCustomize, detail = "Pin App Activity to the shortcut bar", enabled = !busy)
             SheetRowLink("Usage access", onRequest, Modifier.padding(top = 6.dp), enabled = !busy,
                 value = if (allowed) "Allowed" else "Off")
-            SheetHelp("Foreground time is estimated in ${zone.id}. Flow, Settings and system navigation are excluded when identifiable. Older days may be incomplete.")
+            SheetHelp("Foreground time is estimated in ${zone.id}. Flowbox, Settings and system navigation are excluded when identifiable. Older days may be incomplete.")
             PrimaryButton("Done", onDismiss, Modifier.fillMaxWidth().padding(top = 16.dp), enabled = !busy)
         }
     }
     if (confirm) TimeboxDialog(
         title = "Stop saving and delete history?",
-        body = "This deletes all app usage saved by Flow on this device. Android’s recent usage, app exclusions, Task Type preferences and recorded time stay unchanged.",
+        body = "This deletes all app usage saved by Flowbox on this device. Android’s recent usage, app exclusions, Task Type preferences and recorded time stay unchanged.",
         onDismiss = { confirm = false }, tone = DialogTone.Destructive,
         primary = SheetPrimary.Action("Stop and delete") { confirm = false; setSaving(false) },
     )

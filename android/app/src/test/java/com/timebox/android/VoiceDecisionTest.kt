@@ -28,7 +28,7 @@ import org.junit.Test
 
 class VoiceDecisionTest {
     @Test fun prefersCloudNamesButDoesNotExecuteConflictingActions() {
-        val cloud = "Start programming on the task Flow."
+        val cloud = "Start programming on the task Flowbox."
         val result = resolveVoice(cloud, NativeVoice("start programming on the task time box"))
         assertEquals(cloud, result.text)
         assertNull(result.prompt(true))
@@ -213,14 +213,14 @@ class VoiceDecisionTest {
                     .message("fixture").body("""{"text":" Reading. "}""".toResponseBody()).build()
             }.build()
             val transport = HttpAssistantTransport(settings, accountClient = client)
-            assertEquals("Reading.", transport.transcribe(byteArrayOf(1, 2, 3, 4), listOf("Flow")))
+            assertEquals("Reading.", transport.transcribe(byteArrayOf(1, 2, 3, 4), listOf("Flowbox")))
             val request = requests.single()
             assertEquals("https://voice.example.org/assistant/transcribe", request.url.toString())
             assertEquals("POST", request.method)
             assertEquals("Bearer fixture-session", request.header("Authorization"))
             assertNull(request.header("X-API-Key"))
             val body = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
-            assertEquals("""{"pcm":"AQIDBA==","hints":["Flow"]}""", body)
+            assertEquals("""{"pcm":"AQIDBA==","hints":["Flowbox"]}""", body)
             lease.close()
             try {
                 transport.transcribe(byteArrayOf(1, 2), emptyList())
@@ -244,11 +244,11 @@ class VoiceDecisionTest {
             }
             val settings = voiceSettings("http://127.0.0.1:${server.localPort}/")
             val transport = HttpAssistantTransport(settings)
-            assertEquals("Reading.", transport.transcribe(byteArrayOf(1, 2, 3, 4), listOf("Flow")))
+            assertEquals("Reading.", transport.transcribe(byteArrayOf(1, 2, 3, 4), listOf("Flowbox")))
             val (headers, body) = request.await()
             assertEquals("POST /assistant/transcribe HTTP/1.1", headers.first())
             assertTrue(headers.contains("X-API-Key: fixture-key"))
-            assertEquals("""{"pcm":"AQIDBA==","hints":["Flow"]}""", body)
+            assertEquals("""{"pcm":"AQIDBA==","hints":["Flowbox"]}""", body)
         }
     }
 }

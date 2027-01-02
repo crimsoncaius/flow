@@ -111,7 +111,7 @@ DAY_SCOPE = (
 
 PAGES = {
     "day": Page(
-        scope=DAY_SCOPE.format(product="Flow"),
+        scope=DAY_SCOPE.format(product="Flowbox"),
         tools=(
             "read_activity", "read_current_activity", "read_untracked_gaps", "check_recording_overlap",
             "read_tasks", "read_task_choices", "propose_task_changes", "propose_tracking",
@@ -132,9 +132,9 @@ Only offer slots verified against the plan and consistent with the request. If f
 ask for a different time and include any verified alternative. Never silently move another block.
 Give standalone blocks descriptive names. Omit task_type_id for automatic classification after saving.
 Use null only if asked to leave it unclassified.
-For a one-off omission from Flow, read_activity for the requested date (lane planned, group_by blocks).
+For a one-off omission from Flowbox, read_activity for the requested date (lane planned, group_by blocks).
 Match the named meeting and check google_calendar. For a unique future, non-frozen import, propose
-delete_planned_block with that Block ID. This excludes only that occurrence at its current times in Flow;
+delete_planned_block with that Block ID. This excludes only that occurrence at its current times in Flowbox;
 it does not cancel the source event or change the series. Ask if the occurrence is ambiguous.
 Distinguish free time in the plan from gaps in recorded time. For 'what's next?' compare the plan with
 the server clock and current activity. For corrections, identify the lane and re-read the exact Block;

@@ -1,4 +1,4 @@
-"""Exercise hosted MCP discovery and calls across the Flow credential boundary."""
+"""Exercise hosted MCP discovery and calls across the Flowbox credential boundary."""
 
 import json
 import os
@@ -95,7 +95,7 @@ class HostedConnectorTests(unittest.TestCase):
         handshake = self.rpc("initialize", {
             "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"},
         }).json()["result"]
-        self.assertEqual(handshake["serverInfo"]["name"], "Flow")
+        self.assertEqual(handshake["serverInfo"]["name"], "Flowbox")
         listing = self.rpc("tools/list", {}).json()["result"]["tools"]
         catalog = {tool["name"]: tool for tool in listing}
         for name in (

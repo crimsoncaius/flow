@@ -5,7 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 
 internal object AccountProvider {
     const val unavailable = "Could not verify your sign-in. Check your connection and try again."
-    const val denied = "This Google account does not have access to Flow."
+    const val denied = "This Google account does not have access to Flowbox."
 
     fun configuredHttp(): AccountAuthHttp {
         require(BuildConfig.MULTI_USER)

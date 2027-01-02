@@ -162,19 +162,19 @@ def register(server, request, task_details):
 
     @server.tool(annotations=CHANGE)
     async def rename_task_type(task_type_id: Id, name: Name) -> dict[str, Any]:
-        """Rename or reparent to an unused full path. An existing destination requires a merge in the Flow app."""
+        """Rename or reparent to an unused full path. An existing destination requires a merge in the Flowbox app."""
         return await request("PATCH", f"/task-types/{task_type_id}", json={"name": name})
 
     @server.tool(annotations=READ)
     async def preview_task_type_merge(source_id: Id, target_id: Id) -> dict[str, Any]:
-        """Preview a Task Type merge. Explain the permanent effects and how the user can confirm in Flow."""
+        """Preview a Task Type merge. Explain the permanent effects and how the user can confirm in Flowbox."""
         preview = await request("POST", f"/task-types/{source_id}/merge-preview", json={"target_id": target_id})
         preview.pop("preview_token")
         preview["confirmation_location"] = "timebox_app"
         preview["next_step"] = (
             "Keep the whole branch intact for review, including descendants listed as moves. Only the user can "
-            "apply this preview. A chat confirmation still requires the user to finish in Flow. "
-            "The merge is permanent and has no undo. In the Flow app, open Task Types, "
+            "apply this preview. A chat confirmation still requires the user to finish in Flowbox. "
+            "The merge is permanent and has no undo. In the Flowbox app, open Task Types, "
             f"open the path editor for {preview['source_name']}, and enter {preview['target_name']}. "
             "Choose Review merge, check the affected work, then choose Confirm merge to apply it."
         )

@@ -1,12 +1,12 @@
-# Flow for iPhone
+# Flowbox for iPhone
 
 Migration plan · 20 December 2026 · Original Android reference `1d8dad83e5e4` · [Android catch-up through `e749b2d9`](evidence.md#android-catch-up)
 
 [Run the native iPhone app](../../ios/README.md) · [Parity ledger](parity.md) · [Observed results and remaining checks](evidence.md) · [Platform readiness](platform.md)
 
-**Simulator review is ready.** Use [Flow Dev with a populated Day](../../ios/README.md#review-a-populated-day) to try the shared account, or open the separate fixed sample without a server. The first journey below has been exercised on iPhone and Android Dev. The [offline staging rehearsal](../../ios/Testing/Staging.md) checks the Review build before deployment. The [deferred checks](platform.md#deferred-checks) separate physical hardware from live service access and distribution.
+**Simulator review is ready.** Use [Flowbox Dev with a populated Day](../../ios/README.md#review-a-populated-day) to try the shared account, or open the separate fixed sample without a server. The first journey below has been exercised on iPhone and Android Dev. The [offline staging rehearsal](../../ios/Testing/Staging.md) checks the Review build before deployment. The [deferred checks](platform.md#deferred-checks) separate physical hardware from live service access and distribution.
 
-Build a native Swift and SwiftUI client for the **same Flow account**. Someone should be able to put down an Android phone, sign in on an iPhone, pick up the same Current Activity, and continue planning. Android and web stay in service. The release target is an invitation-only TestFlight beta.
+Build a native Swift and SwiftUI client for the **same Flowbox account**. Someone should be able to put down an Android phone, sign in on an iPhone, pick up the same Current Activity, and continue planning. Android and web stay in service. The release target is an invitation-only TestFlight beta.
 
 **Start with one complete journey.** Sign in as Alice, create a Task offline, rename it before it has a server ID, terminate the app, reopen it, reconnect and find exactly one renamed Task on Android. Sign in as Bob and find no trace of Alice. This exercises the hardest shared dependency before multiple agents build screens on top of it.
 
@@ -84,8 +84,8 @@ Use an `ios/` Xcode project with a small app target and local Swift packages. Th
 
 ## Early decisions that can change the schedule
 
-- **Login.** [Flow account admission](../../backend/app/services/accounts.py) checks a verified Google identity and Supabase subject. Review [Apple guidelines 2.2, 4.8 and 5.1](https://developer.apple.com/app-store/review/guidelines/) before beta distribution. Check the applicable login exception or plan an equivalent option such as Sign in with Apple. If required, scope identity linking, invitations, recovery and regression tests as a separate backend change. Never join accounts by email alone. TestFlight is the delivery milestone. Confirm the intended distribution fits Apple's beta terms before uploading.
-- **Callbacks.** Prove Flow login, optional Google Calendar authorization and the [phone ChatGPT connection](../assistant.md#use-a-chatgpt-plan-on-an-android-account) independently. Android uses a loopback listener and Android browser return link for ChatGPT. Confirm a supported iPhone redirect with the provider. Keep a failing route open in the ledger.
+- **Login.** [Flowbox account admission](../../backend/app/services/accounts.py) checks a verified Google identity and Supabase subject. Review [Apple guidelines 2.2, 4.8 and 5.1](https://developer.apple.com/app-store/review/guidelines/) before beta distribution. Check the applicable login exception or plan an equivalent option such as Sign in with Apple. If required, scope identity linking, invitations, recovery and regression tests as a separate backend change. Never join accounts by email alone. TestFlight is the delivery milestone. Confirm the intended distribution fits Apple's beta terms before uploading.
+- **Callbacks.** Prove Flowbox login, optional Google Calendar authorization and the [phone ChatGPT connection](../assistant.md#use-a-chatgpt-plan-on-an-android-account) independently. Android uses a loopback listener and Android browser return link for ChatGPT. Confirm a supported iPhone redirect with the provider. Keep a failing route open in the ledger.
 - **Deployment.** Use synthetic accounts and isolated HTTPS staging. The [account privacy checks](../account-privacy.md) and [sync rollout hold](../agents/battle-plan-sync.md) still apply. No production cutover is implied. Confirm Apple Developer team access, tester eligibility, signing, callback host ownership and access to a physical iPhone during P03.
 
 Use [the verification record](evidence.md) to choose the next unverified action. Keep the [signed-phone and distribution gates](verification.md#testflight-runbook) open until a reviewer can reproduce them on a configured candidate.
