@@ -201,6 +201,10 @@ public struct DayItem: Identifiable, Equatable, Sendable {
 }
 
 public enum DayPlanning {
+    public static func futureActualTap(_ tap: Date, now: Date) -> Bool {
+        floor(tap.timeIntervalSince1970 / 60) > floor(now.timeIntervalSince1970 / 60)
+    }
+
     public static func typeSelection(_ typeID: Int?, explicit: Bool, editing: DayItem?,
                                      linked: Bool, draftPath: String? = nil) -> JSON {
         guard !linked else { return [:] }

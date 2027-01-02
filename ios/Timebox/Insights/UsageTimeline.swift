@@ -11,7 +11,7 @@ struct UsageTimeline<App: Hashable, AppIcon: View, AppName: View>: View {
 
     @State private var zoom = Layout.defaultZoom
     @State private var adjustingZoom = false
-    @State private var position = ScrollPosition(edge: .top)
+    @State private var position = ScrollPosition(edge: .bottom)
     @State private var viewport = Viewport()
     @State private var pinch: Pinch?
     @State private var selectedHour: Date?
@@ -98,14 +98,15 @@ struct UsageTimeline<App: Hashable, AppIcon: View, AppName: View>: View {
             ZStack(alignment: .topLeading) {
                 ForEach(layout.hours) { hour in
                     hourCell(hour)
-                        .overlay(alignment: .topLeading) { guide(hour.interval.end) }
+                        .overlay(alignment: .topLeading) { guide(hour.interval.start) }
                         .offset(y: hour.offset)
                 }
-                guide(layout.interval.start).offset(y: layout.height)
+                guide(layout.interval.end).offset(y: layout.height)
             }
             .frame(height: layout.height + endLabelHeight, alignment: .top)
             .frame(maxWidth: .infinity)
         }
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollPosition($position)
         .scrollDisabled(pinch != nil)
         .simultaneousGesture(MagnifyGesture().onChanged { value in

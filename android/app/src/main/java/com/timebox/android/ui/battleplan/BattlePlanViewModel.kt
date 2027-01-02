@@ -198,7 +198,10 @@ data class BattlePlanUiState(
                 taskTypeCoverage.matches(task.taskTypeId?.toString())
         }.sortedWith(taskComparator(ordering, ZoneId.of(timezone))).let { rows ->
             if (collection != TaskCollection.Active || display.grouping == TaskGrouping.None) rows
-            else rows.sortedBy { it.groupLabel(display.grouping, serverNow, timezone) }
+            else rows.sortedBy {
+                val label = it.groupLabel(display.grouping, serverNow, timezone)
+                if (display.grouping == TaskGrouping.Project && label == "General") "" else label
+            }
         }
     }
 

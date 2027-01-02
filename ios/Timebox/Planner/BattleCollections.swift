@@ -12,6 +12,14 @@ enum TaskProperty: String, CaseIterable {
 enum TaskGrouping: String, CaseIterable {
     case none = "None", project = "Project", type = "Task type", planned = "Planned date"
 
+    func precedes(_ lhs: String, _ rhs: String) -> Bool {
+        if self == .project, lhs != rhs {
+            if lhs == "General" { return true }
+            if rhs == "General" { return false }
+        }
+        return lhs < rhs
+    }
+
     func label(_ row: JSON, clock: ReportingClock) -> String {
         switch self {
         case .none: ""
@@ -147,7 +155,7 @@ struct BattleViewOptions<Projects: View>: View {
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
         .foregroundStyle(Color.ink)
-        .background(scheme == .dark ? Color.paper : Color.field)
+        .presentationBackground(tab == .projects ? (scheme == .dark ? Color.paper : Color.field) : Color.raised)
         .presentationDetents(detents, selection: sheetSelection)
         .presentationDragIndicator(.visible)
         .tint(Color.planned)

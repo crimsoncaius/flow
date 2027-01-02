@@ -29,6 +29,21 @@ class PlanningDragPlacementTest {
     }
 
     @Test
+    fun `future warning is specific to later Actual minutes even with room earlier`() {
+        val day = day().copy(serverNowMinute = 615)
+        val tomorrow = day.copy(today = day.date.minusDays(1))
+        assertEquals(true, day.isFutureActualTap(Lane.Actual, 616f))
+        assertEquals(true, tomorrow.isFutureActualTap(Lane.Actual, 0f))
+        assertEquals(false, day.isFutureActualTap(Lane.Actual, 615.9f))
+        assertEquals(false, day.isFutureActualTap(Lane.Actual, 300f))
+        assertEquals(false, tomorrow.isFutureActualTap(Lane.Planned, 600f))
+        assertEquals(Draft(day.date, Lane.Planned, 600, 630), timelineTapDraft(tomorrow, Lane.Planned, 600f))
+        val full = day(block(1, 0, 615).copy(lane = Lane.Actual)).copy(serverNowMinute = 615)
+        assertEquals(false, full.isFutureActualTap(Lane.Actual, 615f))
+        assertNull(timelineTapDraft(full, Lane.Actual, 615f))
+    }
+
+    @Test
     fun `occupied destination chooses closest fitting start with later ties`() {
         val day = day(block(1, 600, 630))
 

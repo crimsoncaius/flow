@@ -72,45 +72,6 @@ internal fun <T> CalendarSegmented(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun CalendarLayers(calendar: CalendarUiState, onAction: (CalendarAction) -> Unit) {
-    val colors = TimeboxTheme.colors
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        CalendarLayer.entries.forEach { layer ->
-            val on = layer in calendar.layers
-            val color = when (layer) {
-                CalendarLayer.Planned -> colors.planned
-                CalendarLayer.Actual -> colors.actual
-                else -> colors.neutralStrong
-            }
-            val onColor = when (layer) {
-                CalendarLayer.Planned -> colors.onPlanned
-                CalendarLayer.Actual -> colors.onActual
-                else -> colors.onNeutralStrong
-            }
-            Row(
-                Modifier.heightIn(min = 40.dp).clip(TimeboxShapes.cell)
-                    .background(if (on) colors.raised else Color.Transparent)
-                    .border(1.dp, colors.hairline, TimeboxShapes.cell)
-                    .toggleable(on, role = Role.Checkbox, onValueChange = { onAction(CalendarAction.ToggleLayer(layer)) })
-                    .testTag("calendar-layer-${layer.name.lowercase(Locale.ENGLISH)}")
-                    .padding(horizontal = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    Modifier.size(14.dp).clip(TimeboxShapes.block)
-                        .background(if (on) color else Color.Transparent)
-                        .border(1.dp, if (on) color else colors.outline, TimeboxShapes.block),
-                    contentAlignment = Alignment.Center,
-                ) { if (on) Text("✓", color = onColor, fontSize = 10.sp, lineHeight = 12.sp) }
-                Text(layer.label, color = if (on) colors.on else colors.onVariant, style = TimeboxTheme.type.bodySmall)
-            }
-        }
-    }
-}
-
 @Composable
 internal fun CalendarFocus(calendar: CalendarUiState, tracker: CalendarTracker, onAction: (CalendarAction) -> Unit) {
     val colors = TimeboxTheme.colors

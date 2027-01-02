@@ -2,6 +2,8 @@
 
 Create a project and add a task to its To Do column so it stays in the right place when the board reloads.
 
+On mobile, open Tasks with fresh preferences and include an unassigned task and one in a project named Alpha. Verify General comes first, followed by Alpha. In **Display**, choose **Group by → None** and manual order. Reopen Tasks and check that headings stay hidden and manual reordering works.
+
 ## Sub-features
 
 - `battle-plan.project-task` checks project and task creation through the board and persisted project membership.

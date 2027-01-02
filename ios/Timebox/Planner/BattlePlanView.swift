@@ -186,7 +186,7 @@ struct BattlePlanView: View {
     let planner: PlannerStore
     let tracking: TrackingStore
     @AppStorage("battle.sort") private var sort = BattleSort.manual
-    @AppStorage("battle.grouping") private var grouping = TaskGrouping.none
+    @AppStorage("battle.grouping") private var grouping = TaskGrouping.project
     @AppStorage("battle.lines") private var lines = 2
     @AppStorage("battle.properties") private var savedProperties: String?
     private var properties: Set<TaskProperty> {
@@ -366,7 +366,7 @@ struct BattlePlanView: View {
         @Bindable var state = pages
         return VStack(spacing: 0) {
             TimeboxTopBar("Tasks", bottomPadding: 3) {}
-            HStack(spacing: 4) {
+            HStack(spacing: 12) {
                 viewControl
                 if editMode.isEditing {
                     Button("Done") { editMode = .inactive }
@@ -455,7 +455,7 @@ struct BattlePlanView: View {
                     .listRowInsets(EdgeInsets())
             }
             let groups = Dictionary(grouping: rows) { grouping.label($0, clock: planner.clock) }
-            ForEach(groups.keys.sorted(), id: \.self) { key in
+            ForEach(groups.keys.sorted(by: grouping.precedes), id: \.self) { key in
                 if grouping != .none {
                     Text(key).font(.timeboxBody(14, weight: .medium)).foregroundStyle(Color.muted)
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)

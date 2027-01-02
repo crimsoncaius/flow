@@ -10,7 +10,7 @@ The Android Shortcut Bar now opens a floating directory from More. This supersed
 
 On first use pin Day, Tasks and Calendar. Always keep three pins. Preserve their order and fill vacancies from the start of More. If a legacy layout has fewer than three visible destinations, restore only the required number from Hidden in saved order. When More is empty, pins can be reordered or replaced but cannot be removed without a replacement. Place overflow at the start of More and keep Settings at the end of the directory. Store Pinned, More and Hidden together on Save. A hidden destination remains available through contextual links.
 
-App Activity has its own destination after Trends in the default More list. Users can pin or hide it. Trends retains a contextual link. Existing shortcut choices take precedence when upgrading. App Activity opens on Overview, with Timeline and Apps alongside it. Opening Assistant from this screen sends no usage data.
+App Activity has its own destination after Trends in the default More list. Users can pin or hide it. As of 2027-01-02, Trends no longer shows a separate App Activity link. Existing shortcut choices take precedence when upgrading. App Activity opens on Overview, with Timeline and Apps alongside it. Opening Assistant from this screen sends no usage data.
 
 ## Previous shelf decision
 

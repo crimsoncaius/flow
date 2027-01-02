@@ -227,6 +227,7 @@ private struct AssistantComposer: View {
     let voice: VoiceCapture
     var conversation = false
     var showMic = true
+    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -258,11 +259,19 @@ private struct AssistantComposer: View {
                             session.draft = $0
                         }), prompt: Text("What’s on your mind?").foregroundStyle(Color.muted), axis: .vertical)
                             .accessibilityIdentifier("assistant.message")
+                            .focused($typing)
+                            .onAppear {
+                                if !conversation, session.requestedInput == .text {
+                                    session.requestedInput = nil
+                                    typing = true
+                                }
+                            }
                             .font(.timeboxBody(14)).lineLimit(1...5)
                             .padding(.vertical, conversation ? 12 : 8).frame(minHeight: conversation ? 48 : 44)
                     }
                     if showMic {
-                        VoiceButton(voice: voice, screen: session.context, draftOnly: conversation) { text in
+                        VoiceButton(voice: voice, screen: session.context, draftOnly: conversation,
+                                    dockSession: conversation ? nil : session) { text in
                             if conversation { session.appendDictation(text) }
                             else { session.send(text, voice: true) }
                         }.tint(Color.muted).frame(minHeight: conversation ? 48 : 44)

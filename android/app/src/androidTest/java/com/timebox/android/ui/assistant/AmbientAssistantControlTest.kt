@@ -65,6 +65,8 @@ class AmbientAssistantControlTest {
         } }
         val mic = compose.onNodeWithContentDescription("Start voice assistant")
         val keyboard = compose.onNodeWithContentDescription("Open Ambient Assistant")
+        compose.onNodeWithTag("assistant.badge.voice", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("assistant.badge.text", useUnmergedTree = true).assertDoesNotExist()
         mic.performTouchInput { longClick() }
         mic.performTouchInput {
             down(center)
@@ -79,7 +81,10 @@ class AmbientAssistantControlTest {
             up()
         }
         keyboard.assertIsDisplayed()
+        compose.onNodeWithTag("assistant.badge.text", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("assistant.badge.voice", useUnmergedTree = true).assertDoesNotExist()
         compose.runOnIdle { header.value = true }
+        compose.onNodeWithTag("assistant.badge.text", useUnmergedTree = true).assertDoesNotExist()
         keyboard.performTouchInput {
             down(center)
             advanceEventTime(700)

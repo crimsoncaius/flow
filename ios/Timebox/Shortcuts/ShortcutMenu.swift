@@ -5,7 +5,7 @@ struct ShortcutMenu: View {
     @Binding var layout: ShortcutLayout
     @Binding var presented: Bool
     var accountLabel: String?
-    var assistant: (() -> Void)?
+    var assistant: AssistantDockButton?
     var shortcutChanges: ShortcutChanges? = nil
     var persistShortcuts: ((Data) throws -> Void)? = nil
     @Environment(AssistantSession.self) private var session: AssistantSession?
@@ -63,7 +63,7 @@ struct ShortcutMenu: View {
                     .dockMaterial(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
                     .transition(.scale(scale: 0.45, anchor: .bottom).combined(with: .opacity))
                     if let assistant, !textSize.isAccessibilitySize {
-                        AssistantDockButton(sending: false) { presented = false; assistant() }
+                        assistant
                     } else if selection == .conversation, !textSize.isAccessibilitySize, let session, let voice {
                         ConversationMic(session: session, voice: voice) { presented = false }
                     }
@@ -133,20 +133,90 @@ struct ShortcutMenu: View {
     }
 }
 
+enum AssistantInputMode: String {
+    case voice = "Voice", text = "Text"
+
+    var other: Self { self == .voice ? .text : .voice }
+    var symbol: String { self == .voice ? "mic.fill" : "keyboard" }
+}
+
 struct AssistantDockButton: View {
+    let mode: AssistantInputMode
     let sending: Bool
     let open: () -> Void
+    let switchMode: () -> Void
+    let quickTracking: () -> Void
+    @GestureState private var overTarget: Bool?
+    @State private var showingMenu = false
+
+    private func insideTarget(_ point: CGPoint) -> Bool {
+        abs(point.x - 30) <= 48 && abs(point.y - (30 - 88)) <= 26
+    }
+
+    // Only a release inside the floating target switches modes. A cancelled
+    // hold must never fall through to the tap that starts the microphone.
+    private var inputGesture: some Gesture {
+        LongPressGesture(minimumDuration: 0.5, maximumDistance: 12)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .updating($overTarget) { value, target, _ in
+                if case .second(true, let drag) = value {
+                    target = drag.map { insideTarget($0.location) } ?? false
+                }
+            }
+            .onEnded { value in
+                guard case .second(true, let drag) = value else { return }
+                if let drag, insideTarget(drag.location) { switchMode() }
+                else if drag.map({ abs($0.translation.width) < 12 && abs($0.translation.height) < 12 }) ?? true {
+                    showingMenu = true
+                }
+            }
+    }
 
     var body: some View {
-        Button(action: open) {
-            Image(systemName: "mic.fill")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Color.ink).frame(width: 60, height: 60)
-                .dockMaterial(in: Circle()).contentShape(Circle())
-                .overlay { if sending { Circle().trim(from: 0.08, to: 0.92).stroke(Color.planned, lineWidth: 2) } }
+        ZStack {
+            Image(systemName: "sparkles")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(Color.ink)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Open Assistant").accessibilityIdentifier("assistant.open")
+        .frame(width: 60, height: 60)
+        .dockMaterial(in: Circle())
+        .overlay { if sending { Circle().trim(from: 0.08, to: 0.92).stroke(Color.planned, lineWidth: 2) } }
+        .overlay(alignment: .bottomTrailing) {
+            Image(systemName: mode.symbol).font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.onAccent).frame(width: 21, height: 21)
+                .background(Color.planned, in: Circle()).padding(2)
+                .background(Color.paper, in: Circle()).allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+        .simultaneousGesture(inputGesture)
+        .overlay {
+            if let overTarget {
+                Label(mode.other.rawValue, systemImage: mode.other.symbol)
+                    .font(.timeboxBody(14, weight: .semibold))
+                    .foregroundStyle(overTarget ? Color.onAccent : Color.planned)
+                    .frame(width: 96, height: 52)
+                    .background(overTarget ? Color.planned : Color.raised, in: Capsule())
+                    .shadow(color: .black.opacity(0.15), radius: 6)
+                    .offset(y: -88).allowsHitTesting(false)
+            }
+        }
+        .sensoryFeedback(.impact, trigger: overTarget) { _, next in next != nil }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(mode == .voice ? "Start voice assistant" : "Open Ambient Assistant")
+        .accessibilityValue(mode.rawValue)
+        .accessibilityIdentifier("assistant.open")
+        .accessibilityHint("Hold and slide up to switch to \(mode.other.rawValue). Hold and release for Quick Tracking.")
+        .accessibilityAction { open() }
+        .accessibilityAction(named: "Switch to \(mode.other.rawValue)", switchMode)
+        .accessibilityAction(named: "Quick Tracking", quickTracking)
+        .confirmationDialog("Assistant", isPresented: $showingMenu) {
+            Button("Switch to \(mode.other.rawValue)", action: switchMode)
+            Button("Quick Tracking", action: quickTracking)
+            Button("Cancel", role: .cancel) {}
+        }
     }
 }
 

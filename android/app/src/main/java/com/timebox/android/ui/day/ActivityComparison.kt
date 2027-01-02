@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
@@ -37,8 +38,10 @@ internal fun ActivityComparison(
         day.actualBlocks.minOfOrNull { it.startMinute },
         usage.sessions.firstOrNull()?.let { sessionMinute(it.startMillis, report.zone) },
     ).minOrNull() ?: 8 * 60
+    val zoom = rememberSaveable(saver = TimelineZoom.Saver) { TimelineZoom() }
+    val slotPx = with(LocalDensity.current) { TimeboxDimens.slotHeight.toPx() }
     val initial = with(LocalDensity.current) {
-        val minutePx = timelineSlotHeight().toPx() / SLOT_MINUTES
+        val minutePx = slotPx * zoom.scale / SLOT_MINUTES
         comparisonOpeningOffset(start, minutePx, LocalConfiguration.current.screenHeightDp.dp.roundToPx())
     }
     // Item zero means a different date in each mode. Carry the visible date and its offset,
@@ -72,23 +75,30 @@ internal fun ActivityComparison(
                 Text(totals?.second ?: "—", color = colors.onVariant, style = TimeboxTheme.type.bodySmall)
             }
         }
-        LazyColumn(state = list, contentPadding = PaddingValues(bottom = LocalNavigationDockInset.current + 12.dp)) {
-            items(last - first + 1, key = { dayColumnDate(first + it) }) { index ->
-                val date = dayColumnDate(first + index)
-                val page = remember(snapshot, date) { if (date == day.date) day else snapshot.projectDay(date, null) }
-                val apps = if (date == day.date) usage else rememberDayUsage(page)
-                if (date == shown) {
-                    val minutes = remember(page) { page.laneTotals().actual }
-                    SideEffect { totals = minutes to apps.totalLabel }
+        CompositionLocalProvider(LocalTimelineZoom provides zoom) {
+            LazyColumn(
+                state = list,
+                modifier = Modifier.testTag("appActivity.comparison")
+                    .dayColumnPinch(list) { scale -> slotPx * scale * day.slotCount },
+                contentPadding = PaddingValues(bottom = LocalNavigationDockInset.current + 12.dp),
+            ) {
+                items(last - first + 1, key = { dayColumnDate(first + it) }) { index ->
+                    val date = dayColumnDate(first + index)
+                    val page = remember(snapshot, date) { if (date == day.date) day else snapshot.projectDay(date, null) }
+                    val apps = if (date == day.date) usage else rememberDayUsage(page)
+                    if (date == shown) {
+                        val minutes = remember(page) { page.laneTotals().actual }
+                        SideEffect { totals = minutes to apps.totalLabel }
+                    }
+                    if (continuous) {
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(colors.midnightDivider))
+                    }
+                    DayTimeline(
+                        page, null, null, onTapSlot = { _, _ -> }, onSelectBlock = {},
+                        continuous = continuous, compareApps = true,
+                        apps = { DayAppLane(apps, it, comparing = true) },
+                    )
                 }
-                if (continuous) {
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(colors.midnightDivider))
-                }
-                DayTimeline(
-                    page, null, null, onTapSlot = { _, _ -> }, onSelectBlock = {},
-                    continuous = continuous, compareApps = true,
-                    apps = { DayAppLane(apps, it, comparing = true) },
-                )
             }
         }
     }

@@ -516,6 +516,16 @@ final class AccountUITests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
         calendar.firstWeekday = 2
+        XCTAssertFalse(app.switches["calendar.layer.Actual"].exists)
+        tap("calendar.display")
+        for layer in ["Planned", "Actual", "Habits", "Time Goals"] {
+            let toggle = app.switches["calendar.layer." + layer].firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+            toggle.tap()
+            XCTAssertEqual(toggle.value as? String, "0")
+            if layer != "Actual" { toggle.tap() }
+        }
+        tap("Done")
         let monthStart = try XCTUnwrap(calendar.dateInterval(of: .month, for: .now)?.start)
         let format = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
         tap(monthStart.formatted(format))
@@ -527,6 +537,12 @@ final class AccountUITests: XCTestCase {
         XCTAssertNotNil(label.range(of: #"\b1\b"#, options: .regularExpression), "Unexpected date \(label)")
         tap("Calendar")
         tap("calendar.week")
+        tap("calendar.display")
+        let actual = app.switches["calendar.layer.Actual"].firstMatch
+        XCTAssertTrue(actual.waitForExistence(timeout: 4))
+        XCTAssertEqual(actual.value as? String, "0")
+        actual.tap()
+        tap("Done")
         tap("calendar.today")
         tap("Next week")
         let thisWeek = try XCTUnwrap(calendar.dateInterval(of: .weekOfYear, for: .now))
@@ -611,6 +627,7 @@ final class AccountUITests: XCTestCase {
         tap("signin.alice")
         tap("shortcut.battlePlan")
         XCTAssertTrue(app.buttons["Draft weekly plan"].waitForExistence(timeout: 8))
+        XCTAssertGreaterThanOrEqual(app.buttons["battle.add"].frame.minX - app.buttons["Display"].frame.maxX, 11)
         tap("Filters")
         XCTAssertFalse(app.segmentedControls.firstMatch.exists)
         XCTAssertTrue(app.buttons["Urgency"].waitForExistence(timeout: 4))
@@ -678,7 +695,7 @@ final class AccountUITests: XCTestCase {
         tap("battle.options.done")
         XCTAssertTrue(app.buttons["Confirm meeting agenda"].waitForExistence(timeout: 4))
         tap("battle.projects")
-        XCTAssertTrue(app.buttons["Recurring"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Recurring Tasks"].waitForExistence(timeout: 4))
         tap("battle.options.done")
     }
 

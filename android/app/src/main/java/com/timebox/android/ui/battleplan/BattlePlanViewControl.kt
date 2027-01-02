@@ -99,11 +99,13 @@ internal fun BattlePlanViewControl(
         }
     }
     val selected = tab ?: return
+    val options = selected != ViewTab.Projects
     ModalBottomSheet(
         onDismissRequest = { tab = null },
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.lowest, scrimColor = colors.scrim,
+        containerColor = if (options) colors.raised else colors.lowest,
+        scrimColor = if (options && !colors.isDark) colors.scrim.copy(alpha = .4f) else colors.scrim,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
     ) {
         com.timebox.android.ui.components.SheetStatusBar()

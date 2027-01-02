@@ -14,12 +14,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +45,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.timebox.android.ui.day.DisplaySettingsDialog
+import com.timebox.android.ui.day.VisibilityRow
 import com.timebox.android.data.CalendarBlock
 import com.timebox.android.data.CalendarDay
 import com.timebox.android.data.CalendarTracker
@@ -97,6 +106,7 @@ internal fun CalendarScreen(
                 label = { it.label },
                 onSelect = { onAction(CalendarAction.Show(it)) },
             )
+            CalendarDisplay(calendar, onAction)
         }
         when {
             calendar.loading && calendar.date == null -> LoadingState(Modifier.weight(1f).fillMaxWidth())
@@ -119,7 +129,6 @@ internal fun CalendarScreen(
                         }
                     }
                     highlight()
-                    CalendarLayers(calendar, onAction)
                     val displayTracker = if (calendar.view == CalendarView.Month) calendar.monthTracker else calendar.activeTracker
                     displayTracker?.let { CalendarFocus(calendar, it, onAction) }
                     val choose: (CalendarTrackerKind) -> Unit = { directory = it }
@@ -154,6 +163,25 @@ internal fun CalendarScreen(
     directory?.let {
         CalendarTrackerDirectory(calendar, it, onCategory = { category -> directory = category },
             onAction = onAction, onClose = { directory = null })
+    }
+}
+
+@Composable
+private fun CalendarDisplay(calendar: CalendarUiState, onAction: (CalendarAction) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    IconButton(onClick = { open = true }) {
+        Icon(Icons.Outlined.Tune, "Display settings", tint = TimeboxTheme.colors.onVariant)
+    }
+    if (open) DisplaySettingsDialog(onDismiss = { open = false }) {
+        CalendarLayer.entries.forEach { layer ->
+            val icon = when (layer) {
+                CalendarLayer.Planned -> Icons.Outlined.CalendarToday
+                CalendarLayer.Actual -> Icons.Outlined.Schedule
+                CalendarLayer.Habits -> Icons.Outlined.CheckCircle
+                CalendarLayer.Goals -> Icons.Outlined.Flag
+            }
+            VisibilityRow(layer.label, icon, layer in calendar.layers) { onAction(CalendarAction.ToggleLayer(layer)) }
+        }
     }
 }
 

@@ -11,6 +11,7 @@ import com.timebox.android.data.BattlePlanSort
 import com.timebox.android.data.PriorityLevel
 import com.timebox.android.data.Project
 import com.timebox.android.data.Subtask
+import com.timebox.android.data.TaskGrouping
 import com.timebox.android.data.TaskStatus
 import com.timebox.android.data.TaskCollection
 import com.timebox.android.ui.theme.DarkTimeboxColors
@@ -23,6 +24,39 @@ import java.time.LocalDate
 import java.util.Locale
 
 class BattlePlanUiLogicTest {
+    @Test
+    fun projectGroupingStartsWithGeneralAndRespectsExplicitNone() = runTest {
+        val session = SessionPreferences()
+        val preferences = AppPreferences(SessionPreferences(), session)
+        val initial = preferences.battlePlanPreferences.first()
+        assertEquals(TaskGrouping.Project, initial.display.grouping)
+        val work = task(1, position = 0, projectId = 3).let { it.copy(project = it.project!!.copy(name = "Alpha")) }
+        val general = task(2, position = 2)
+        val other = work.copy(id = 3, position = 1)
+        val state = BattlePlanUiState(tasks = listOf(other, general, work), sort = BattlePlanSort.Manual)
+        assertEquals(listOf(general, work, other), state.filteredTasks)
+        for (group in TaskGrouping.entries) {
+            preferences.setBattlePlanView(initial.copy(display = initial.display.copy(grouping = group)))
+            val restored = AppPreferences(SessionPreferences(), session).battlePlanPreferences.first()
+            assertEquals(group, restored.display.grouping)
+            if (group == TaskGrouping.None) assertEquals(listOf(work, other, general), state.copy(display = restored.display).filteredTasks)
+        }
+    }
+
+    @Test
+    fun explicitNoneSurvivesNewSessionOnlyForItsOwnPlanner() = runTest {
+        val device = SessionPreferences()
+        fun launch(account: String) = AppPreferences(device, SessionPreferences(), account)
+        val alice = launch("alice")
+        val initial = alice.battlePlanPreferences.first()
+        alice.setBattlePlanView(initial.copy(display = initial.display.copy(grouping = TaskGrouping.None),
+            blocked = BlockedFilter.Blocked))
+        val restored = launch("alice").battlePlanPreferences.first()
+        assertEquals(TaskGrouping.None, restored.display.grouping)
+        assertEquals(BlockedFilter.Any, restored.blocked)
+        assertEquals(TaskGrouping.Project, launch("bob").battlePlanPreferences.first().display.grouping)
+    }
+
     @Test
     fun blockedFilterUsesTheSameSessionAsOtherFilters() = runTest {
         val device = SessionPreferences()

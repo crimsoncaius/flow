@@ -36,6 +36,10 @@ internal fun nearestActualStart(day: Day, intendedStart: Int, durationMinutes: I
     day.visibleStart, actualPlacementEnd(day), MIN_ACTUAL_BLOCK_MINUTES,
 )
 
+internal fun Day.isFutureActualTap(lane: Lane, tappedMinute: Float): Boolean =
+    lane == Lane.Actual && (date > today ||
+        (date == today && nowMinuteAt()?.let { tappedMinute.toInt() > it } == true))
+
 internal fun timelineTapDraft(
     day: Day,
     lane: Lane,

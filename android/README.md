@@ -290,7 +290,7 @@ webfont; the glyph names map one-to-one.
 
 ## App Activity
 
-Open **More → App Activity** or use the link in Trends. Allow Android usage access for this installation of Flowbox. If you already granted access for check-ins, the report can use it. Overview shows estimated foreground time in your planner’s reporting timezone. Tap an hour or an app to explore it. Timeline lists sessions, and Apps lets you compare app totals and session counts.
+Open **More → App Activity** or pin it as a shortcut. Allow Android usage access for this installation of Flowbox. If you already granted access for check-ins, the report can use it. Overview shows estimated foreground time in your planner’s reporting timezone. Tap an hour or an app to explore it. Timeline opens at the latest session with earlier sessions above it. Apps lets you compare app totals and session counts.
 
 App usage always excludes all Flowbox builds, Settings, Home launchers and Android System UI. Opening any of these ends the previous app’s session. Camera, Maps, Phone, Photos and other everyday apps count by default. Flowbox checks exact package IDs and asks Android which apps provide Home and system Settings. An uninstalled launcher with an unknown ID may still appear in old history.
 
@@ -302,7 +302,7 @@ The same filter applies to saved sessions, the Apps lane and suggestions when re
 
 **Save usage history** is off by default. Turning it on archives the sessions Android still has and schedules a background refresh about every six hours. Android can delay this work, so older days may have gaps. Flowbox stores app identifiers and times in this Android profile’s private, backup-excluded storage. Anyone using Flowbox in this profile can see the history. Revoking usage access hides reports and stops collection. To erase the archive, turn off saving and confirm **Stop and delete**. Android’s own recent usage can still appear when access is allowed.
 
-**Compare with Actual** opens a read-only timeline in App Activity. Today opens at the Now Line. Scroll across midnight to update the date and totals. Turn off **Continuous scrolling** in **Display settings** to stop at midnight. Flowbox remembers this choice independently of Day. Use the date arrows or picker to compare recordings with app sessions. Tap a session for details. Turn on **Show apps in Day** to keep it visible. Review a gap to see overlapping usage in the Log time editor. An app’s optional Suggested Task Type is local to the planner and appears when the app accounts for more than half the phone use in the draft. Choosing the suggestion still requires saving the log. Recorded time and these preferences survive archive deletion.
+**Compare with Actual** opens a read-only timeline in App Activity. Today opens at the Now Line. Pinch to zoom both lanes together. Scroll across midnight to update the date and totals. Turn off **Continuous scrolling** in **Display settings** to stop at midnight. Flowbox remembers this choice independently of Day. Use the date arrows or picker to compare recordings with app sessions. Tap a session for details. Turn on **Show apps in Day** to keep it visible. Review a gap to see overlapping usage in the Log time editor. An app’s optional Suggested Task Type is local to the planner and appears when the app accounts for more than half the phone use in the draft. Choosing the suggestion still requires saving the log. Recorded time and these preferences survive archive deletion.
 
 To verify, open Clock, go Home, visit Settings and open Phone. Return to Flowbox. Check that the hour and individual sessions include Clock and Phone and exclude Home, Settings and Flowbox. Open and cancel a gap review. Confirm that Actual is unchanged. Enable history, exclude Clock and cancel, then repeat and save. Check the Apps list, totals, Day and a gap after relaunch. Clear the selection, save and confirm Clock returns. Compare a saved day. Revoke usage access and check that the Apps lane disappears. Delete the archive in App Activity settings.
 
@@ -321,6 +321,10 @@ native implementation is included here. This implements the creation portion of
 issue #163; the existing recorded-block detail flow remains separate.
 
 The Chronicle Calendar uses fixed-height date boxes and a single dot for recorded time. Plans and Task Completion alone do not add a dot. The accepted visual study is A on `codex/chronicle-calendar-prototype` at `f00fed6d`, with the existing production boxes retained.
+
+## Assistant input
+
+The sparkles button shows a microphone for Voice or a keyboard for Text. Tap to use the indicated input. Hold, slide up and release on the other mode to switch. Releasing outside the target keeps the current mode. Text opens the keyboard immediately. Switching to Voice waits for the next tap to start recording. Review the transcript and tap **Go** to send, or cancel. The choice stays on this device for this planner. Conversation still dictates into its own draft.
 
 ## Quick tracking from the lock screen
 

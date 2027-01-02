@@ -58,7 +58,7 @@ internal fun Modifier.dockSurface(): Modifier = shadow(6.dp, CircleShape)
 @Composable
 internal fun OpenAssistantButton(onOpen: () -> Unit) {
     IconButton(onClick = onOpen, modifier = Modifier.size(dockSlotSize).dockSurface()) {
-        Icon(Icons.Outlined.Mic, "Open Assistant", Modifier.size(dockIconSize), tint = TimeboxTheme.colors.on)
+        Icon(Icons.Outlined.AutoAwesome, "Open Assistant", Modifier.size(dockIconSize), tint = TimeboxTheme.colors.on)
     }
 }
 

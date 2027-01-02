@@ -25,6 +25,14 @@ struct DayPlanningTests {
                 interval: DateInterval(start: start, duration: Double(minutes * 60)))
     }
 
+    @Test func actualTapRejectsLaterMinutesIncludingTomorrowButKeepsCurrentMinute() {
+        let now = Date(timeIntervalSince1970: 36030)
+        #expect(!DayPlanning.futureActualTap(now.addingTimeInterval(-60), now: now))
+        #expect(!DayPlanning.futureActualTap(now.addingTimeInterval(29), now: now))
+        #expect(DayPlanning.futureActualTap(now.addingTimeInterval(30), now: now))
+        #expect(DayPlanning.futureActualTap(now.addingTimeInterval(86400), now: now))
+    }
+
     @Test func timelineTapKeepsTheWholeShortPlannedGap() {
         let day = singapore.day(Date(timeIntervalSince1970: 0))
         func time(_ minute: Int) -> Date { singapore.gridTime(minute, on: day) }

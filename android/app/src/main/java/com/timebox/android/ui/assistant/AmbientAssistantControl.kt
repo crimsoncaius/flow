@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
@@ -26,11 +27,11 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
-import com.timebox.android.ui.components.dockIconSize
 import com.timebox.android.ui.components.dockSlotSize
 import com.timebox.android.ui.components.dockSurface
 import com.timebox.android.ui.theme.TimeboxTheme
@@ -52,9 +53,9 @@ internal fun AmbientAssistantControl(
     DisposableEffect(speech) { onDispose { speech.cancel() } }
     Box(Modifier.padding(start = if (inHeader) 6.dp else 0.dp)
         .then(when {
-            !inHeader -> Modifier.dockSurface()
+            !inHeader && command != null -> Modifier.dockSurface()
             command != null -> Modifier.clip(CircleShape).background(TimeboxTheme.colors.low)
-            else -> Modifier.clip(CircleShape)
+            else -> Modifier
         })
         .animateContentSize(tween(180, easing = LinearOutSlowInEasing), alignment = Alignment.Center),
         contentAlignment = Alignment.Center) {
@@ -91,6 +92,7 @@ internal fun AssistantButton(textMode: Boolean, inHeader: Boolean, enabled: Bool
     else Modifier.size(dockSlotSize)
     Box(button
         .semantics {
+            if (!inHeader) stateDescription = if (textMode) "Text" else "Voice"
             customActions = listOf(CustomAccessibilityAction("Switch to $targetLabel") { switch(); true })
         }
         .clickable(enabled = enabled, role = Role.Button, onClick = onTap)
@@ -120,9 +122,22 @@ internal fun AssistantButton(textMode: Boolean, inHeader: Boolean, enabled: Bool
                 }
             }
         }, contentAlignment = Alignment.Center) {
-        Icon(if (textMode) Icons.Outlined.Keyboard else Icons.Outlined.Mic,
-            if (textMode) "Open Ambient Assistant" else "Start voice assistant", Modifier.size(if (inHeader) 20.dp else dockIconSize),
-            tint = if (!enabled) colors.disabledContent else if (inHeader) colors.onAccent else colors.on)
+        val modeIcon = if (textMode) Icons.Outlined.Keyboard else Icons.Outlined.Mic
+        val action = if (textMode) "Open Ambient Assistant" else "Start voice assistant"
+        if (inHeader) {
+            Icon(modeIcon, action, Modifier.size(20.dp), tint = if (enabled) colors.onAccent else colors.disabledContent)
+        } else {
+            // Keep the mode indicator outside the circular surface's clip and inside the same tap target.
+            Box(Modifier.matchParentSize().dockSurface(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.AutoAwesome, action, Modifier.size(26.dp),
+                    tint = if (enabled) colors.on else colors.disabledContent)
+            }
+            Icon(modeIcon, null, Modifier.align(Alignment.BottomEnd).size(25.dp)
+                .testTag(if (textMode) "assistant.badge.text" else "assistant.badge.voice")
+                .background(colors.bg, CircleShape).padding(2.dp)
+                .background(if (enabled) colors.accent else colors.disabledContainer, CircleShape)
+                .padding(2.dp), tint = if (enabled) colors.onAccent else colors.disabledContent)
+        }
         overTarget?.let { selected ->
             Popup(alignment = Alignment.Center, offset = IntOffset(0, targetY)) {
                 Surface(Modifier.size(targetWidth, targetHeight), shape = CircleShape, shadowElevation = 6.dp,
