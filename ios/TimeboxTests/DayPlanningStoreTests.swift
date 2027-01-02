@@ -51,6 +51,24 @@ struct DayPlanningStoreTests {
         }
     }
 
+    @Test func onlyRemovalFromALoadedSourceDayInvalidatesThePlanEditor() async throws {
+        try await exercise { model in
+            let date = try #require(model.axis.calendarDate("2026-12-21"))
+            let items = model.items(date, now: date)
+            let plan = try #require(items.first { $0.record.id == 6 })
+            let overnight = try #require(items.first { $0.record.id == 5 })
+            #expect(!model.planRemoved(plan))
+            try await model.delete(plan)
+            #expect(model.planRemoved(plan))
+            #expect(!model.planRemoved(overnight))
+            #expect(!model.planRemoved(nil))
+            #expect(!model.planRemoved(DayItem(kind: .draft, record: plan.record,
+                                                sourceDate: plan.sourceDate, interval: plan.interval)))
+            #expect(!model.planRemoved(DayItem(kind: .plan, record: plan.record,
+                                                sourceDate: "2026-12-23", interval: plan.interval)))
+        }
+    }
+
     @Test func linkedCompletionUsesThePlannerJournalAndCanBeUndone() async throws {
         try await exercise { model in
             let date = try #require(model.axis.calendarDate("2026-12-21"))

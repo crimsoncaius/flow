@@ -25,12 +25,15 @@ class ReportingTodayNavigationTest {
         assertEquals("timebox://day/today", AppRoutes.TodayDeepLink)
     }
 
-    private fun TestScope.dayModel(actuals: List<ActualBlockDayProjectionDto> = emptyList()): DayViewModel {
+    private fun TestScope.dayModel(
+        actuals: List<ActualBlockDayProjectionDto> = emptyList(),
+        plans: (String) -> List<TimeBlockDto> = { emptyList() },
+    ): DayViewModel {
         val meta = DayMetaDto("UTC", "2026-11-06", "2026-11-06T17:00:00Z")
         val api = Proxy.newProxyInstance(TimeboxApi::class.java.classLoader, arrayOf(TimeboxApi::class.java)) { _, method, args ->
             when (method.name) {
                 "getDaySummary" -> DaySummaryDto(args!![0] as String, 0, 0, emptyList(), meta)
-                "getDay" -> DayDto(date = args!![0] as String, timeBlocks = emptyList(), actualBlocks = actuals, meta = meta)
+                "getDay" -> DayDto(date = args!![0] as String, timeBlocks = plans(args[0] as String), actualBlocks = actuals, meta = meta)
                 "getDayPreview" -> DayPreviewDto(date = args!![0] as String, timeBlocks = emptyList(), meta = meta)
                 "getActiveActualBlock" -> null
                 "listTaskTypes" -> emptyList<TaskTypeDto>()
@@ -44,6 +47,64 @@ class ReportingTodayNavigationTest {
         return DayViewModel(repository, TaskCompletion(RepositoryTaskCompletionTransport(repository)),
             PlanningSession(RepositoryPlanningSessionTransport(repository, coordinator)), injectedScope = backgroundScope,
             readinessCoordinator = coordinator)
+    }
+
+    @Test fun aRemovedPlanCannotReopenOnRefreshWithoutANewSelection() = runTest {
+        val date = LocalDate.parse("2026-11-06")
+        val ref = BlockRef(date, 62)
+        val plan = TimeBlockDto(id = ref.id, lane = "planned", taskTypeId = 1, taskType = TaskTypeDto(1, "Work"),
+            startMinute = 722, endMinute = 727, googleCalendar = GoogleBlockDto("event", frozen = true))
+        var rows = listOf(plan)
+        var offline = false
+        val model = dayModel { key ->
+            if (offline) throw java.io.IOException()
+            if (key == date.toString()) rows else emptyList()
+        }
+        model.load(date)
+        runCurrent()
+        model.selectBlock(ref)
+        model.onNoteChange("Unsaved note")
+        model.onTypeQueryChange("Search")
+        offline = true
+        model.load(showSpinner = false)
+        runCurrent()
+        assertNotNull(model.state.value.error)
+        assertEquals(ref, model.state.value.selected)
+        offline = false
+        rows = listOf(plan.copy(name = "Updated"))
+        model.load(showSpinner = false)
+        runCurrent()
+        assertEquals("Unsaved note", model.state.value.noteInput)
+        assertTrue(model.state.value.sheetOpen)
+
+        rows = emptyList()
+        model.load(showSpinner = false)
+        runCurrent()
+        assertNull(model.state.value.selected)
+        assertFalse(model.state.value.sheetOpen)
+        assertEquals("", model.state.value.noteInput)
+        assertEquals("", model.state.value.typeQuery)
+        model.selectBlock(ref) // A tap from the previous frame.
+        rows = listOf(plan)
+        model.load(showSpinner = false)
+        runCurrent()
+        assertFalse(model.state.value.sheetOpen)
+        model.selectBlock(ref)
+        assertTrue(model.state.value.sheetOpen)
+    }
+
+    @Test fun aRefreshDoesNotDiscardANewBlockDraft() = runTest {
+        val date = LocalDate.parse("2026-11-06")
+        val model = dayModel()
+        model.load(date)
+        runCurrent()
+        model.startDraft(date, com.timebox.android.data.Lane.Planned, 720f)
+        model.onNameChange("Draft")
+        val draft = checkNotNull(model.state.value.draft)
+        model.load(showSpinner = false)
+        runCurrent()
+        assertEquals(draft, model.state.value.draft)
+        assertEquals("Draft", model.state.value.nameInput)
     }
 
     @Test fun appActivityCanReviewAGapBeforeTheFirstDayVisitWithoutWriting() = runTest {

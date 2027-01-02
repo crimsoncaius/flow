@@ -196,7 +196,7 @@ class DayViewModel(
                             val day = repository.cachedDay(date) ?: continue
                             pages[date] = DayPageState(day, loading = false, materialized = page.materialized)
                         }
-                        ui.copy(taskTypes = snapshot.taskTypes, pages = pages)
+                        ui.copy(taskTypes = snapshot.taskTypes).withRefreshedPages(pages)
                     }
                     previousDays = snapshot.days
                 }
@@ -494,18 +494,7 @@ class DayViewModel(
         planningSession.toggleSelection(null)
         syncPlanningState()
         _state.update {
-            it.copy(
-                date = date,
-                selected = null,
-                draft = null,
-                nameInput = "",
-                noteInput = "",
-                typeInput = null,
-                startInput = null,
-                endInput = null,
-                typeQuery = "",
-                skipScrollToNow = false,
-            )
+            it.withoutSheet().copy(date = date, skipScrollToNow = false)
         }
         if (_state.value.isPlanningMode) {
             launchScope.launch {
@@ -523,7 +512,9 @@ class DayViewModel(
     fun shiftDay(days: Long) = goToDate(_state.value.date.plusDays(days))
 
     fun selectBlock(ref: BlockRef) {
-        val block = _state.value.page(ref.date).day?.blocks?.firstOrNull { it.id == ref.id }
+        val day = _state.value.page(ref.date).day
+        val block = day?.blocks?.firstOrNull { it.id == ref.id }
+        if (day != null && block == null) return
         if (block?.lane == Lane.Actual) {
             if (_state.value.isPlanningMode || _state.value.saving) return
             if (activityRepository != null) {
@@ -600,18 +591,7 @@ class DayViewModel(
 
     /** Close the sheet after the editor has handled any unsaved edits. */
     fun closeSheet() {
-        _state.update {
-            it.copy(
-                selected = null,
-                draft = null,
-                nameInput = "",
-                noteInput = "",
-                typeInput = null,
-                startInput = null,
-                endInput = null,
-                typeQuery = "",
-            )
-        }
+        _state.update { it.withoutSheet() }
     }
 
     fun onNoteChange(value: String) = _state.update { it.copy(noteInput = value) }
@@ -1223,9 +1203,26 @@ private fun minuteOfDay(instant: Instant, timezone: String): Int {
 
 /** This state with each loaded page among [dates] edited. */
 private inline fun DayUiState.repaint(dates: List<LocalDate>, edit: (Day, LocalDate) -> Day): DayUiState =
-    dates.fold(this) { state, date -> state.withPage(date) { page -> page.copy(day = page.day?.let { edit(it, date) }) } }
+    copy(pages = pages.mapValues { (date, page) ->
+        if (date in dates && page.day != null) page.copy(day = edit(page.day, date)) else page
+    })
 
 private inline fun DayUiState.withPage(
     date: LocalDate,
     transform: (DayPageState) -> DayPageState,
-): DayUiState = copy(pages = pages + (date to transform(page(date))))
+): DayUiState = withRefreshedPages(pages + (date to transform(page(date))))
+
+private fun DayUiState.withoutSheet() = copy(
+    selected = null, draft = null, nameInput = "", noteInput = "", typeInput = null,
+    startInput = null, endInput = null, typeQuery = "",
+)
+
+// Reconcile the selected date in the same update as the read. A later refresh
+// can bring the card back, but only a new tap should bring its editor back.
+private fun DayUiState.withRefreshedPages(next: Map<LocalDate, DayPageState>): DayUiState {
+    val updated = copy(pages = next)
+    val ref = selected ?: return updated
+    val day = next[ref.date]?.day ?: return updated
+    if (day === page(ref.date).day || updated.selectedBlock != null || selectedBlock?.lane == Lane.Actual) return updated
+    return updated.withoutSheet().copy(recordingPreview = null, recordingError = null)
+}
