@@ -119,8 +119,19 @@ export function TodayPage() {
   const currentDate = useRef(date)
   useLayoutEffect(() => { currentDate.current = date }, [date])
   const latestLoad = useRef(0)
+  // A write supersedes older Day reads without cancelling the task and type lists.
+  const dayRequest = useRef(0)
+  const refreshDay = useCallback(async (key: string, accept?: () => boolean) => {
+    if (key !== currentDate.current) return null
+    const request = ++dayRequest.current
+    const next = await api.getDay(key)
+    if (request === dayRequest.current && key === currentDate.current && (!accept || accept())) storeDay(next)
+    return next
+  }, [])
   const setDay = useCallback((next: DayRead) => {
-    if (next.date === currentDate.current) storeDay(next)
+    if (next.date !== currentDate.current) return
+    dayRequest.current += 1
+    storeDay(next)
   }, [])
   useEffect(() => { dismiss() }, [date, dismiss])
   useEffect(() => {
@@ -214,6 +225,7 @@ export function TodayPage() {
     if (!date) return
     if (plannerSync?.day(date)) { setLoading(false); setReadyTasksError(null); return }
     const request = ++latestLoad.current
+    const dayRead = ++dayRequest.current
     setLoading(true)
     setError(null)
     try {
@@ -224,7 +236,7 @@ export function TodayPage() {
           .catch(cause => ({ items: [], error: errorMessage(cause, 'Unable to load Ready to Plan tasks') })),
       ])
       if (request !== latestLoad.current || date !== currentDate.current) return
-      setDay(d)
+      if (dayRead === dayRequest.current) storeDay(d)
       setTaskTypes(tt)
       ingestBattleTasks(battle.items)
       setReadyTasksError(battle.error)
@@ -234,7 +246,7 @@ export function TodayPage() {
     } finally {
       if (request === latestLoad.current && date === currentDate.current) setLoading(false)
     }
-  }, [date, ingestBattleTasks, setDay])
+  }, [date, ingestBattleTasks])
 
   useEffect(() => {
     void load()
@@ -347,7 +359,7 @@ export function TodayPage() {
       const end = start + SLOT_MINUTES
       if (!blockRangeAvailable(occupied, start, end, visibleStart, visibleEnd)) {
         setError('That time is no longer available')
-        void api.getDay(date).then(setDay).catch(() => {})
+        void refreshDay(date).catch(() => {})
         return
       }
 
@@ -399,13 +411,13 @@ export function TodayPage() {
         }
       } catch (e) {
         setError(errorMessage(e, 'Failed to plan task'))
-        void api.getDay(date).then(setDay).catch(() => {})
+        void refreshDay(date).catch(() => {})
       } finally {
         planningTaskInFlightRef.current = false
         setPlanningTaskBusyId(null)
       }
     },
-    [setDay, allBattleTasks, date, day, draft, ingestBattleTasks, planSaving, planSession, readiness],
+    [refreshDay, setDay, allBattleTasks, date, day, draft, ingestBattleTasks, planSaving, planSession, readiness],
   )
 
   const onLaneSlotClick = useCallback(
@@ -599,11 +611,10 @@ export function TodayPage() {
           // Refresh before offering "Use saved times". A still-open editor
           // reports the conflict beside the draft, so avoid a second alert.
           if (plannerSync?.day(date)) plannerSync.retry()
-          const latest = await api.getDay(date).catch(() => null)
-          if (latest) setDay(latest)
+          const latest = await refreshDay(date).catch(() => null)
           if (source === 'inspector' && latest?.time_blocks.some(b => b.id === blockId)) throw e
         } else {
-          void api.getDay(date).then(setDay).catch(() => {})
+          void refreshDay(date).catch(() => {})
         }
         setError(errorMessage(e, 'Failed to update block'))
         throw e
@@ -611,7 +622,7 @@ export function TodayPage() {
         if (lane === 'planned') setPlanningSaves((count) => count - 1)
       }
     },
-    [setDay, date, day],
+    [refreshDay, setDay, date, day],
   )
 
   const deleteBlock = useCallback(
@@ -672,21 +683,21 @@ export function TodayPage() {
               setDayNotice(current => current && typeof current !== 'string' && current.recordedPlanId === blockId ? null : current)
               try {
                 await repo.refresh()
-                if (currentDate.current === date) setDay(await api.getDay(date))
+                if (currentDate.current === date) await refreshDay(date)
               } catch (cause) { setError(errorMessage(cause, 'Could not refresh Day after Undo')) }
             },
           })
           setDayNotice(null)
         } else setDayNotice({ recordedPlanId: blockId })
         await getActivityRepository().refresh()
-        setDay(await api.getDay(date))
+        await refreshDay(date)
       } catch (e) {
         const msg = errorMessage(e, 'Failed to record Actual as planned')
         if (operation === recordingOperation.current) setError(msg)
         throw e
       }
     },
-    [setDay, date, day, offer],
+    [refreshDay, date, day, offer],
   )
 
 
@@ -814,9 +825,7 @@ export function TodayPage() {
       const unconfirmed = cause instanceof UnconfirmedPlan
       setPlanSession({ ...planSession, saving: false, unconfirmed, error: errorMessage(cause, 'Could not save planning drafts') })
       if (unconfirmed) return
-      if (currentDate.current) void api.getDay(currentDate.current).then(updated => {
-        if (planningAttempt.current === attempt) setDay(updated)
-      }).catch(() => {})
+      if (currentDate.current) void refreshDay(currentDate.current, () => planningAttempt.current === attempt).catch(() => {})
     } finally {
       planningTaskInFlightRef.current = false
     }
@@ -1074,7 +1083,7 @@ export function TodayPage() {
               </div>
             )}
             <ActivityTracking controlsVisible={trackingVisible} taskTypes={taskTypes} onChanged={() => {
-              void api.getDay(date).then(setDay).catch(() => {})
+              void refreshDay(date).catch(() => {})
             }} />
             {needsElapsedDayView(day) && <ReportingDayActuals day={day} onSelect={id => onBlockClick(id, 'actual')} />}
             <section

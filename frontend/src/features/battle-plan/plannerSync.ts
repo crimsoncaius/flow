@@ -1,6 +1,6 @@
 import { partitionName } from '../auth/plannerPartition'
-import type { BattleTask, DayRead } from '../../lib/api/types'
-import { calendarIsoDateInTimeZone } from '../../lib/time'
+import type { BattleTask, DayRead, TimeBlock } from '../../lib/api/types'
+import { calendarIsoDateInTimeZone, instantMicroseconds } from '../../lib/time'
 import { apiResponse } from '../../lib/api/client'
 import { plannerKey, plannerSession } from '../../lib/plannerSession'
 import type { AccountSession } from '../auth/stagingAuth'
@@ -57,9 +57,15 @@ type Edit = {
   receipt?: Receipt
 }
 
+// A confirmed online change never enters the upload queue or alters the delta base.
+type Confirmation =
+  | { kind: 'deleteType' | 'deleteProject' | 'deletePlan'; id: number }
+  | { kind: 'editPlan'; id: number; saved: TimeBlock }
+
 type State = {
   admissions?: boolean
   snapshot?: Snapshot
+  confirmations?: Confirmation[]
   edits: Edit[]
   ids: Record<number, number>
   next: number
@@ -117,9 +123,58 @@ export function rejectChain(state: State, operation: string) {
   }
 }
 
+function stillNeeded(snapshot: Snapshot, change: Confirmation) {
+  if (change.kind === 'deleteType') return snapshot.task_types.some(t => t.id === change.id)
+  if (change.kind === 'deleteProject') return snapshot.projects.some(p => p.id === change.id)
+  return snapshot.days?.some(day => day.time_blocks.some(b => b.lane === 'planned' && b.id === change.id &&
+    (change.kind !== 'editPlan' || instantMicroseconds(b.updated_at) < instantMicroseconds(change.saved.updated_at))))
+}
+
+export function confirmOnline(state: State, change: Confirmation) {
+  if (!state.snapshot || !stillNeeded(state.snapshot, change)) return
+  const prior = state.confirmations ?? []
+  if (change.kind === 'editPlan' && prior.some(c => c.kind === 'editPlan' && c.id === change.id &&
+      instantMicroseconds(c.saved.updated_at) >= instantMicroseconds(change.saved.updated_at))) return
+  state.confirmations = prior.filter(c => c.id !== change.id ||
+    (c.kind !== change.kind && !(c.kind === 'editPlan' && change.kind === 'deletePlan')))
+  state.confirmations.push(change)
+}
+
+function confirmedView(snapshot: Snapshot, change: Confirmation): Snapshot {
+  if (change.kind === 'deleteType') {
+    return { ...snapshot, task_types: snapshot.task_types.filter(type => type.id !== change.id) }
+  }
+  if (change.kind === 'deleteProject') {
+    const keep = (task: BattleTask) => task.project_id !== change.id
+    return { ...snapshot, projects: snapshot.projects.filter(project => project.id !== change.id),
+      tasks: { ...snapshot.tasks, items: snapshot.tasks.items.filter(keep) },
+      recurring: snapshot.recurring && Object.fromEntries(Object.entries(snapshot.recurring)
+        .map(([date, rows]) => [date, rows.filter(keep)])) }
+  }
+  const days = snapshot.days?.map(day => {
+    const current = day.time_blocks.find(b => b.lane === 'planned' && b.id === change.id)
+    if (!current) return day
+    const sameInterval = change.kind === 'editPlan' && change.saved.start_at === current.start_at &&
+      change.saved.end_at === current.end_at
+    const blocks = day.time_blocks.flatMap(block => {
+      if (block.lane !== 'planned' || block.id !== change.id) return [block]
+      if (change.kind !== 'editPlan') return []
+      const saved = change.saved
+      return [{ ...saved, actual_block_ids: block.actual_block_ids, actual_duration_minutes: block.actual_duration_minutes,
+        ...(sameInterval && { start_minute: block.start_minute, end_minute: block.end_minute,
+          start_position: block.start_position, end_position: block.end_position }) }]
+    })
+    if (sameInterval) return { ...day, time_blocks: blocks }
+    const minutes = blocks.reduce((n, b) => n + (b.lane === 'planned' ? b.end_minute - b.start_minute : 0), 0)
+    return { ...day, time_blocks: blocks, planned_minutes: minutes }
+  })
+  return { ...snapshot, days }
+}
+
 export function project(state: State) {
   if (!state.snapshot) return
-  if (!state.edits.length) return state.snapshot
+  const snapshot = state.confirmations?.reduce(confirmedView, state.snapshot) ?? state.snapshot
+  if (!state.edits.length) return snapshot
   // A title-only queue cannot change membership, placement or relationships.
   // Share untouched rows and update the linked Day copies without mutating the base.
   if (state.edits.every(edit => !edit.action && edit.expected_title !== null)) {
@@ -127,7 +182,6 @@ export function project(state: State) {
     for (const edit of state.edits) {
       if (!edit.rejected) titles.set(serverId(state, edit.local) ?? edit.local, edit.title)
     }
-    const snapshot = state.snapshot
     const renamed = new Map<number, BattleTask>()
     const items = snapshot.tasks.items.map(task => {
       const title = titles.get(task.id)
@@ -145,7 +199,7 @@ export function project(state: State) {
     }))
     return { ...snapshot, tasks: { ...snapshot.tasks, items }, days }
   }
-  const view = structuredClone(state.snapshot)
+  const view = structuredClone(snapshot)
   const undone = new Set(state.edits.filter(e => !e.rejected && (e.action?.kind === 'undo' || e.action?.kind === 'undo_trash')).map(e => e.action!.values.operation))
   for (const edit of state.edits) {
     if (edit.rejected || undone.has(edit.operation_id)) continue
@@ -174,6 +228,7 @@ export function project(state: State) {
 }
 
 export function reconcile(state: State, receipts: Receipt[]) {
+  if (state.confirmations?.length) state.confirmations = state.confirmations.filter(c => state.snapshot && stillNeeded(state.snapshot, c))
   const byId = new Map(receipts.map(r => [r.operation_id, r]))
   state.edits = state.edits.filter(edit => {
     const receipt = byId.get(edit.operation_id) ?? edit.receipt
@@ -328,6 +383,7 @@ class PlannerSync {
         this.state = state
         if (previous.snapshot !== state.snapshot || this.view.issue !== this.issue ||
             previous.edits.length !== state.edits.length ||
+            JSON.stringify(previous.confirmations) !== JSON.stringify(state.confirmations) ||
             state.edits.some((edit, i) => edit.operation_id !== previous.edits[i].operation_id ||
               edit.rejected !== previous.edits[i].rejected) ||
             JSON.stringify(previous.ids) !== JSON.stringify(state.ids)) this.publish()
@@ -403,12 +459,31 @@ class PlannerSync {
     return operation_id
   }
   day(date: string) { return this.view.data?.days?.find(d => d.date === date) }
+  async confirm(change: Confirmation) {
+    try { await this.transaction(state => confirmOnline(state, change)) }
+    catch {
+      // A storage failure must never prompt a retry of a committed write.
+      if (this.session.signal.aborted) return
+      confirmOnline(this.state, change)
+      this.issue = 'Could not save the updated planner on this device.'
+      this.publish()
+    }
+  }
   async block(date: string, target: number | undefined, values: Fields | null,
     fallback: () => Promise<DayRead>, observed?: DayRead) {
     const data = this.view.data
     const day = this.day(date)
-    if (!data || !day || (target && data.online_blocks?.includes(target)) ||
-        (values?.date && !this.day(String(values.date))) || values?.start_at || values?.end_at) return fallback()
+    if (!data || !day) return fallback()
+    if ((target && data.online_blocks?.includes(target)) ||
+        (values?.date && !this.day(String(values.date))) || values?.start_at || values?.end_at) {
+      const result = await fallback()
+      if (target && values === null) await this.confirm({ kind: 'deletePlan', id: target })
+      else if (target) {
+        const saved = result.time_blocks.find(b => b.lane === 'planned' && b.id === target)
+        if (saved) await this.confirm({ kind: 'editPlan', id: target, saved })
+      }
+      return result
+    }
     const old = day.time_blocks.find(b => b.id === target)
     if (target && !old) throw Error('This Planned Block changed. Reopen the Day to review it.')
     // The shared snapshot can advance before React renders it. Keep the

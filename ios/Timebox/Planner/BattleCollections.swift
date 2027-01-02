@@ -434,7 +434,8 @@ struct ProjectsView: View {
                 Task {
                     do {
                         try await planner.flush()
-                        try await planner.request(.delete, "projects/\(planner.resolved(row.id))")
+                        let id = planner.resolved(row.id)
+                        try await planner.request(.delete, "projects/\(id)", confirming: .deleteProject(id))
                     } catch { message = (error as? HTTPFailure)?.detail ?? error.localizedDescription }
                 }
             }

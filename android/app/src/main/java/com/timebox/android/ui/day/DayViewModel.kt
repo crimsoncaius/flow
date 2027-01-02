@@ -646,6 +646,7 @@ class DayViewModel(
                 endMinute = current.endInput,
             ).fold(
                 onSuccess = { day ->
+                    nextRequestVersion(date)
                     _state.update { state ->
                         val stillOpen = state.selected == current.selected
                         state.copy(
@@ -912,6 +913,7 @@ class DayViewModel(
                 endMinute = endMinute,
             ).fold(
                 onSuccess = { day ->
+                    nextRequestVersion(date)
                     _state.update { state ->
                         state.copy(saving = false).withPage(date) {
                             DayPageState(day = day, loading = false, materialized = true)
@@ -981,6 +983,7 @@ class DayViewModel(
         launchScope.launch {
             repository.patchBlockInterval(ref.date, ref.id, interval.startAt, interval.endAt).fold(
                 onSuccess = { day ->
+                    touched.forEach { nextRequestVersion(it) }
                     _state.update { state ->
                         state.copy(saving = false).withPage(ref.date) { DayPageState(day = day, loading = false, materialized = true) }
                     }
@@ -1082,8 +1085,11 @@ class DayViewModel(
 
     fun refreshAfterTaskCompletion() {
         val date = _state.value.date
+        val version = pageRequestVersions[date]
         launchScope.launch {
-            repository.getDay(date).fold(
+            val result = repository.getDay(date)
+            if (pageRequestVersions[date] != version) return@launch
+            result.fold(
                 onSuccess = { day ->
                     _state.update { state ->
                         state.withPage(date) {
@@ -1156,7 +1162,9 @@ class DayViewModel(
     }
 
     private suspend fun refreshDay(date: LocalDate) {
+        val version = pageRequestVersions[date]
         repository.getDay(date).onSuccess { day ->
+            if (pageRequestVersions[date] != version) return@onSuccess
             _state.update { state ->
                 state.withPage(date) { DayPageState(day = day, loading = false, materialized = true) }
             }
@@ -1184,6 +1192,8 @@ class DayViewModel(
         launchScope.launch {
             block().fold(
                 onSuccess = { day ->
+                    // Uncached dates may still have a GET in flight from before DELETE.
+                    nextRequestVersion(date)
                     _state.update { state ->
                         state.copy(saving = false, message = successMessage).withPage(date) {
                             DayPageState(day = day, loading = false, materialized = true)

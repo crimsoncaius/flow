@@ -7,6 +7,7 @@ import com.timebox.android.data.remote.BattleTaskDto
 import com.timebox.android.data.remote.BattleTaskListDto
 import com.timebox.android.data.remote.ProjectDto
 import com.timebox.android.data.remote.TaskTypeDto
+import com.timebox.android.data.remote.TimeBlockDto
 import com.timebox.android.data.remote.TimeboxApi
 import com.timebox.android.data.remote.battlePlanSnapshotRequest
 import kotlinx.coroutines.CancellationException
@@ -120,7 +121,28 @@ internal data class BattlePlanDiskState(
     val recurring: Map<String,List<BattleTaskDto>> = emptyMap(),
     val onlineBlocks: List<Int> = emptyList(),
     val otherIds: Set<Int> = emptySet(),
+    // Already committed online. Preserve the delta base without replaying the write.
+    val deletedPlans: Set<Int> = emptySet(),
+    val deletedTypes: Set<Int> = emptySet(),
+    val deletedProjects: Set<Int> = emptySet(),
+    val editedPlans: Map<Int, TimeBlockDto> = emptyMap(),
 ) {
+    private fun plan(id: Int) = days.firstNotNullOfOrNull { day ->
+        day.timeBlocks.find { it.id == id && it.lane == "planned" }
+    }
+
+    fun reconcileOnlineChanges() = copy(
+        deletedPlans = deletedPlans.filterTo(mutableSetOf()) { plan(it) != null },
+        deletedTypes = deletedTypes.filterTo(mutableSetOf()) { id -> taskTypes.any { it.id == id } },
+        deletedProjects = deletedProjects.filterTo(mutableSetOf()) { id -> projects.any { it.id == id } },
+        editedPlans = editedPlans.filter { (id, saved) ->
+            val row = plan(id) ?: return@filter false
+            val new = saved.updatedAt ?: return@filter false
+            // Older installed versions did not persist the server timestamp.
+            row.updatedAt == null || parseInstant(row.updatedAt) < parseInstant(new)
+        },
+    )
+
     fun serverId(localId: Int): Int? = if (localId > 0) localId else localIds[localId]
 
     fun mergeReceipts(receipts: List<BattlePlanReceiptDto>): BattlePlanDiskState {
@@ -769,7 +791,7 @@ internal class BattlePlanSync(
                 revision = window.revision, tasks = window.tasks, days = window.days,
                 recurring = window.recurring, onlineBlocks = window.onlineBlocks, capturedAt = window.capturedAt,
                 admissions = reply.writesEnabled, projects = reply.projects, taskTypes = reply.taskTypes,
-            ).mergeReceipts(reply.receipts), prepared = prepared)
+            ).reconcileOnlineChanges().mergeReceipts(reply.receipts), prepared = prepared)
             if (reply.tasks != null) snapshotToken = reply.token
             else if (staged != null) snapshotToken = staged.token
             null
@@ -843,6 +865,36 @@ internal class BattlePlanSync(
             if (sent.isFailure || disk?.operations?.any { it.operationId == command.operationId } == true) {
                 requestSnapshot()
             }
+        }
+    }
+
+    fun confirmTypeDeletion(id: Int) = confirm { copy(deletedTypes = deletedTypes + id) }
+
+    fun confirmProjectDeletion(id: Int) = confirm { copy(deletedProjects = deletedProjects + id) }
+
+    fun confirmPlanDeletion(id: Int) = confirm {
+        copy(deletedPlans = deletedPlans + id, editedPlans = editedPlans - id)
+    }
+
+    fun confirmPlanEdit(id: Int, day: DayDto) {
+        val saved = day.timeBlocks.find { it.id == id && it.lane == "planned" } ?: return
+        confirm {
+            val previous = editedPlans[id]?.updatedAt
+            val time = saved.updatedAt ?: return@confirm this
+            if (previous != null && parseInstant(previous) >= parseInstant(time)) this
+            else copy(editedPlans = editedPlans + (id to saved))
+        }
+    }
+
+    private fun confirm(change: BattlePlanDiskState.() -> BattlePlanDiskState) = transaction {
+        val next = load().change().reconcileOnlineChanges()
+        try {
+            commit(next)
+        } catch (error: IllegalStateException) {
+            // The server already committed. Keep the projection until storage recovers.
+            if (!_health.value.storageError) throw error
+            disk = next
+            _view.value = next.project(now())
         }
     }
 

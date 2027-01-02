@@ -82,7 +82,7 @@ export const api = {
   previewTaskTypeDeletion: (id: number) =>
     fetchJson<TaskTypeDeletePreview>(`/task-types/${id}/delete-preview`, { cache: 'no-store' }),
 
-  deleteTaskType: (
+  deleteTaskType: async (
     preview: TaskTypeDeletePreview,
     opts?: {
       cascadeBlocks?: boolean
@@ -98,9 +98,9 @@ export const api = {
     if (opts?.clearTaskReferences) params.set('clear_task_references', 'true')
     if (opts?.migrateGoalsTo != null) params.set('migrate_goals_to', String(opts.migrateGoalsTo))
     if (opts?.deleteGoals) params.set('delete_goals', 'true')
-    return fetchVoid(`/task-types/${preview.task_type.id}?${params}`, {
-      method: 'DELETE',
-    })
+    const sync = await accountPlanner()
+    await fetchVoid(`/task-types/${preview.task_type.id}?${params}`, { method: 'DELETE' })
+    await sync?.confirm({ kind: 'deleteType', id: preview.task_type.id })
   },
 
   createBlock: (
@@ -171,7 +171,11 @@ export const api = {
   patchProject: (id: number, body: Partial<ProjectWrite>) =>
     fetchJson<Project>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
 
-  deleteProject: (id: number) => fetchVoid(`/projects/${id}`, { method: 'DELETE' }),
+  deleteProject: async (id: number) => {
+    const sync = await accountPlanner()
+    await fetchVoid(`/projects/${id}`, { method: 'DELETE' })
+    await sync?.confirm({ kind: 'deleteProject', id })
+  },
 
   listBattleTasks: (state: TaskCollection = 'active', planningDate?: string) => {
     const params = new URLSearchParams({ state })

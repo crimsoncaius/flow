@@ -7,12 +7,19 @@ import com.timebox.android.data.remote.BattleTaskDto
 import com.timebox.android.data.remote.BattleTaskListDto
 import com.timebox.android.data.remote.DayDto
 import com.timebox.android.data.remote.DayMetaDto
+import com.timebox.android.data.remote.GoogleBlockDto
+import com.timebox.android.data.remote.TaskTypeDto
+import com.timebox.android.data.remote.TaskTypeDeletePreview
+import com.timebox.android.data.remote.TimeBlockDto
 import com.timebox.android.data.remote.PlannerDeltaDto
 import com.timebox.android.data.remote.ProjectDto
 import com.timebox.android.data.remote.SubtaskDto
 import com.timebox.android.data.remote.TimeboxApi
 import com.timebox.android.ui.battleplan.TaskDetailViewModel
+import com.timebox.android.ui.types.TypesViewModel
+import com.timebox.android.ui.day.BlockRef
 import com.timebox.android.ui.day.DayViewModel
+import com.timebox.android.ui.day.laneTotals
 import com.timebox.android.ui.planning.PlanningSession
 import com.timebox.android.ui.planning.RepositoryPlanningSessionTransport
 import com.timebox.android.ui.readiness.ReadyToPlanCoordinator
@@ -88,6 +95,196 @@ class BattlePlanSyncTest {
         }
         assertNull(model.state.value.page(today.minusDays(2)).day)
         runCurrent()
+    }
+
+    private fun TestScope.dayModel(server: Server, planner: BattlePlanSync? = null): DayViewModel {
+        val repository = TimeboxRepository(server, StandardTestDispatcher(testScheduler), dayElapsedRealtime = { 0L })
+        repository.battlePlanSync = planner
+        val coordinator = ReadyToPlanCoordinator(object : ReadyToPlanTransport {
+            override suspend fun setReady(taskId: Int, ready: Boolean) = error("Unused")
+        }, backgroundScope)
+        return DayViewModel(repository, TaskCompletion(RepositoryTaskCompletionTransport(repository)),
+            PlanningSession(RepositoryPlanningSessionTransport(repository, coordinator)), injectedScope = backgroundScope,
+            readinessCoordinator = coordinator)
+    }
+
+    private fun googleDay(): DayDto {
+        val meta = DayMetaDto("UTC", "2026-12-07", at.toString())
+        fun plan(id: Int, start: Int) = TimeBlockDto(id, GoogleBlockDto("fake-$id", frozen = true),
+            "planned", 1, TaskTypeDto(1, "unspecified"), startMinute = start, endMinute = start + 5, updatedAt = at.toString())
+        val first = plan(12, 722)
+        val second = plan(14, 744)
+        return DayDto(date = meta.today, timeBlocks = listOf(first, second), plannedMinutes = 10, meta = meta)
+    }
+
+    @Test fun `confirmed type and project deletions disappear before the window catches up`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val server = Server()
+        server.types = listOf(TaskTypeDto(42, "Demo"))
+        server.projects = listOf(ProjectDto(42, "Project", at.toString(), at.toString()))
+        server.remoteTask(7, "Remove")
+        server.tasks[7] = server.tasks.getValue(7).copy(projectId = 42)
+        server.remoteTask(42, "Keep")
+        val sync = sync(server)
+        val repository = TimeboxRepository(server, dispatcher)
+        repository.battlePlanSync = sync
+        val model = TypesViewModel(repository)
+        try {
+            backgroundScope.launch { sync.foreground() }
+            runCurrent()
+            model.load()
+            runCurrent()
+            model.deleteType(model.state.value.groups.single().items.single())
+            runCurrent()
+            val gate = CompletableDeferred<Unit>()
+            server.beforeSnapshot = { gate.await() }
+            model.confirmDelete("synthetic", null)
+            runCurrent()
+            assertEquals("Deleted Demo", model.state.value.message)
+            assertTrue(model.state.value.groups.isEmpty())
+            assertEquals(42, sync.view.value.projects.single().id)
+            repository.deleteProject(42).getOrThrow()
+            assertTrue(sync.view.value.projects.isEmpty())
+            assertEquals(42, sync.row().id)
+            val restored = sync(server)
+            restored.restore().getOrThrow()
+            assertTrue(restored.view.value.projects.isEmpty())
+            assertTrue(restored.view.value.taskTypes.isEmpty())
+            assertFalse(restored.view.value.hasUnresolvedWork)
+            gate.complete(Unit)
+            runCurrent()
+            val saved = Json.decodeFromString<BattlePlanDiskState>(storage(alice).battlePlan.load()!!)
+            assertTrue(saved.deletedTypes.isEmpty() && saved.deletedProjects.isEmpty())
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun `online plan edit survives older snapshots and yields to a later server edit`() = runTest {
+        val initial = googleDay()
+        val date = LocalDate.parse(initial.date)
+        val server = Server()
+        server.days = listOf(initial)
+        val sync = sync(server)
+        val model = dayModel(server, sync)
+        backgroundScope.launch { sync.foreground() }
+        runCurrent()
+        model.load(date)
+        val late = CompletableDeferred<Unit>()
+        val fresh = CompletableDeferred<Unit>()
+        val other = initial.timeBlocks.first().copy(note = "Concurrent")
+        server.days = listOf(initial.copy(timeBlocks = listOf(other, initial.timeBlocks.last())))
+        server.revision++
+        server.afterSnapshot = { late.await() }
+        sync.requestSnapshot()
+        runCurrent()
+        server.afterSnapshot = { fresh.await() }
+        model.selectBlock(BlockRef(date, initial.timeBlocks.last().id))
+        model.onNoteChange("saved")
+        model.saveSelected()
+        runCurrent()
+        model.load(date)
+        assertEquals("saved", model.state.value.day!!.blocks.last().note)
+        val later = server.days.single().timeBlocks.last().copy(note = "later", updatedAt = at.plusSeconds(2).toString())
+        server.days = listOf(initial.copy(timeBlocks = listOf(other, later)))
+        server.revision++
+        late.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("Concurrent", "saved"), model.state.value.day!!.blocks.map { it.note })
+        val restored = sync(server)
+        restored.restore().getOrThrow()
+        assertEquals("saved", restored.view.value.days.getValue(initial.date).timeBlocks.last().note)
+        fresh.complete(Unit)
+        runCurrent()
+        assertEquals("later", model.state.value.day!!.blocks.last().note)
+        assertTrue(server.commands.isEmpty())
+        val saved = Json.decodeFromString<BattlePlanDiskState>(storage(alice).battlePlan.load()!!)
+        assertTrue(saved.editedPlans.isEmpty())
+    }
+
+    @Test fun `older uncached Day read cannot overwrite a confirmed deletion`() = runTest {
+        val initial = googleDay()
+        val date = LocalDate.parse(initial.date)
+        val server = Server()
+        server.readDay = { initial }
+        val model = dayModel(server)
+        model.load(date)
+        runCurrent()
+        val late = CompletableDeferred<Unit>()
+        server.readDay = { late.await(); initial }
+        model.refreshAfterTaskCompletion()
+        runCurrent()
+        server.delete = { _, id -> initial.copy(timeBlocks = initial.timeBlocks.filterNot { it.id == id }, plannedMinutes = 5) }
+        model.selectBlock(BlockRef(date, initial.timeBlocks.last().id))
+        model.deleteSelected()
+        runCurrent()
+        assertEquals(5, model.state.value.day!!.laneTotals().planned)
+        late.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(initial.timeBlocks.first().id), model.state.value.day!!.blocks.map { it.id })
+    }
+
+    @Test fun `late window and cached reload cannot revive a deleted Google plan`() = runTest {
+        val initial = googleDay()
+        val date = LocalDate.parse(initial.date)
+        val (first, second) = initial.timeBlocks
+        val server = Server()
+        server.days = listOf(initial)
+        val sync = sync(server)
+        val repository = TimeboxRepository(server, StandardTestDispatcher(testScheduler), dayElapsedRealtime = { 0L })
+        repository.battlePlanSync = sync
+        val model = dayModel(server, sync)
+        backgroundScope.launch { sync.foreground() }
+        runCurrent()
+        model.load(date)
+        assertEquals(10, model.state.value.day!!.laneTotals().planned)
+        server.delete = { _, _ -> throw IOException("Offline") }
+        assertTrue(repository.deleteBlock(date, second.id).isFailure)
+        runCurrent()
+        assertEquals(initial.timeBlocks, sync.view.value.days.getValue(initial.date).timeBlocks)
+
+        val late = CompletableDeferred<Unit>()
+        val fresh = CompletableDeferred<Unit>()
+        val edited = first.copy(note = "Concurrent edit")
+        server.days = listOf(initial.copy(timeBlocks = listOf(edited, second)))
+        server.revision++
+        server.afterSnapshot = { late.await() }
+        sync.requestSnapshot()
+        runCurrent()
+        server.afterSnapshot = { fresh.await() }
+        var deletes = 0
+        server.delete = { day, id ->
+            assertEquals(initial.date, day)
+            assertEquals(second.id, id)
+            deletes++
+            server.revision++
+            server.days = listOf(initial.copy(timeBlocks = listOf(edited), plannedMinutes = 5))
+            server.days.single()
+        }
+        model.selectBlock(BlockRef(date, second.id))
+        model.deleteSelected()
+        runCurrent()
+        assertEquals("Block deleted", model.state.value.message)
+        assertEquals(5, model.state.value.day!!.laneTotals().planned)
+        model.load(date)
+        assertEquals(listOf(first.id), model.state.value.day!!.blocks.map { it.id })
+        late.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(edited), sync.view.value.days.getValue(initial.date).timeBlocks)
+        assertEquals(5, model.state.value.day!!.laneTotals().planned)
+        val restored = sync(server)
+        restored.restore().getOrThrow()
+        assertEquals(listOf(edited), restored.view.value.days.getValue(initial.date).timeBlocks)
+        assertFalse(restored.view.value.hasUnresolvedWork)
+        fresh.complete(Unit)
+        runCurrent()
+        assertEquals(1, deletes)
+        assertEquals(0, server.commands.size)
+        val saved = Json.decodeFromString<BattlePlanDiskState>(storage(alice).battlePlan.load()!!)
+        assertTrue(saved.deletedPlans.isEmpty())
+        assertEquals(listOf(edited), saved.days.single().timeBlocks)
     }
 
     @Test fun retryHidesOnlyTheReadFailure() {
@@ -866,6 +1063,40 @@ class BattlePlanSyncTest {
         var serverNow = at
         var expiredCheckpoint = false
         var beforeSnapshot: suspend () -> Unit = {}
+        var afterSnapshot: suspend () -> Unit = {}
+        var types = emptyList<TaskTypeDto>()
+        var projects = emptyList<ProjectDto>()
+        override suspend fun listTaskTypes() = types
+        override suspend fun previewTaskTypeDeletion(id: Int) =
+            TaskTypeDeletePreview(types.single { it.id == id }, emptyList(), "synthetic")
+
+        override suspend fun deleteTaskType(
+            id: Int, previewToken: String, cascadeBlocks: Boolean?, migrateBlocksTo: Int?,
+            clearTaskReferences: Boolean, migrateGoalsTo: Int?, deleteGoals: Boolean,
+        ) {
+            types = types.filterNot { it.id == id }
+            revision++
+        }
+
+        override suspend fun deleteProject(projectId: Int) {
+            projects = projects.filterNot { it.id == projectId }
+            tasks.values.removeAll { it.projectId == projectId }
+            revision++
+        }
+
+        override suspend fun patchBlock(date: String, blockId: Int, body: JsonObject): DayDto {
+            val day = days.single()
+            days = listOf(day.copy(timeBlocks = day.timeBlocks.map {
+                if (it.id != blockId) it else it.copy(note = body.text("note"), updatedAt = at.plusSeconds(1).toString())
+            }))
+            revision++
+            return days.single()
+        }
+
+        var readDay: suspend () -> DayDto = { error("Unexpected Day read") }
+        override suspend fun getDay(date: String) = readDay()
+        var delete: (String, Int) -> DayDto = { _, _ -> error("Unexpected delete") }
+        override suspend fun deleteBlock(date: String, blockId: Int) = delete(date, blockId)
         var beforeCommand: (JsonObject) -> Unit = {}
         var afterCommit: suspend (JsonObject) -> Unit = {}
 
@@ -887,8 +1118,9 @@ class BattlePlanSyncTest {
             }
             val list = BattleTaskListDto(tasks.values.toList(), "UTC", serverNow.toString())
             val covered = body.getValue("operations").jsonArray.mapNotNull { receipts[it.jsonPrimitive.content] }
-            return BattlePlanSnapshotDto(revision, list.takeIf { previous != revision }, emptyList(), emptyList(), covered, days = days, writesEnabled = admissions,
-                token = "base-$revision".takeIf { previous != revision })
+            return BattlePlanSnapshotDto(revision, list.takeIf { previous != revision }, projects, types, covered, days = days, writesEnabled = admissions,
+                onlineBlocks = days.flatMap { day -> day.timeBlocks.filter { it.googleCalendar != null }.map { it.id } },
+                token = "base-$revision".takeIf { previous != revision }).also { afterSnapshot() }
         }
 
         override suspend fun patchBattleTask(taskId: Int, body: JsonObject): BattleTaskDto {

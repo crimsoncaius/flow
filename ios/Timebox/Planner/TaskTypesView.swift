@@ -850,7 +850,8 @@ private struct TypeDetail: View {
         Task {
             defer { busy = false }
             do {
-                try await planner.request(.delete, decision.path, query: decision.query)
+                try await planner.request(.delete, decision.path, query: decision.query,
+                                          confirming: .deleteType(expected.id))
                 dismiss()
             } catch let failure as HTTPFailure where failure.status == 412 {
                 clear = false

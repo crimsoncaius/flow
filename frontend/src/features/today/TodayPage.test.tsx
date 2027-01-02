@@ -59,8 +59,9 @@ vi.mock('../activity/activityRepository', async (original) => ({
   getActivityRepository: () => activityRepositoryStub,
 }))
 
-// The tracking controls have their own suite; the page only needs them to mount.
-vi.mock('../activity/ActivityTracking', () => ({ ActivityTracking: () => null }))
+vi.mock('../activity/ActivityTracking', () => ({
+  ActivityTracking: ({ onChanged }: { onChanged: () => void }) => <button onClick={onChanged}>Refresh after activity</button>,
+}))
 
 function jsonResponse(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -288,6 +289,28 @@ describe('TodayPage inspector rail', () => {
     HTMLElement.prototype.releasePointerCapture = originalReleasePointerCapture
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it.each(['focus', 'activity'])('keeps a confirmed deletion when an older %s refresh finishes', async source => {
+    const user = userEvent.setup()
+    let release!: () => void
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const oldDay = vi.spyOn(api, 'getDay').mockResolvedValueOnce(dayPayload)
+      .mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(dayPayload) }))
+    const remove = vi.spyOn(api, 'deleteBlock').mockResolvedValue({ ...dayPayload, time_blocks: [dayPayload.time_blocks[0]!] })
+    const view = render(<MemoryRouter initialEntries={['/day/2026-06-01']}><Routes><Route path="/day/:date" element={<TodayPage />} /></Routes></MemoryRouter>)
+    const card = () => view.container.querySelector('[data-block-id="11"]')
+    await waitFor(() => expect(card()).toBeInTheDocument())
+    await user.click(within(card()! as HTMLElement).getByRole('button', { name: 'Edit planned block' }))
+    const button = await screen.findByRole('button', { name: 'Delete' })
+    if (source === 'focus') act(() => { window.dispatchEvent(new Event('timebox:focus-task-changed')) })
+    else fireEvent.click(screen.getByText('Refresh after activity'))
+    expect(oldDay).toHaveBeenCalledTimes(2)
+    await user.click(button)
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(remove).toHaveBeenCalledTimes(1)
+    await act(async () => { release() })
+    expect(card()).not.toBeInTheDocument()
   })
 
   it.each(['planned', 'actual'] as const)('keeps the %s draft through a move and both resizes, then creates it at the adjusted time', async lane => {

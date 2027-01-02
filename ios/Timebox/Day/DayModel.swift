@@ -308,7 +308,8 @@ final class DayModel {
                 values["task_type_id"] = .int(resolved)
             }
             let path = "days/\(k)/blocks" + (item.map { "/\($0.record.id)" } ?? "")
-            previews[k] = try await planner.request(item == nil ? .post : .patch, path, body: values)
+            previews[k] = try await planner.request(item == nil ? .post : .patch, path, body: values,
+                                                     confirming: item.map { .editPlan($0.record.id) })
             await load(date)
         } else {
             let action = DayPlanning.action(item == nil ? "block_create" : "block_edit", date: k,
@@ -325,7 +326,7 @@ final class DayModel {
         let direct = online(item)
         try await assertCurrent(item, online: direct)
         if direct {
-            previews[k] = try await planner.request(.delete, "days/\(k)/blocks/\(item.record.id)")
+            previews[k] = try await planner.request(.delete, "days/\(k)/blocks/\(item.record.id)", confirming: .deletePlan(item.record.id))
             await load(item.interval.start)
         } else {
             _ = try planner.submit(DayPlanning.action("block_delete", date: k, values: [:], item: item, axis: axis))

@@ -38,6 +38,38 @@ public struct PlannerProjection: Sendable {
         types = snapshot["task_types"].array
         days = snapshot["days"].array
         recurring = snapshot["recurring"].object.mapValues(\.array)
+        if let deleted = journal.deletedTypes { types.removeAll { deleted.contains($0.id) } }
+        if let deleted = journal.deletedProjects {
+            projects.removeAll { deleted.contains($0.id) }
+            let belongs: (JSON) -> Bool = { row in row["project_id"].int.map(deleted.contains) == true }
+            tasks.removeAll(where: belongs)
+            recurring = recurring.mapValues { $0.filter { !belongs($0) } }
+        }
+        if journal.deletedPlans != nil || journal.editedPlans != nil {
+            for i in days.indices {
+                let blocks = days[i]["time_blocks"].array
+                var placementChanged = false
+                let remaining = blocks.compactMap { block -> JSON? in
+                    guard block["lane"] == "planned" else { return block }
+                    if journal.deletedPlans?.contains(block.id) == true { return nil }
+                    guard let saved = journal.editedPlans?[block.id] else { return block }
+                    // Keep each date's clipping and any unrelated tracking updates.
+                    if saved["task_id"] != block["task_id"] { placementChanged = true }
+                    var fields = ["name", "note", "task", "task_id", "task_type", "task_type_id", "updated_at"]
+                    if saved["start_at"] != block["start_at"] || saved["end_at"] != block["end_at"] {
+                        placementChanged = true
+                        fields += ["start_at", "end_at", "start_minute", "end_minute", "start_position",
+                                   "end_position", "duration_minutes", "minutes_in_day"]
+                    }
+                    return block.merging(saved.fields(fields))
+                }
+                if placementChanged || remaining.count != blocks.count {
+                    replaceBlocks(remaining, at: i)
+                } else if remaining != blocks {
+                    days[i]["time_blocks"] = .array(remaining)
+                }
+            }
+        }
         let active = journal.operations.filter { $0.rejection == nil }
         let undone = Set(active.compactMap { $0.action["values"]["operation"].string })
         for op in active where !undone.contains(op.id) {
