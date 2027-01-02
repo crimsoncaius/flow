@@ -1,6 +1,11 @@
 package com.timebox.android.auth
 
+import com.timebox.android.data.ActivityRepository
+import com.timebox.android.data.ActivityStorage
 import com.timebox.android.data.Day
+import com.timebox.android.data.RepositoryActivityTransport
+import com.timebox.android.data.TimeboxRepository
+import com.timebox.android.data.remote.ApiFactory
 import com.timebox.android.data.SavedDay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -12,6 +17,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Protocol
@@ -26,7 +32,9 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.ServerSocket
 import java.net.SocketException
 import java.security.MessageDigest
@@ -277,7 +285,11 @@ class AccountAuthTest {
         val original = fixture.auth()
         original.restore()
         runCurrent()
-        assertTrue(original.state.value is AccountAuthState.Retry)
+        val refusal = original.state.value as AccountAuthState.Retry
+        assertFalse(refusal.temporary)
+        original.retryWhenAvailable(refusal)
+        runCurrent()
+        assertTrue(original.state.value === refusal)
         assertEquals("refresh-rotated", fixture.saved().refreshToken)
         assertEquals(account, fixture.saved().accountId)
 
@@ -405,6 +417,131 @@ class AccountAuthTest {
         }
     }
 
+    @Test fun `renewal silently retries a temporary failure at either step`() = runTest {
+        PlannerServer { _, authorization -> if (authorization == "Bearer access-first") 401 else 200 }.use { planner ->
+            for (failRotation in listOf(true, false)) {
+                val fixture = Fixture(this, planner.origin)
+                val auth = fixture.restoreActive()
+                val lease = auth.lease()
+                if (failRotation) fixture.reply { throw java.net.UnknownHostException("offline") }
+                fixture.token("refresh_token", "refresh_token", "refresh-first", "rotated")
+                if (!failRotation) fixture.admit("rotated", 503)
+                fixture.admit("rotated")
+                assertEquals(200, lease.get(planner.origin))
+                assertTrue(auth.lease() === lease)
+                assertEquals(0L, lease.accessRevision)
+                fixture.assertFinished()
+            }
+        }
+    }
+
+    @Test fun `reconnect without saved Day respects backoff and ignores stale events`() = runTest {
+        val fixture = Fixture(this)
+        fixture.remember()
+        fixture.reply { Reply(503, retryAfter = "3") }
+        val auth = fixture.auth()
+        auth.restore()
+        advanceUntilIdle()
+        val first = auth.state.value as AccountAuthState.Retry
+        assertTrue(first.temporary)
+        assertNull(first.verification)
+        auth.retryWhenAvailable(first)
+        runCurrent()
+        assertTrue(auth.state.value === first)
+        fixture.now += 3000
+        fixture.reply { Reply(503) }
+        auth.retryWhenAvailable(first)
+        runCurrent()
+        val second = auth.state.value as AccountAuthState.Retry
+        auth.retryWhenAvailable(first)
+        runCurrent()
+        assertTrue(auth.state.value === second)
+        fixture.token("refresh_token", "refresh_token", "refresh-old", "next")
+        fixture.admit("next")
+        auth.retryWhenAvailable(second)
+        runCurrent()
+        assertTrue(auth.lease().active)
+        fixture.assertFinished()
+    }
+
+    @Test fun `retry rotates a rejected bearer again when the first refresh failed`() = runTest {
+        PlannerServer { _, authorization -> if (authorization == "Bearer access-first") 401 else 200 }.use { planner ->
+            val fixture = Fixture(this, planner.origin)
+            val auth = fixture.restoreActive()
+            val lease = auth.lease()
+            repeat(2) { fixture.reply { Reply(503) } }
+            assertThrows(IOException::class.java) { lease.get(planner.origin) }
+            assertTrue(auth.state.value is AccountAuthState.Retry)
+
+            fixture.token("refresh_token", "refresh_token", "refresh-first", "next")
+            fixture.admit("next")
+            auth.retry()
+            runCurrent()
+            assertTrue(auth.lease() === lease)
+            assertEquals(200, lease.get(planner.origin))
+            fixture.assertFinished()
+        }
+    }
+
+    @Test fun `activity interrupted by two 401s does not show a closed session on readmission`() = runTest {
+        val snapshot = """{"cursor":1,"server_at":"2027-01-02T02:00:00Z","reporting_timezone":"UTC","current":null,"records":[]}"""
+        val requests = AtomicInteger()
+        PlannerServer(body = snapshot) { _, _ -> if (requests.incrementAndGet() in 2..3) 401 else 200 }.use { planner ->
+            val fixture = Fixture(this, planner.origin)
+            val auth = fixture.restoreActive()
+            val lease = auth.lease()
+            val api = ApiFactory.forAccount(planner.origin.toString(), lease.client)
+            val repository = ActivityRepository(RepositoryActivityTransport(TimeboxRepository(api), lease), object : ActivityStorage {
+                override fun load(): String? = null
+                override fun save(value: String) = Unit
+            }, monotonicTime = { 0L }, retainSnapshot = false)
+            repository.refresh()
+            val before = checkNotNull(repository.state.value.snapshot)
+            fixture.token("refresh_token", "refresh_token", "refresh-first", "second")
+            fixture.admit("second")
+            repository.refresh()
+            assertTrue(auth.state.value is AccountAuthState.Retry)
+            assertFalse(lease.active)
+            assertFalse(repository.state.value.offline)
+            assertNull(repository.state.value.error)
+            // A foreground poll can also start before the UI observes the pause.
+            repository.refresh()
+            assertEquals(3, requests.get())
+
+            fixture.token("refresh_token", "refresh_token", "refresh-second", "third")
+            fixture.admit("third")
+            auth.retry()
+            runCurrent()
+            assertTrue(auth.lease() === lease && lease.active)
+            val resumed = repository.state.value
+            assertEquals(before, resumed.snapshot)
+            assertFalse(resumed.offline || resumed.refreshing)
+            assertNull(resumed.error)
+            repository.refresh()
+            assertEquals(4, requests.get())
+            fixture.assertFinished()
+        }
+    }
+
+    @Test fun `late cancellation after renewal is distinct from a new network failure`() = runTest {
+        val fixture = Fixture(this)
+        val lease = fixture.restoreActive().lease()
+        var interrupt = true
+        val client = lease.client.newBuilder().addInterceptor {
+            if (interrupt) {
+                lease.pause()
+                lease.renew(AccountBearer("replacement", Long.MAX_VALUE))
+                interrupt = false
+            }
+            throw IOException("Connection reset")
+        }.build()
+        val api = ApiFactory.forAccount(reviewOrigin.toString(), client)
+        val transport = RepositoryActivityTransport(TimeboxRepository(api), lease)
+        assertTrue(runCatching { transport.read() }.exceptionOrNull() is AccountRequestInterrupted)
+        assertTrue(lease.active)
+        assertEquals("Connection reset", runCatching { transport.read() }.exceptionOrNull()?.message)
+    }
+
     @Test fun `an operation refusal does not close the account`() = runTest {
         PlannerServer { _, _ -> 403 }.use { planner ->
             val fixture = Fixture(this, planner.origin)
@@ -442,7 +579,7 @@ class AccountAuthTest {
             val oldLease = auth.lease()
             fixture.now += 3600 * 1000L
             fixture.token("refresh_token", "refresh_token", "refresh-first", "rotated")
-            fixture.admit("rotated", 503)
+            repeat(2) { fixture.admit("rotated", 503) }
             assertThrows(IOException::class.java) { oldLease.get(planner.origin) }
             assertTrue(auth.state.value is AccountAuthState.Retry)
             assertTrue(auth.state.value.lease === oldLease)
@@ -468,7 +605,7 @@ class AccountAuthTest {
         val lease = auth.lease()
         fixture.now += 3600 * 1000L
         fixture.token("refresh_token", "refresh_token", "refresh-first", "rotated")
-        fixture.admit("rotated", 503)
+        repeat(2) { fixture.admit("rotated", 503) }
         assertThrows(IOException::class.java) { lease.get(reviewOrigin) }
         assertTrue(auth.state.value.lease === lease)
         fixture.admit("rotated", admittedAccount = UUID.randomUUID())
@@ -543,6 +680,30 @@ class AccountAuthTest {
         }
     }
 
+    @Test fun `admission tries another address before sending but never replays a lost reply`() {
+        for (dropReply in listOf(false, true)) {
+            val sent = AtomicInteger()
+            PlannerServer(body = """{"account_id":"$account","timezone":"UTC"}""") { _, _ ->
+                if (sent.incrementAndGet() == 1 && dropReply) null else 200
+            }.use { planner ->
+                val origin = planner.origin.newBuilder().host("planner.test").build()
+                val client = accountAuthClient().newBuilder().proxy(Proxy.NO_PROXY).dns(object : Dns {
+                    override fun lookup(hostname: String): List<InetAddress> {
+                        check(hostname == "planner.test")
+                        val local = InetAddress.getByName("127.0.0.1")
+                        return listOf(if (dropReply) local else InetAddress.getByName("::1"), local)
+                    }
+                }).build()
+                val http = AccountAuthHttp(origin, project, publishableKey, client)
+                val grant = AccountGrant(AccountBearer("synthetic", Long.MAX_VALUE), "unused")
+                fun admit() = http.admit(AccountAuthCalls(), grant, "UTC")
+                if (dropReply) assertThrows(TemporaryAuthFailure::class.java) { admit() }
+                else assertEquals(account, admit().accountId)
+                assertEquals(1, sent.get())
+            }
+        }
+    }
+
     @Test fun `planner bearer stays on its origin and redirects are returned unfollowed`() = runTest {
         val paths = ConcurrentLinkedQueue<String>()
         PlannerServer("/redirect-target") { path, authorization ->
@@ -581,6 +742,7 @@ class AccountAuthTest {
             val request = chain.request()
             val response = checkNotNull(replies.poll()) { "Unexpected auth request ${request.url.encodedPath}" }(request)
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(response.code).message("Test response")
+                .apply { response.retryAfter?.let { header("Retry-After", it) } }
                 .body(response.body.toResponseBody()).build()
         }.build()
 
@@ -662,9 +824,9 @@ class AccountAuthTest {
         }
     }
 
-    private class Reply(val code: Int, val body: String = "{}")
+    private class Reply(val code: Int, val body: String = "{}", val retryAfter: String? = null)
 
-    private class PlannerServer(redirect: String? = null, body: String = "", respond: (String, String) -> Int) : AutoCloseable {
+    private class PlannerServer(redirect: String? = null, body: String = "", respond: (String, String) -> Int?) : AutoCloseable {
         private val executor = Executors.newCachedThreadPool()
         private val server = ServerSocket().apply { bind(InetSocketAddress("127.0.0.1", 0)) }
         val origin = "http://127.0.0.1:${server.localPort}/".toHttpUrl()
@@ -682,10 +844,13 @@ class AccountAuthTest {
                             connection.soTimeout = 5000
                             val reader = connection.getInputStream().bufferedReader()
                             val path = reader.readLine().split(' ')[1]
-                            val authorization = generateSequence(reader::readLine).takeWhile(String::isNotEmpty).toList()
-                                .firstOrNull { it.startsWith("Authorization:", ignoreCase = true) }
+                            val headers = generateSequence(reader::readLine).takeWhile(String::isNotEmpty).toList()
+                            val size = headers.firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
+                                ?.substringAfter(':')?.trim()?.toInt() ?: 0
+                            repeat(size) { check(reader.read() >= 0) }
+                            val authorization = headers.firstOrNull { it.startsWith("Authorization:", ignoreCase = true) }
                                 ?.substringAfter(':')?.trim().orEmpty()
-                            val status = respond(path, authorization)
+                            val status = respond(path, authorization) ?: return@use
                             val location = redirect?.let { "Location: $it\r\n" }.orEmpty()
                             val reply = "HTTP/1.1 $status Test response\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n$location\r\n$body"
                             connection.getOutputStream().apply { write(reply.toByteArray()); flush() }

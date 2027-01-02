@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
+internal class AccountRequestInterrupted : IOException("Account verification interrupted the request.")
+
 internal class AccountLease(
     val accountId: UUID,
     private val origin: HttpUrl,
@@ -31,10 +33,13 @@ internal class AccountLease(
     private val bearer = AtomicReference<AccountBearer?>(initialBearer)
     private val refreshLock = ReentrantLock()
     @Volatile private var paused = false
+    @Volatile var accessRevision = 0L
+        private set
     val active: Boolean get() = !paused && bearer.get() != null
 
     val client: OkHttpClient = accountHttpClient()
         .addInterceptor(::authenticate)
+        .withAddressFallback()
         .addNetworkInterceptor { chain ->
             verifyOrigin(chain.request().url)
             ensureActive(chain.call())
@@ -65,6 +70,7 @@ internal class AccountLease(
 
     fun renew(value: AccountBearer) {
         bearer.updateAndGet { current -> current?.let { value } }
+        if (paused) accessRevision++
         paused = false
     }
 
@@ -95,7 +101,8 @@ internal class AccountLease(
     }
 
     private fun ensureActive(call: Call) {
-        if (!active || call.isCanceled()) throw closedAccountLease()
+        if (bearer.get() == null) throw closedAccountLease()
+        if (paused || call.isCanceled()) throw AccountRequestInterrupted()
     }
 
     private fun verifyOrigin(url: HttpUrl) {
@@ -116,6 +123,7 @@ internal class AccountLease(
         }
         if (active && !call.isCanceled()) return response
         response.close()
-        throw closedAccountLease()
+        if (bearer.get() == null) throw closedAccountLease()
+        throw AccountRequestInterrupted()
     }
 }

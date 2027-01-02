@@ -59,7 +59,7 @@ internal class AccountPlanner(context: TimeboxApplication, val lease: AccountLea
     val workouts = com.timebox.android.data.workouts.WorkoutStore(
         repository::getWorkouts, repository::changeWorkouts, storage.workouts, storage.legacyWorkoutCommand,
     )
-    val activityRepository = ActivityRepository(RepositoryActivityTransport(repository), storage.activity, retainSnapshot = false)
+    val activityRepository = ActivityRepository(RepositoryActivityTransport(repository, lease), storage.activity, retainSnapshot = false)
     val taskCompletion = TaskCompletion(RepositoryTaskCompletionTransport(repository))
     val readinessCoordinator = createReadyToPlanCoordinator(repository, scope)
     val undoLifecycle = UndoLifecycle(scope)

@@ -42,6 +42,8 @@ private final class AccountFixture: URLProtocol, @unchecked Sendable {
     static let denied = Mutex(Set<String>())
     static let refreshAttempts = Mutex(0)
     static let admissionAttempts = Mutex(0)
+    static let warmRefresh = Mutex(0)
+    static let warmAdmission = Mutex(0)
     static let held = AsyncStream<Void>.makeStream()
     static let stopped = AsyncStream<Void>.makeStream()
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -102,6 +104,12 @@ private final class AccountFixture: URLProtocol, @unchecked Sendable {
                     }
                     if count == 2 { return send(503) }
                     token("alice", "alice-rotate")
+                case "renew": token("initial", "retry-rotation")
+                case "retry-rotation":
+                    if Self.warmRefresh.withLock({ $0 += 1; return $0 }) == 1 { return send(503) }
+                    token("renewed", "rotated")
+                case "readmit": token("initial", "retry-admission")
+                case "retry-admission": token("readmitting", "rotated")
                 case "offline": token("unavailable", "alice-rotate")
                 case "denied": token("denied", "another")
                 case "ambiguous": token("ambiguous", "still-stored")
@@ -126,6 +134,9 @@ private final class AccountFixture: URLProtocol, @unchecked Sendable {
             return send(200)
         case "/auth/session":
             guard request.httpMethod == "POST", fields["timezone"] != nil else { return send(400) }
+            if bearer == "Bearer readmitting", Self.warmAdmission.withLock({ $0 += 1; return $0 }) == 1 {
+                return send(503)
+            }
             if bearer == "Bearer unavailable" {
                 let count = Self.admissionAttempts.withLock { $0 += 1; return $0 }
                 if count == 1 { return send(503) }
@@ -139,7 +150,7 @@ private final class AccountFixture: URLProtocol, @unchecked Sendable {
             }
             let id = bearer == "Bearer bob" ? bobID : (["Bearer new", "Bearer new-renewed"].contains(bearer) ? newID : aliceID)
             send(200, #"{"account_id":"\#(id.uuidString)","timezone":"Asia/Singapore","analytics":\#(id == aliceID)}"#)
-        case "/expired": send(bearer == "Bearer renewed" ? 200 : 401)
+        case "/expired": send(bearer == "Bearer renewed" || bearer == "Bearer readmitting" ? 200 : 401)
         case "/rejected": send(401)
         case "/hold": Self.held.continuation.yield()
         case "/forbidden":
@@ -180,12 +191,12 @@ private final class AccountFixture: URLProtocol, @unchecked Sendable {
 
 @MainActor
 struct AccountSessionTests {
-    private func session(_ store: TestCredentialStore, hosted: Bool = false) -> AccountSession {
+    private func session(_ store: TestCredentialStore, hosted: Bool = false, preview: Bool = SavedDayVerification.enabled) -> AccountSession {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [AccountFixture.self]
         config.httpAdditionalHeaders = ["X-Timebox-Test-Run": UUID().uuidString]
         let deployment = hosted ? AccountDeployment(hosted: hostedInfo) : AccountDeployment(port: 18056)
-        return AccountSession(deployment: deployment, storage: store, configuration: config)
+        return AccountSession(deployment: deployment, storage: store, configuration: config, previewEnabled: preview)
     }
 
     @Test func profilesAdmitSeparateOwnersAndNeverReopenOldHandles() async throws {
@@ -214,9 +225,10 @@ struct AccountSessionTests {
     @Test func launchStopsAfterTwoFailedRefreshRequestsAndAllowsManualRetry() async {
         AccountFixture.refreshAttempts.withLock { $0 = 0 }
         let store = TestCredentialStore(.credential(refresh: "interrupted", id: aliceID))
-        let app = session(store, hosted: true)
+        let app = session(store, hosted: true, preview: false)
         await app.restore()
         #expect(app.phase == .retry && app.active == nil)
+        #expect(app.savedDay == nil && app.canRetryAfterReconnect && app.retryAt != nil)
         #expect(AccountFixture.refreshAttempts.withLock { $0 } == 2)
         await app.retry()
         #expect(app.active?.id == aliceID)
@@ -231,6 +243,24 @@ struct AccountSessionTests {
         #expect(AccountFixture.admissionAttempts.withLock { $0 } == 2)
         guard case .credential(let saved, _, _) = store.saved else { Issue.record("Missing credential"); return }
         #expect(saved == "alice-rotate")
+    }
+
+    @Test func renewalRetriesEitherStepWithoutSuspendingThePlanner() async throws {
+        AccountFixture.warmRefresh.withLock { $0 = 0 }
+        AccountFixture.warmAdmission.withLock { $0 = 0 }
+        for credential in ["renew", "readmit"] {
+            let store = TestCredentialStore(.credential(refresh: credential, id: aliceID))
+            let app = session(store, hosted: true, preview: false)
+            await app.restore()
+            let account = try #require(app.active)
+            _ = try await account.data(.init(.get, "expired"))
+            #expect(app.phase == .active && app.active === account && account.accessRevision == 0)
+            #expect(app.retryAt == nil && !app.canRetryAfterReconnect)
+            guard case .credential(let saved, _, _) = store.saved else { Issue.record("Missing credential"); return }
+            #expect(saved == "rotated")
+        }
+        #expect(AccountFixture.warmRefresh.withLock { $0 } == 2)
+        #expect(AccountFixture.warmAdmission.withLock { $0 } == 2)
     }
 
     @Test func retryAfterRejectedBearerAndFailedRefreshCannotReuseTheBearer() async throws {

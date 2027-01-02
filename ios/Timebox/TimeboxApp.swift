@@ -189,8 +189,7 @@ struct TimeboxApp: App {
     }
 
     private var automaticRetry: Date? {
-        guard phase == .active, unlocked, session.phase == .retry,
-              displaySavedDay != nil || session.active != nil && session.canShowSuspendedAccount else { return nil }
+        guard phase == .active, unlocked, session.phase == .retry else { return nil }
         return session.retryAt
     }
 

@@ -260,16 +260,16 @@ class MainActivity : ComponentActivity() {
                 }
                 val promotion = remember(saved) { saved?.let { SavedDayPromotion(it.saved.day) } }
                 var automaticRetries by remember { mutableStateOf(0) }
-                val canAutoRetry = accountForeground && eligibility != null && (frame != null || renewal != null)
-                DisposableEffect(canAutoRetry) {
-                    if (!canAutoRetry) return@DisposableEffect onDispose {}
+                val automaticRetry = retry?.takeIf { accountForeground && it.temporary }
+                DisposableEffect(automaticRetry) {
+                    if (automaticRetry == null) return@DisposableEffect onDispose {}
                     val connectivity = getSystemService(ConnectivityManager::class.java)
                     var connected = connectivity.activeNetwork != null
                     val observer = object : ConnectivityManager.NetworkCallback() {
                         override fun onLost(network: Network) { connected = false }
                         override fun onAvailable(network: Network) {
                             if (!connected) lifecycleScope.launch {
-                                if (accountForeground && verification?.let(auth::previewEligibility) != null) auth.retry()
+                                if (accountForeground) auth.retryWhenAvailable(automaticRetry)
                             }
                             connected = true
                         }
@@ -277,13 +277,13 @@ class MainActivity : ComponentActivity() {
                     connectivity.registerDefaultNetworkCallback(observer)
                     onDispose { connectivity.unregisterNetworkCallback(observer) }
                 }
-                LaunchedEffect(active, retry, accountForeground, eligibility?.date, frame) {
+                LaunchedEffect(active, automaticRetry) {
                     if (active != null) automaticRetries = 0
-                    if (retry != null && canAutoRetry) {
+                    if (automaticRetry != null) {
                         val base = (1_000L shl automaticRetries.coerceAtMost(5))
-                        delay(maxOf(auth.retryAfter(retry), base + kotlin.random.Random.nextLong(base / 3)))
+                        delay(maxOf(auth.retryAfter(automaticRetry), base + kotlin.random.Random.nextLong(base / 3)))
                         automaticRetries++
-                        if (verification?.let(auth::previewEligibility) != null) auth.retry()
+                        if (accountForeground) auth.retryWhenAvailable(automaticRetry)
                     }
                 }
                 var confirmSignOut by remember { mutableStateOf(false) }
